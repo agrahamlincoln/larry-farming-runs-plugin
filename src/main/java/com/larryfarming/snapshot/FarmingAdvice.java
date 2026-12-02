@@ -119,20 +119,27 @@ public class FarmingAdvice {
     /** The settings behind each run, as the side panel draws them under its row. */
     List<FarmingRunSettings> runSettings;
 
-    /** Which run goes first when several are due, drawn under the RUNS heading. */
+    /**
+     * Which run goes first when herbs and hardwood are due together, drawn under the WHEN
+     * RUNS ARE READY heading.
+     */
     FarmingSettingPick runFirst;
 
-    /** The checkbox under the runs list: whether a run waits for every patch to need a visit. */
-    FarmingSettingChoice waitForEveryPatch;
+    /** Whether a run starts once any of its patches needs a visit, or waits for all of them. */
+    FarmingSettingPick waitForEveryPatch;
 
     /**
-     * Every travel method under its caption, in a fixed order, each switched on or off. A
+     * Every travel method in its group's fold, in a fixed order, each switched on or off. A
      * square marked missing is one the player has nothing for.
      */
     List<FarmingSettingGroup> travelGroups;
 
-    /** The longest run after a teleport a route may ask for, drawn above the travel methods. */
-    FarmingSettingPick longestRun;
+    /**
+     * The longest run after a teleport a route may ask for, drawn above the travel methods:
+     * one slider for herb runs, then one for the runs that grow slowly.
+     */
+    @Builder.Default
+    List<FarmingSettingPick> longestRuns = List.of();
 
     /** What the player's house holds, seen or declared, drawn after the travel methods. */
     FarmingHouse house;

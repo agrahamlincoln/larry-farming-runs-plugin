@@ -154,6 +154,7 @@ walks	144	CONSUMABLE
 via	all(RING_OF_THE_ELEMENTS,BALLOON_STATION_VARROCK,BALLOON_STATION_GRAND_TREE)	Ring of the elements to the earth altar, then the Varrock balloon to the Grand Tree. The flight costs one magic log. The fruit tree is south and the tree patch is south-west.
 walks	69	CONSUMABLE
 via	all(RING_OF_DUELING,GNOME_GLIDER)	Ring of dueling to Al Kharid, then the glider. Climb down from the top of the Grand Tree to the fruit tree, then run south-west to the tree patch.
+walks	133	CHARGE
 via	all(ARDOUGNE_CLOAK_1,SPIRIT_TREE_NETWORK)	Ardougne cloak to the Monastery, then run north-west to the Battlefield of Khazard spirit tree and ride it to the Grand Tree. The fruit tree is just east and the tree patch is south-west.
 walks	133	FREE
 via	all(FISHING_CAPE,all(GNOME_STRONGHOLD_ROCKS,GNOME_STRONGHOLD_ROCKS_UNLOCKED))	Fishing cape to Otto's Grotto, then run north-west and climb the rocks into the Stronghold, then run south to the fruit tree and south-west across the Stronghold to the tree patch
@@ -2333,6 +2334,8 @@ via	ROYAL_SEED_POD	Royal seed pod to the Grand Tree, then out of the tree and ru
 banks	1	GNOME_STRONGHOLD_SOUTH
 walks	79	FREE
 via	all(RING_OF_DUELING,GNOME_GLIDER)	Ring of dueling to Al Kharid, then the glider
+banks	4	GNOME_STRONGHOLD_SOUTH
+walks	122	CHARGE
 via	all(RING_OF_THE_ELEMENTS,BALLOON_STATION_VARROCK,BALLOON_STATION_GRAND_TREE)	Ring of the elements to the earth altar, then the Varrock balloon to the Grand Tree, then run south-west. The flight costs one magic log.
 banks	0	GNOME_STRONGHOLD_SOUTH
 walks	69	CONSUMABLE
@@ -2468,6 +2471,7 @@ banks	65	GNOME_STRONGHOLD_SOUTH
 walks	25	CONSUMABLE
 via	all(RING_OF_DUELING,GNOME_GLIDER)	Ring of dueling to Al Kharid, then the glider
 banks	65	GNOME_STRONGHOLD_SOUTH
+walks	89	CHARGE
 via	all(ARDOUGNE_CLOAK_1,SPIRIT_TREE_NETWORK)	Ardougne cloak to the Monastery, then run north-west to the Battlefield of Khazard spirit tree and ride it to the Grand Tree
 banks	65	GNOME_STRONGHOLD_SOUTH
 walks	89	FREE
@@ -2682,18 +2686,30 @@ plants	ATTAS
 site	SEAWEED	SEAWEED
 stop	ANY	SEAWEED_NORTH,SEAWEED_SOUTH
 at	FOSSIL_ISLAND_SEAWEED
-via	all(DIGSITE_PENDANT,CANAL_BARGE,FOSSIL_ISLAND_ZIPLINE)	Digsite pendant to the House on the Hill, then the zipline down
-via	all(CONSTRUCTION_CAPE,all(POH_DIGSITE_PENDANT,CANAL_BARGE,FOSSIL_ISLAND_ZIPLINE))	Construction cape to your house, then the mounted digsite pendant to the House on the Hill, then the zipline down
-to	HOUSE	all(POH_DIGSITE_PENDANT,CANAL_BARGE,FOSSIL_ISLAND_ZIPLINE)	then the mounted digsite pendant to the House on the Hill, then the zipline down
+via	all(DIGSITE_PENDANT,CANAL_BARGE,FOSSIL_ISLAND_ZIPLINE)	Digsite pendant to the House on the Hill, then the zipline down and dive from the rowboat
+walks	23	CHARGE
+via	all(CONSTRUCTION_CAPE,all(POH_DIGSITE_PENDANT,CANAL_BARGE,FOSSIL_ISLAND_ZIPLINE))	Construction cape to your house, then the mounted digsite pendant to the House on the Hill, then the zipline down and dive from the rowboat
+walks	28	FREE
+to	HOUSE	all(POH_DIGSITE_PENDANT,CANAL_BARGE,FOSSIL_ISLAND_ZIPLINE)	then the mounted digsite pendant to the House on the Hill, then the zipline down and dive from the rowboat
+walks	28	CONSUMABLE
 via	all(DIGSITE_PENDANT,CANAL_BARGE)	Digsite pendant to the Digsite, barge to the Museum Camp, then row out and dive
+walks	28	CHARGE
 via	all(CONSTRUCTION_CAPE,all(POH_DIGSITE_PENDANT,CANAL_BARGE))	Construction cape to your house, then the mounted digsite pendant to the Digsite, barge to the Museum Camp, then row out and dive
+walks	33	FREE
 to	HOUSE	all(POH_DIGSITE_PENDANT,CANAL_BARGE)	then the mounted digsite pendant to the Digsite, barge to the Museum Camp, then row out and dive
+walks	33	CONSUMABLE
 via	all(DIGSITE_SCROLL,CANAL_BARGE)	Digsite teleport scroll, barge to the Museum Camp, then row out and dive
+walks	65	CONSUMABLE
 via	all(LUMBERYARD_SCROLL,CANAL_BARGE)	Lumberyard teleport scroll, run south-east to the barge, barge to the Museum Camp, then row out and dive
+walks	83	CONSUMABLE
 via	all(RING_OF_THE_ELEMENTS,CANAL_BARGE)	Ring of the elements to the earth altar, run south-east to the barge, barge to the Museum Camp, then row out and dive
+walks	85	CHARGE
 via	all(RING_OF_DUELING,GNOME_GLIDER,CANAL_BARGE)	Ring of dueling to Al Kharid, then the glider to Lemanto Andra. Run east to the barge, barge to the Museum Camp, then row out and dive
+walks	90	CHARGE
 to	SENNTISTEN	CANAL_BARGE	then run north to the barge, barge to the Museum Camp, then row out and dive
+walks	138	CONSUMABLE
 to	VARROCK	CANAL_BARGE	then run east to the barge, barge to the Museum Camp, then row out and dive
+walks	174	CONSUMABLE
 noFallbackGiven
 actions	HARVEST COMPOST PLANT PAY_PROTECTION
 plants	SEAWEED

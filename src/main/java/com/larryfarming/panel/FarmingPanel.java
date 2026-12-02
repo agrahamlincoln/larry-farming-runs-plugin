@@ -139,18 +139,18 @@ public class FarmingPanel extends StretchPanel
 	private final JPanel idleRunsSlot;
 
 	/**
-	 * The PLANNING group under the runs list: which run goes first when herbs and hardwood
-	 * fall due together, and whether a run waits until every patch on it needs a visit.
-	 * It stays in the settings fold when the list leaves it on a day with nothing due.
+	 * The WHEN RUNS ARE READY group under the runs list: whether a run starts once one patch
+	 * needs a visit or waits for all of them, and which run goes first when herbs and
+	 * hardwood fall due together. It stays in the settings fold when the list leaves it on a
+	 * day with nothing due.
 	 */
 	private final JPanel planning;
+	private final JLabel waitCaption;
+	final ChoiceChips waitChips;
 	private final JLabel runFirstCaption;
 	private final ChoiceChips runFirstChips;
-	/** The wait-for-every-patch checkbox, which sits above the fold switches. */
-	final JCheckBox waitBox;
-	private String waitKey;
 
-	/** Heads the two route switches, shown while either is. */
+	/** Heads the optional-banks switch, shown while it is. */
 	private final JLabel routeHeading;
 
 	/**
@@ -170,7 +170,7 @@ public class FarmingPanel extends StretchPanel
 
 	/**
 	 * Set-and-forget controls: the runs, their crops, their order and when they fall due,
-	 * the route's two filters, the travel methods and the player's house.
+	 * the route's bank filter, the travel methods and the player's house.
 	 */
 	private final Fold settingsFold;
 	private final TravelFold travel;
@@ -227,13 +227,14 @@ public class FarmingPanel extends StretchPanel
 
 		spellbookPicker = new SpellbookPicker();
 
+		// Under the route it filters, so the player flips it while reading the rows it hides.
 		showSkippedBox = checkbox(null, 6);
 		showSkippedBox.setVisible(false);
 		// ActionListener, not ItemListener: setSelected() fires an ItemEvent, so an
 		// ItemListener would treat restoring the saved value as a click and re-save it.
 		showSkippedBox.addActionListener(e -> reportAndRedraw(showSkippedCallback, showSkippedBox.isSelected()));
 
-		showBanksBox = checkbox(null, 0);
+		showBanksBox = checkbox("Banks you may pass", 6);
 		showBanksBox.setVisible(false);
 		showBanksBox.setSelected(true);
 		showBanksBox.addActionListener(e -> reportAndRedraw(showBanksCallback, showBanksBox.isSelected()));
@@ -286,22 +287,20 @@ public class FarmingPanel extends StretchPanel
 		});
 		idleRunsSlot = PanelText.stack();
 
-		runFirstCaption = SiteList.caption("", 0);
-		runFirstChips = new ChoiceChips(this::sendSetting);
-		runFirstChips.setAlignmentX(LEFT_ALIGNMENT);
-		runFirstChips.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 0));
-
-		waitBox = checkbox(null, 6);
-		waitBox.addActionListener(e -> sendSetting(waitKey, String.valueOf(waitBox.isSelected())));
+		waitCaption = SiteList.caption("", 0);
+		waitChips = settingChips();
+		runFirstCaption = SiteList.caption("", 6);
+		runFirstChips = settingChips();
 
 		planning = PanelText.stack();
-		planning.add(sectionHeading("Planning"));
+		planning.add(sectionHeading("When runs are ready"));
+		planning.add(waitCaption);
+		planning.add(waitChips);
 		planning.add(runFirstCaption);
 		planning.add(runFirstChips);
-		planning.add(waitBox);
 		planning.setVisible(false);
 
-		routeHeading = sectionHeading("Show on the route");
+		routeHeading = sectionHeading("On the route");
 		routeHeading.setVisible(false);
 
 		settingsFold = new Fold("Settings");
@@ -309,7 +308,6 @@ public class FarmingPanel extends StretchPanel
 		settingsFold.content().add(runsList);
 		settingsFold.content().add(planning);
 		settingsFold.content().add(routeHeading);
-		settingsFold.content().add(showSkippedBox);
 		settingsFold.content().add(showBanksBox);
 		travel = new TravelFold(this::sendSetting);
 		settingsFold.content().add(travel);
@@ -340,6 +338,7 @@ public class FarmingPanel extends StretchPanel
 		add(nowContainer);
 		add(stopsHeading);
 		add(stopsContainer);
+		add(showSkippedBox);
 		add(goalsHeading);
 		add(goalsList);
 		add(moreGoals);
@@ -424,15 +423,24 @@ public class FarmingPanel extends StretchPanel
 		}
 		runFirstCaption.setVisible(runFirst != null);
 		runFirstChips.setVisible(runFirst != null);
-		FarmingSettingChoice wait = advice.getWaitForEveryPatch();
+		FarmingSettingPick wait = advice.getWaitForEveryPatch();
 		if (wait != null)
 		{
-			waitKey = wait.getKey();
-			waitBox.setText(wait.getLabel());
-			waitBox.setSelected(wait.isOn());
+			waitCaption.setText(wait.getLabel());
+			waitChips.show(wait);
 		}
-		waitBox.setVisible(wait != null);
+		waitCaption.setVisible(wait != null);
+		waitChips.setVisible(wait != null);
 		planning.setVisible(runFirst != null || wait != null);
+	}
+
+	/** A row of chips under a caption in the settings fold, each pick sent as a setting. */
+	private ChoiceChips settingChips()
+	{
+		ChoiceChips chips = new ChoiceChips(this::sendSetting);
+		chips.setAlignmentX(LEFT_ALIGNMENT);
+		chips.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 0));
+		return chips;
 	}
 
 	/**
@@ -511,7 +519,7 @@ public class FarmingPanel extends StretchPanel
 		boolean underway = phase == Phase.UNDERWAY;
 		// Underway, every row before the next stop is behind the player: a finished stop (it
 		// turned into a skip when planted) or a bank already passed. Those rows are never
-		// drawn, so the switches' counts start where the drawing does.
+		// drawn, so the skipped count and the banks switch start where the drawing does.
 		int from = underway ? nextStopIndex(advice) : 0;
 		// Counted from the rows so the fold label matches exactly what the fold hides: every
 		// arrival that is not a VISIT. Must match the fold rule below, so the label never
@@ -539,12 +547,11 @@ public class FarmingPanel extends StretchPanel
 
 		// The same text whether open or shut, so the label does not change under the cursor.
 		// One number counts skipped stops and set-aside patches together, and the box shows
-		// only while that total is above zero. Counting stops alone could read "0 skipped"
+		// only while that total is above zero. Counting stops alone could read "Show 0 skipped"
 		// while patches are set aside.
-		showSkippedBox.setText((foldedStops + foldedPatches) + " skipped");
+		showSkippedBox.setText("Show " + (foldedStops + foldedPatches) + " skipped");
 		// The optional banks still ahead. Recommended bank stops are always drawn.
 		int banks = countFrom(advice, from, stop -> stop.getKind() == FarmingStopAdvice.Kind.BANK_OPTIONAL);
-		showBanksBox.setText(banks == 1 ? "1 bank you may pass" : banks + " banks you may pass");
 
 		boolean suggesting = showNote(respawnNote, advice.getRespawnAction());
 		boolean untickedSeeds = showNote(herbNote, advice.getHerbNote());
@@ -565,7 +572,7 @@ public class FarmingPanel extends StretchPanel
 		showSections(phase, suggesting, untickedSeeds, unlooked, !nextRun.isEmpty());
 		showSkippedBox.setVisible(foldedStops > 0 || foldedPatches > 0);
 		showBanksBox.setVisible(visits > 0 && banks > 0);
-		routeHeading.setVisible(showSkippedBox.isVisible() || showBanksBox.isVisible());
+		routeHeading.setVisible(showBanksBox.isVisible());
 		placeRunsList(phase);
 		showRunPacing(advice);
 		travel.show(advice, icons);

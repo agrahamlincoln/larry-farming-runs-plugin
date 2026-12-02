@@ -1,6 +1,7 @@
 package com.larryfarming.farming.detection;
 
 import com.larryfarming.engine.ItemCounts;
+import com.larryfarming.engine.farming.PatchType;
 import com.larryfarming.farming.catalogue.CarryItems;
 import com.larryfarming.farming.catalogue.Teleports;
 import com.larryfarming.farming.engine.DailyTeleportLedger;
@@ -75,6 +76,10 @@ public final class CapabilityResolver {
     @Getter
     private final int longestWalk;
 
+    /** The longest walk a route on a run that grows slowly may ask for. See {@link #limitedFor}. */
+    @With(AccessLevel.PRIVATE)
+    private final int longestTreeWalk;
+
     /** Cooldown teleports an earlier journey on the trip casts. See {@link #claiming}. */
     @With(AccessLevel.PRIVATE)
     private final Set<Capability> claimed;
@@ -105,7 +110,7 @@ public final class CapabilityResolver {
      */
     public CapabilityResolver(Spellbook onBook, DailyTeleportLedger dailyLedger, long nowEpochSec, PatchSight sight, HouseSight house) {
         this(onBook != null ? onBook : Spellbook.STANDARD, dailyLedger, nowEpochSec, sight != null ? sight : PatchSight.blind(),
-                house != null ? house : HouseSight.unseen(), true, Set.of(), Set.of(), TravelTaken.NONE, Integer.MAX_VALUE, Set.of(),
+                house != null ? house : HouseSight.unseen(), true, Set.of(), Set.of(), TravelTaken.NONE, Integer.MAX_VALUE, Integer.MAX_VALUE, Set.of(),
                 new Known());
     }
 
@@ -146,7 +151,7 @@ public final class CapabilityResolver {
                 : Collections.unmodifiableSet(EnumSet.copyOf(declared));
         // A declaration changes what is owned, so the copy keeps verdicts of its own.
         return wanted.equals(houseDeclared) ? this : new CapabilityResolver(onBook, dailyLedger, nowEpochSec, sight, house, readsPosition,
-                switchedOff, wanted, taken, longestWalk, claimed, new Known());
+                switchedOff, wanted, taken, longestWalk, longestTreeWalk, claimed, new Known());
     }
 
     /**
@@ -160,6 +165,16 @@ public final class CapabilityResolver {
     /** The same resolver, offering no route that walks further than this many tiles. */
     public CapabilityResolver limitingWalks(int tiles) {
         return tiles == longestWalk ? this : withLongestWalk(tiles);
+    }
+
+    /** The same resolver, with this limit kept for the runs that grow slowly. See {@link #limitedFor}. */
+    public CapabilityResolver limitingTreeWalks(int tiles) {
+        return tiles == longestTreeWalk ? this : withLongestTreeWalk(tiles);
+    }
+
+    /** The same resolver, limiting walks as the player asks for the run this patch is on. */
+    public CapabilityResolver limitedFor(PatchType type) {
+        return type != null && type.growsSlowly() ? limitingWalks(longestTreeWalk) : this;
     }
 
     /**

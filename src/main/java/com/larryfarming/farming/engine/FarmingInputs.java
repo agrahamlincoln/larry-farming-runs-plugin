@@ -177,7 +177,8 @@ public final class FarmingInputs {
      */
     public CapabilityResolver resolverOn(Spellbook book) {
         return new CapabilityResolver(book, ledger, nowEpochSec, this::patchAt, house).switchingOff(preferences.travelOff())
-                .declaringHouse(preferences.houseDeclared()).travelling(travelTaken).limitingWalks(preferences.longestWalkTiles());
+                .declaringHouse(preferences.houseDeclared()).travelling(travelTaken).limitingWalks(preferences.longestWalkTiles())
+                .limitingTreeWalks(preferences.longestTreeWalkTiles());
     }
 
     /**

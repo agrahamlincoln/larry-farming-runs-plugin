@@ -113,7 +113,7 @@ public final class FarmingAdviceBuilder {
                 .switchedOff(RunSettings.switchedOff(prefs)).runSettings(RunSettings.forRuns(prefs, state, inputs::patchAt, inputs.getCompost(),
                         inputs.quietPicks(state)))
                 .runFirst(RunSettings.runFirst(prefs)).waitForEveryPatch(RunSettings.waitForEveryPatch(prefs))
-                .travelGroups(RunSettings.travelGroups(prefs, state, inputs.getHouse())).longestRun(RunSettings.longestRun(prefs)).house(house)
+                .travelGroups(RunSettings.travelGroups(prefs, state, inputs.getHouse())).longestRuns(RunSettings.longestRuns(prefs)).house(house)
                 .fairyRingBlocked(fairyRingBlocked(advice, state, inputs)).build();
     }
 

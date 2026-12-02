@@ -139,10 +139,17 @@ public final class FarmingPreferences {
     public static final int COMPOST_STEP = 100;
 
     /**
-     * The longest run after a teleport a route may ask for, in whole seconds, from
-     * {@link #RUN_LEAST_SECONDS} up to {@link #RUN_MOST_SECONDS}.
+     * The longest run after a teleport a route may ask for on every run but those that grow
+     * slowly, in whole seconds, from {@link #RUN_LEAST_SECONDS} up to {@link #RUN_MOST_SECONDS}.
      */
     private final int longestRunSeconds;
+
+    /**
+     * {@link #longestRunSeconds} for the runs that grow slowly ({@link PatchType#growsSlowly}):
+     * trees, Hespori and anima come round once in hours or days, so a longer walk to one costs
+     * the player less.
+     */
+    private final int longestTreeRunSeconds;
 
     /** The shortest limit offered: 33 tiles, a short run from the landing. */
     public static final int RUN_LEAST_SECONDS = 10;
@@ -197,8 +204,9 @@ public final class FarmingPreferences {
             boolean plantsBestSeedsEverywhere, boolean herbRunFirst, boolean waitsForEveryPatch, boolean fruitTreesWaitForSaplings,
             boolean replantsGrownTrees, boolean herbRunsWaitForLevel, boolean compostsWithFertileSoil, Map<String, Crop> picks,
             Set<String> forCompost, Set<String> picksChosen, Set<String> picksQuiet, int makeCompostBelow, int stopCompostAt,
-            int longestRunSeconds) {
+            int longestRunSeconds, int longestTreeRunSeconds) {
         this.longestRunSeconds = Math.max(RUN_LEAST_SECONDS, Math.min(RUN_MOST_SECONDS, longestRunSeconds));
+        this.longestTreeRunSeconds = Math.max(RUN_LEAST_SECONDS, Math.min(RUN_MOST_SECONDS, longestTreeRunSeconds));
         this.enabled = copy(Crop.class, enabled);
         this.picksFruitInPassing = picksFruitInPassing;
         this.travelOff = copy(TravelMethod.class, travelOff);
@@ -284,6 +292,11 @@ public final class FarmingPreferences {
     /** {@link #longestRunSeconds} as walked tiles, at a run's two tiles a 0.6-second tick. */
     public int longestWalkTiles() {
         return longestRunSeconds * 10 / 3;
+    }
+
+    /** {@link #longestTreeRunSeconds} as walked tiles, the same way. */
+    public int longestTreeWalkTiles() {
+        return longestTreeRunSeconds * 10 / 3;
     }
 
     /** Whether this travel method may be used. Every method is on by default. */

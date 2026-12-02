@@ -36,9 +36,12 @@ public final class RunPlanner {
      * from where they stand now is not free from where they will stand twenty minutes into
      * the trip, so answering a later stop from position would drop a teleport they need
      * from the packing list. See {@link CapabilityResolver#blindToPosition()}.
+     *
+     * <p>It also takes the walk limit of the stop's run, read from its patch type: the runs
+     * that grow slowly (trees, Hespori and anima) allow their own.
      */
-    private CapabilityResolver resolverFor(boolean mayStandHere) {
-        return mayStandHere ? resolver : blind;
+    private CapabilityResolver resolverFor(RunStop stop, boolean mayStandHere) {
+        return (mayStandHere ? resolver : blind).limitedFor(stop.patchType());
     }
 
     /**
@@ -169,7 +172,7 @@ public final class RunPlanner {
         if (shutOut != null) {
             return shutOut;
         }
-        CapabilityResolver asked = resolverFor(mayStandHere);
+        CapabilityResolver asked = resolverFor(stop, mayStandHere);
         // A player already standing at the patches has made the run, however long it was.
         if (mayStandHere && state != null && stop.isIn(state.getRegionId())) {
             asked = asked.limitingWalks(Integer.MAX_VALUE);
@@ -239,6 +242,9 @@ public final class RunPlanner {
      * {@code Arrivals} carries a third chain ranked for the pair. The plan comes back on
      * the lead stop; only the rung, the sentence and the teleport are the arrival's.
      *
+     * <p>The lead stop sets the walk limit. Every arrival with a combined chain works runs
+     * of one limit, all trees or none, so any of its stops would set the same one.
+     *
      * <p>Returns null rather than a give-up when nothing resolves, because each stop's own
      * chain still has its own terminal. Falling back is the caller's job.
      *
@@ -246,7 +252,7 @@ public final class RunPlanner {
      * @param start as on {@link #planStop(RunStop, PlayerState, Map, boolean, Start)}
      */
     StopPlan planArrival(RunStop lead, PlayerState state, Map<PatchRef, CapabilityState> reached, boolean mayStandHere, Start start) {
-        return routeBy(lead, FarmingCatalogue.combinedRoute(lead.getArrival()), start, state, reached, resolverFor(mayStandHere));
+        return routeBy(lead, FarmingCatalogue.combinedRoute(lead.getArrival()), start, state, reached, resolverFor(lead, mayStandHere));
     }
 
     /**

@@ -298,26 +298,37 @@ public final class RunSettings {
                         new FarmingSettingPick.Option("true", "All", null)), String.valueOf(prefs.plantsBestSeedsEverywhere()), null);
     }
 
-    /** The longest run after a teleport a route may ask for, a slider stop a second. */
-    public static FarmingSettingPick longestRun(FarmingPreferences prefs) {
+    /**
+     * The longest run after a teleport a route may ask for, as sliders with a stop a second:
+     * herb runs first, then the runs that grow slowly.
+     */
+    public static List<FarmingSettingPick> longestRuns(FarmingPreferences prefs) {
+        return List.of(runSlider(FarmingKeys.LONGEST_RUN_SECONDS, "Herb runs", prefs.longestRunSeconds(),
+                        "Longest run from a teleport to a herb, allotment, flower, bush, cactus, mushroom, belladonna, seaweed or contract patch"),
+                runSlider(FarmingKeys.LONGEST_TREE_RUN_SECONDS, "Tree runs", prefs.longestTreeRunSeconds(),
+                        "Longest run from a teleport to a tree, fruit tree, calquat, hardwood, Hespori or anima patch"));
+    }
+
+    private static FarmingSettingPick runSlider(String key, String label, int selected, String hint) {
         List<FarmingSettingPick.Option> steps = new ArrayList<>();
         for (int seconds = FarmingPreferences.RUN_LEAST_SECONDS; seconds <= FarmingPreferences.RUN_MOST_SECONDS; seconds++) {
             steps.add(new FarmingSettingPick.Option(String.valueOf(seconds), seconds + " s", null));
         }
-        return new FarmingSettingPick(FarmingKeys.LONGEST_RUN_SECONDS, "Longest run", FarmingSettingPick.Shape.SLIDER, steps,
-                String.valueOf(prefs.longestRunSeconds()), "Longest run from a teleport to a patch, running");
+        return new FarmingSettingPick(key, label, FarmingSettingPick.Shape.SLIDER, steps, String.valueOf(selected), hint);
     }
 
-    /** Which run leads when several are due: the preset's first run, hardwood, or herbs. */
+    /** Which run leads when herbs and hardwood are due together: herbs or hardwood. */
     public static FarmingSettingPick runFirst(FarmingPreferences prefs) {
         return new FarmingSettingPick(FarmingKeys.HERB_RUN_FIRST, "Herbs and hardwood both ready", FarmingSettingPick.Shape.CHIPS, List.of(
                         new FarmingSettingPick.Option("true", "Herbs first", null),
                         new FarmingSettingPick.Option("false", "Hardwood first", null)), String.valueOf(prefs.herbRunFirst()), null);
     }
 
-    /** The checkbox that holds a run back until every patch on it needs a visit. */
-    public static FarmingSettingChoice waitForEveryPatch(FarmingPreferences prefs) {
-        return checkbox(FarmingKeys.WAIT_FOR_EVERY_PATCH, "Wait for every patch on a run", prefs.waitsForEveryPatch());
+    /** Whether a run starts once one patch needs a visit, or holds back until all of them do. */
+    public static FarmingSettingPick waitForEveryPatch(FarmingPreferences prefs) {
+        return new FarmingSettingPick(FarmingKeys.WAIT_FOR_EVERY_PATCH, "Start a run once", FarmingSettingPick.Shape.CHIPS, List.of(
+                        new FarmingSettingPick.Option("false", "Any patch is ready", null),
+                        new FarmingSettingPick.Option("true", "All are ready", null)), String.valueOf(prefs.waitsForEveryPatch()), null);
     }
 
     /**
@@ -438,7 +449,7 @@ public final class RunSettings {
     // --- Travel --------------------------------------------------------------
 
     /**
-     * The travel squares under their captions, each group in {@link TravelMethod}'s order,
+     * The travel squares in a fold per group, each group in {@link TravelMethod}'s order,
      * which never moves. A click writes the opposite of what is set. A square for a method
      * the player has nothing for is marked missing; a house method greys only when the house
      * holds none of it, seen or declared.

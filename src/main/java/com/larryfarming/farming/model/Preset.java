@@ -127,6 +127,7 @@ public final class Preset {
                 .makeCompostBelow(row.of("makeCompostBelow").integer(1))
                 .stopCompostAt(row.of("stopCompostAt").integer(1))
                 .longestRunSeconds(row.of("longestRunSeconds").integer(1))
+                .longestTreeRunSeconds(row.of("longestTreeRunSeconds").integer(1))
                 .picks(picks(row.of("patchPicks")))
                 .forCompost(forCompost(row.of("forCompost")));
         row.requireAllRead();

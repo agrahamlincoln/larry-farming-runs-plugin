@@ -21,8 +21,7 @@ import lombok.RequiredArgsConstructor;
  * the house's own location are not methods: nothing is spent on them.
  *
  * <p>Each method's key, names, group and capabilities come from the travel methods table.
- * The panel draws the squares under their {@link Group} captions, each group in declared
- * order.
+ * The panel draws the squares in a fold per {@link Group}, each group in declared order.
  */
 public enum TravelMethod {
     RING_OF_WEALTH,
@@ -114,7 +113,7 @@ public enum TravelMethod {
     @Getter
     private final String label;
     private final String inSentence;
-    /** The caption the method's square sits under in the side panel. */
+    /** The fold the method's square sits in on the side panel. */
     @Getter
     private final Group group;
     /**
@@ -168,7 +167,7 @@ public enum TravelMethod {
         return BY_CAPABILITY.get(capability);
     }
 
-    /** The panel's captions over the travel squares, in the order drawn. */
+    /** The panel's folds of travel squares, by title, in the order drawn. */
     @RequiredArgsConstructor
     public enum Group {
         JEWELLERY("Jewellery"),

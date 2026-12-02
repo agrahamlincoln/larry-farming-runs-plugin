@@ -86,6 +86,15 @@ public enum PatchType {
     }
 
     /**
+     * Whether this patch's run comes round rarely enough that a longer walk to it is worth it,
+     * so its routes take the tree runs' own walk limit: the four tree runs, Hespori and the
+     * anima plant, which take hours to days to grow against a herb's 80 minutes.
+     */
+    public boolean growsSlowly() {
+        return this == TREE || this == FRUIT_TREE || this == CALQUAT || this == HARDWOOD_TREE || this == HESPORI || this == ANIMA;
+    }
+
+    /**
      * Expands {@code patch-states.tsv}: each row gives values {@code lo..hi} of one type a
      * crop, a state and whether a tree stands there, with the stage at value {@code v} being
      * {@code stage + step * (v - lo)}.

@@ -15,8 +15,8 @@ import java.util.function.UnaryOperator;
  *
  * <p>Values are config strings. A patch pick holds a {@link Crop} name or
  * {@link FarmingKeys#OFF}, the favourite herb a herb's {@link Crop} name or
- * {@link FarmingKeys#NO_FAVOURITE}, the two compost thresholds a whole number, and every
- * other key "true" or "false".
+ * {@link FarmingKeys#NO_FAVOURITE}, the two compost thresholds and the two longest-run
+ * limits a whole number, and every other key "true" or "false".
  */
 final class ConfiguredCrops
 {
@@ -129,7 +129,8 @@ final class ConfiguredCrops
 			.compostsWithFertileSoil(read(saved, FarmingKeys.COMPOST_WITH_FERTILE_SOIL, defaults.compostsWithFertileSoil()))
 			.makeCompostBelow(readNumber(saved, FarmingKeys.MAKE_COMPOST_BELOW, defaults.makeCompostBelow()))
 			.stopCompostAt(readNumber(saved, FarmingKeys.STOP_COMPOST_AT, defaults.stopCompostAt()))
-			.longestRunSeconds(readNumber(saved, FarmingKeys.LONGEST_RUN_SECONDS, defaults.longestRunSeconds())).build();
+			.longestRunSeconds(readNumber(saved, FarmingKeys.LONGEST_RUN_SECONDS, defaults.longestRunSeconds()))
+			.longestTreeRunSeconds(readNumber(saved, FarmingKeys.LONGEST_TREE_RUN_SECONDS, defaults.longestTreeRunSeconds())).build();
 	}
 
 	/** A saved whole number, or the default when it is unsaved or not a number. */
@@ -217,6 +218,7 @@ final class ConfiguredCrops
 		values.put(FarmingKeys.MAKE_COMPOST_BELOW, String.valueOf(prefs.makeCompostBelow()));
 		values.put(FarmingKeys.STOP_COMPOST_AT, String.valueOf(prefs.stopCompostAt()));
 		values.put(FarmingKeys.LONGEST_RUN_SECONDS, String.valueOf(prefs.longestRunSeconds()));
+		values.put(FarmingKeys.LONGEST_TREE_RUN_SECONDS, String.valueOf(prefs.longestTreeRunSeconds()));
 		return values;
 	}
 

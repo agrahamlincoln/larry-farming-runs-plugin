@@ -13,8 +13,9 @@ He learns your teleports and unlocks as you play, so there's nothing to set up.
   from the unlocks on your account.
 - **The plan keeps up.** A new diary reward or quest unlock changes the route the moment the
   game reports it.
-- **Routes stay short.** You choose the longest run after a teleport, up to a minute. The
-  default is 45 seconds. Larry skips a patch that only a longer run reaches.
+- **Routes stay short.** You choose the longest run after a teleport, up to a minute: 45
+  seconds by default for herb runs, and a minute for tree, Hespori and anima runs, which
+  come round far less often. Larry skips a patch that only a longer run reaches.
 
 ## What do I bring?
 
@@ -53,7 +54,7 @@ He learns your teleports and unlocks as you play, so there's nothing to set up.
 
 ## Do I have to set anything up?
 
-<img src="images/settings.png" width="235" alt="The settings fold: runs, planning and route options">
+<img src="images/settings.png" width="235" alt="The settings fold: runs, when runs are ready, on the route, and travel">
 
 No. Larry sees what's built in your house when you visit it, and what your Portal Nexus holds
 when you open it. The settings at the foot of the panel cover choices only you can make, such

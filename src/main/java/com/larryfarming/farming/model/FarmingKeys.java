@@ -56,8 +56,13 @@ public final class FarmingKeys {
     // The compost thresholds hold whole numbers.
     public static final String MAKE_COMPOST_BELOW = "makeCompostBelow";
     public static final String STOP_COMPOST_AT = "stopCompostAt";
-    /** The longest run after a teleport a route may ask for, in whole seconds. */
+    /**
+     * The longest run after a teleport a route may ask for on every run that does not grow
+     * slowly, in whole seconds.
+     */
     public static final String LONGEST_RUN_SECONDS = "longestRunSeconds";
+    /** The same limit for the runs that grow slowly (trees, Hespori and anima), which come round far less often. */
+    public static final String LONGEST_TREE_RUN_SECONDS = "longestTreeRunSeconds";
     /**
      * The shared switch for every teleport tablet. A tablet whose own switch is unsaved follows
      * it, so a player who turned tablets off keeps them off.
@@ -136,7 +141,7 @@ public final class FarmingKeys {
         Set<String> all = new HashSet<>(CROPS.values());
         all.addAll(List.of(PICK_FRUIT_IN_PASSING, FAVOURITE_HERB, BEST_SEEDS_EVERYWHERE, HERB_RUN_FIRST, WAIT_FOR_EVERY_PATCH,
                 FRUIT_TREES_WAIT_FOR_SAPLINGS, REPLANT_GROWN_TREES, HERB_RUNS_WAIT_FOR_LEVEL, COMPOST_WITH_FERTILE_SOIL,
-                MAKE_COMPOST_BELOW, STOP_COMPOST_AT, LONGEST_RUN_SECONDS, TELEPORT_TABLETS));
+                MAKE_COMPOST_BELOW, STOP_COMPOST_AT, LONGEST_RUN_SECONDS, LONGEST_TREE_RUN_SECONDS, TELEPORT_TABLETS));
         for (TravelMethod method : TravelMethod.values()) {
             all.add(method.getKey());
         }

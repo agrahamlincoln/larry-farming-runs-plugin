@@ -17,6 +17,12 @@ import net.runelite.api.ChatMessageType;
 public final class SeedBoxChat
 {
 	/**
+	 * A count of up to nine digits, with or without thousands separators such as
+	 * "1,332".
+	 */
+	private static final String COUNT = "(\\d{1,3}(?:,?\\d{3}){0,2})";
+
+	/**
 	 * The seed box announcing that its contents moved, in each of the four wordings it uses.
 	 *
 	 * <p>The chat text is the only source for these counts: the game never sends the
@@ -29,13 +35,13 @@ public final class SeedBoxChat
 	 *
 	 * <p>Digits are bounded to nine so a malformed line cannot overflow the parse.
 	 */
-	private static final Pattern SEED_BOX_STORED = Pattern.compile("^Stored (\\d{1,9}) x (.+?) in your seed box\\.?$",
+	private static final Pattern SEED_BOX_STORED = Pattern.compile("^Stored " + COUNT + " x (.+?) in your seed box\\.?$",
 			Pattern.CASE_INSENSITIVE);
-	private static final Pattern SEED_BOX_EMPTIED = Pattern.compile("^Emptied (\\d{1,9}) x (.+?) to your inventory\\.?$",
+	private static final Pattern SEED_BOX_EMPTIED = Pattern.compile("^Emptied " + COUNT + " x (.+?) to your inventory\\.?$",
 			Pattern.CASE_INSENSITIVE);
 	private static final Pattern SEED_BOX_TAKEN_ONE = Pattern.compile("^An? (.+?) was taken from your seed box\\.?$",
 			Pattern.CASE_INSENSITIVE);
-	private static final Pattern SEED_BOX_TAKEN_MANY = Pattern.compile("^(\\d{1,9}) (.+?) were taken from your seed box\\.?$",
+	private static final Pattern SEED_BOX_TAKEN_MANY = Pattern.compile("^" + COUNT + " (.+?) were taken from your seed box\\.?$",
 			Pattern.CASE_INSENSITIVE);
 
 	/**
@@ -75,7 +81,7 @@ public final class SeedBoxChat
 	 * <p>Only valid in the lines following a header. The game prints "1 x Harralander seed."
 	 * in many places unrelated to a seed box. See {@link #parseSeedBoxContentsEntry}.
 	 */
-	private static final Pattern SEED_BOX_CONTENTS_ENTRY = Pattern.compile("^(\\d{1,9}) x (.+?)\\.?$", Pattern.CASE_INSENSITIVE);
+	private static final Pattern SEED_BOX_CONTENTS_ENTRY = Pattern.compile("^" + COUNT + " x (.+?)\\.?$", Pattern.CASE_INSENSITIVE);
 
 	private SeedBoxChat()
 	{
@@ -146,7 +152,7 @@ public final class SeedBoxChat
 			return Optional.empty();
 		}
 		int groups = matcher.groupCount();
-		int count = groups == 2 ? Integer.parseInt(matcher.group(1)) : 1;
+		int count = groups == 2 ? Integer.parseInt(matcher.group(1).replace(",", "")) : 1;
 		return moveOf(matcher.group(groups), sign * count);
 	}
 

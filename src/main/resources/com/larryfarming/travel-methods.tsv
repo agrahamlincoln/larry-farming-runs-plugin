@@ -1,5 +1,5 @@
 # Every travel method's attributes, one row per TravelMethod constant: the config key that
-# switches it (true while it may be used), the caption its square sits under in the side
+# switches it (true while it may be used), the fold its square sits in on the side
 # panel, its name for a player, how a sentence names it ("you switched off the slayer
 # ring"), and the capabilities it covers. A method that covers a place's tablet or spell
 # rather than an item covers none.
