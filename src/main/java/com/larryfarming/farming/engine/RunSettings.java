@@ -18,7 +18,8 @@ import lombok.RequiredArgsConstructor;
  * <p>A run's controls follow from what defines it, the same test {@link PlantingGate} uses
  * to switch it off: the herb rotation and each tree family take a tick per crop, and a run
  * of one switchable crop takes one checkbox. Calquat has site switches as well, so it opens
- * like the tree runs, onto one square for its crop.
+ * like the tree runs, onto one square for its crop. A run of several switchable crops, the
+ * anima plants or coral's frags, takes a square per crop.
  *
  * <p>Each control carries its {@link FarmingKeys} key, because the snapshot takes it to the
  * panel, which passes a click back to the plugin unread.
@@ -102,13 +103,14 @@ public final class RunSettings {
             return oneCrop(fixed.iterator().next());
         }
         if (fixed.size() > 1) {
-            return severalCrops(fixed);
+            return severalCrops(fixed, "Plant one of");
         }
         return null;
     }
 
     /**
-     * A run naming its own seeds: a tick per crop of a tree family, or its one crop.
+     * A run naming its own seeds: a tick per crop of a tree family or of coral, or its one
+     * crop.
      */
     private FarmingRunSettings forNamedSeeds(PatchType family) {
         List<Crop> trees = FarmingPreferences.familyChoices(family);
@@ -118,7 +120,7 @@ public final class RunSettings {
                             checkbox(FarmingKeys.FRUIT_TREES_WAIT_FOR_SAPLINGS, "Wait for a sapling for every patch",
                                     prefs.fruitTreesWaitForSaplings()), checkbox(FarmingKeys.REPLANT_GROWN_TREES, "Replant grown trees",
                                     prefs.replantsGrownTrees()).withTip("Chop down a grown tree and replant it when you have a sapling as"
-                                            + " good or better, to earn its health check again.")) : List.of();
+                                            + " good or better, to earn its health check again.")) : levelWait();
             List<FarmingSettingChoice> choices = new ArrayList<>(trees.size());
             // The tree drawn, not its sapling: every sapling shares one pot sprite.
             for (Crop crop : byLevel(trees)) {
@@ -127,10 +129,10 @@ public final class RunSettings {
             return seeds(choices).choicesCaption("Trees to plant").switches(switches).build();
         }
         List<Crop> crops = CropData.plantableIn(family);
-        if (crops.size() == 1 && FarmingPreferences.hasAswitch(crops.get(0))) {
-            return oneCrop(crops.get(0));
+        if (!crops.stream().allMatch(FarmingPreferences::hasAswitch)) {
+            return null;
         }
-        return null;
+        return crops.size() == 1 ? oneCrop(crops.get(0)) : severalCrops(byLevel(crops), "Frags to plant");
     }
 
     /** The crops in Farming level order, lowest first, as every grid draws them. */
@@ -155,11 +157,7 @@ public final class RunSettings {
         List<FarmingSettingChoice> extras = storedTagToggles(switchableFixedCrops(variants));
         // Each drawn only where it does something: the level wait below the level it waits
         // for, and the spell for a player who could cast it.
-        List<FarmingSettingChoice> switches = new ArrayList<>(2);
-        if (level < Preset.HERB_RUN_LEVEL) {
-            switches.add(checkbox(FarmingKeys.HERB_RUNS_WAIT_FOR_LEVEL, "Wait for " + Preset.HERB_RUN_LEVEL + " Farming",
-                    prefs.herbRunsWaitForLevel()));
-        }
+        List<FarmingSettingChoice> switches = new ArrayList<>(levelWait());
         if (castsFertileSoil) {
             switches.add(checkbox(FarmingKeys.COMPOST_WITH_FERTILE_SOIL,
                     "Cast Fertile Soil with volcanic ash", prefs.compostsWithFertileSoil()));
@@ -304,7 +302,7 @@ public final class RunSettings {
      */
     public static List<FarmingSettingPick> longestRuns(FarmingPreferences prefs) {
         return List.of(runSlider(FarmingKeys.LONGEST_RUN_SECONDS, "Herb runs", prefs.longestRunSeconds(),
-                        "Longest run from a teleport to a herb, allotment, flower, bush, cactus, mushroom, belladonna, seaweed or contract patch"),
+                        "Longest run from a teleport to a herb, allotment, flower, bush, cactus, mushroom, belladonna, seaweed, coral or contract patch"),
                 runSlider(FarmingKeys.LONGEST_TREE_RUN_SECONDS, "Tree runs", prefs.longestTreeRunSeconds(),
                         "Longest run from a teleport to a tree, fruit tree, calquat, hardwood, Hespori or anima patch"));
     }
@@ -366,12 +364,11 @@ public final class RunSettings {
     }
 
     /**
-     * A run whose patches take any of several crops, the anima plants: a square per crop,
-     * drawn as its seed with the inventory's tag, as the tree runs open. Larry plants the first
-     * one ticked that the player holds seeds for.
+     * A run whose patches take any of several crops, as the anima plant and the coral frags
+     * do: a square per crop, drawn as its seed with the inventory's tag, as the tree runs open.
      */
-    private FarmingRunSettings severalCrops(Set<Crop> crops) {
-        return seeds(storedTagToggles(crops)).choicesCaption("Plant one of").build();
+    private FarmingRunSettings severalCrops(Collection<Crop> crops, String caption) {
+        return seeds(storedTagToggles(crops)).choicesCaption(caption).build();
     }
 
     /** A tick per crop, drawn as its seed with the inventory's tag. */
@@ -387,11 +384,21 @@ public final class RunSettings {
         return settings(FarmingRunSettings.Shape.SEEDS, choices, sites);
     }
 
-    /** A run's settings with no extras and no switches until the caller sets them. */
+    /** A run's settings with no extras, and no switch but its level wait until the caller sets them. */
     private FarmingRunSettings.FarmingRunSettingsBuilder settings(
             FarmingRunSettings.Shape shape, List<FarmingSettingChoice> choices, List<FarmingSettingChoice> sites) {
         return FarmingRunSettings.builder().runId(id.name()).shape(shape).choices(choices)
-                .sites(sites).extras(List.of()).switches(List.of());
+                .sites(sites).extras(List.of()).switches(levelWait());
+    }
+
+    /**
+     * The run's {@link FarmingKeys#LEVEL_WAITS} switch while the player is below its level, or
+     * none. A run drawn as a single checkbox opens no panel, so it cannot show one.
+     */
+    private List<FarmingSettingChoice> levelWait() {
+        Integer wait = Preset.WAIT_LEVELS.get(id);
+        return wait == null || level >= wait ? List.of()
+                : List.of(checkbox(FarmingKeys.LEVEL_WAITS.get(id), "Wait for " + wait + " Farming", prefs.levelWaits().contains(id)));
     }
 
     /** One crop's tick, drawn as its seed: a click writes the opposite of what is set. */

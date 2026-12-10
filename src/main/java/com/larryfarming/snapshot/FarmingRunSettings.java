@@ -17,7 +17,7 @@ public class FarmingRunSettings {
 
     /** How the run's settings are drawn. */
     public enum Shape {
-        /** Herbs, tree families and calquat: one tick per crop, in a grid. */
+        /** A run that names its crops: one tick per crop, in a grid. */
         SEEDS,
         /** A run that one setting switches on or off: a checkbox on the row itself. */
         SWITCH

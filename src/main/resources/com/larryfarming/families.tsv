@@ -39,7 +39,7 @@ ANIMA	ANY	FARMING	76	73	0	-	-
 SEAWEED	ANY	FARMING	23	73	76	-	-
 # Unlocks at the cheapest ticked frag's level, as the tree runs do: 52 for pillar with the
 # preset's ticks. Coral's yield, like seaweed's, scales with Farming level and an Attas
-# anima plant. No level is recommended: the run opens at the frag's level.
+# anima plant. No level is recommended here: the preset's level wait holds the run until 99.
 CORAL	ANY	-	0	0	0	-	CORAL
 # The contract loop. One stop, because everything happens inside the guild: claim from
 # Guildmaster Jane, work whichever preplanted patch was asked for, replant. The true level

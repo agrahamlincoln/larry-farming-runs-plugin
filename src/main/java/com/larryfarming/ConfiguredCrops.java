@@ -5,6 +5,7 @@ import com.larryfarming.farming.model.*;
 import com.larryfarming.persistence.ConfigStore;
 import java.util.*;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * Reads the saved farming settings into the preferences the planner works on, and writes
@@ -125,7 +126,9 @@ final class ConfiguredCrops
 			.waitsForEveryPatch(read(saved, FarmingKeys.WAIT_FOR_EVERY_PATCH, defaults.waitsForEveryPatch()))
 			.fruitTreesWaitForSaplings(read(saved, FarmingKeys.FRUIT_TREES_WAIT_FOR_SAPLINGS, defaults.fruitTreesWaitForSaplings()))
 			.replantsGrownTrees(read(saved, FarmingKeys.REPLANT_GROWN_TREES, defaults.replantsGrownTrees()))
-			.herbRunsWaitForLevel(read(saved, FarmingKeys.HERB_RUNS_WAIT_FOR_LEVEL, defaults.herbRunsWaitForLevel()))
+			.levelWaits(FarmingKeys.LEVEL_WAITS.keySet().stream()
+				.filter(run -> read(saved, FarmingKeys.LEVEL_WAITS.get(run), defaults.levelWaits().contains(run)))
+				.collect(Collectors.toSet()))
 			.compostsWithFertileSoil(read(saved, FarmingKeys.COMPOST_WITH_FERTILE_SOIL, defaults.compostsWithFertileSoil()))
 			.makeCompostBelow(readNumber(saved, FarmingKeys.MAKE_COMPOST_BELOW, defaults.makeCompostBelow()))
 			.stopCompostAt(readNumber(saved, FarmingKeys.STOP_COMPOST_AT, defaults.stopCompostAt()))
@@ -213,7 +216,7 @@ final class ConfiguredCrops
 		values.put(FarmingKeys.WAIT_FOR_EVERY_PATCH, String.valueOf(prefs.waitsForEveryPatch()));
 		values.put(FarmingKeys.FRUIT_TREES_WAIT_FOR_SAPLINGS, String.valueOf(prefs.fruitTreesWaitForSaplings()));
 		values.put(FarmingKeys.REPLANT_GROWN_TREES, String.valueOf(prefs.replantsGrownTrees()));
-		values.put(FarmingKeys.HERB_RUNS_WAIT_FOR_LEVEL, String.valueOf(prefs.herbRunsWaitForLevel()));
+		FarmingKeys.LEVEL_WAITS.forEach((run, key) -> values.put(key, String.valueOf(prefs.levelWaits().contains(run))));
 		values.put(FarmingKeys.COMPOST_WITH_FERTILE_SOIL, String.valueOf(prefs.compostsWithFertileSoil()));
 		values.put(FarmingKeys.MAKE_COMPOST_BELOW, String.valueOf(prefs.makeCompostBelow()));
 		values.put(FarmingKeys.STOP_COMPOST_AT, String.valueOf(prefs.stopCompostAt()));

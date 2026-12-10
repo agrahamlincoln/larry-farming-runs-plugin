@@ -161,10 +161,12 @@ public final class GoalPlanner {
         String phrase(PlayerState state) {
             switch (kind) {
                 case "has": {
-                    // A house stands in one town, so a player moves it rather than gets one.
+                    // The goal that gives this alone says how to get it. A house stands in one
+                    // town, so a player moves it rather than gets one.
                     String what = Capability.valueOf(name).getDisplayName();
-                    return what.startsWith("House in ") ? "move your house to " + what.substring("House in ".length())
-                            : "get a " + Character.toLowerCase(what.charAt(0)) + what.substring(1);
+                    return GOALS.stream().filter(goal -> goal.gives.size() == 1 && goal.gives.get(0).name.equals(name)).map(goal -> goal.action)
+                            .findFirst().orElse(what.startsWith("House in ") ? "move your house to " + what.substring("House in ".length())
+                                    : "get a " + Character.toLowerCase(what.charAt(0)) + what.substring(1));
                 }
                 case "skill":
                     return "reach " + skill.getDisplayName() + " " + level + " ("
@@ -233,7 +235,7 @@ public final class GoalPlanner {
      * chain: a goal waits while the one before it in its chain is unreached.
      *
      * @param runs the runs list, so a goal paying off only on a run the player does not do
-     *     (switched off, or still locked) never ranks
+     *     (switched off, still locked, or held for its Farming level) never ranks
      * @param reached the labels of the patches each run's plan visits, as the runs list
      *     planned it: a goal opening only those has nothing to give, and a goal shortening a
      *     walk to a place with none of them opens it instead
@@ -243,11 +245,12 @@ public final class GoalPlanner {
         // Owning, not using: no book, no daily allowance and no cooldown has a say in it.
         CapabilityResolver resolver = new CapabilityResolver(Spellbook.ANY, null, Long.MAX_VALUE, inputs::patchAt, inputs.getHouse())
                 .switchingOff(inputs.getPreferences().travelOff()).declaringHouse(inputs.getPreferences().houseDeclared());
-        Set<String> doing = runs.stream().filter(run -> !RunSettings.STATUS_OFF.equals(run.getStatus()) && !RunStatus.LOCKED.name().equals(run.getStatus()))
+        Set<String> doing = runs.stream().filter(run -> !RunSettings.STATUS_OFF.equals(run.getStatus()) && !RunStatus.LOCKED.name().equals(run.getStatus())
+                        && !RunScheduler.waitsForTheLevel(RunId.valueOf(run.getRunId()), inputs.getPreferences(), state))
                 .map(FarmingRunStatus::getRunId).collect(Collectors.toSet());
         // A goal for a run they don't do is no link in a chain either, so the next shows.
         List<Goal> open = new ArrayList<>();
-        // Each goal that could show and what became of it, for a bug report's debug log.
+        // Each goal that could show and what became of it, for the debug log.
         List<String> fates = new ArrayList<>();
         for (Goal goal : GOALS) {
             if (goal.gives.stream().anyMatch(step -> step.met(state, resolver) == CapabilityState.LACK)

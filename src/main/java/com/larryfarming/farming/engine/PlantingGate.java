@@ -60,8 +60,8 @@ public final class PlantingGate {
         if (prefs.dropsEverySiteOf(FarmingCatalogue.siteKeys(run.getId()))) {
             return true;
         }
-        // A run naming its own seeds is defined by them — every tree of the family unticked,
-        // or the single crop of a one-crop run switched off.
+        // A run naming its own seeds is defined by them: every crop it could plant unticked,
+        // whether a tree family, the coral frags or a one-crop run's single crop.
         if (run.getSeedPatchType() != null) {
             return SeedSelector.plantingLadder(prefs, run.getSeedPatchType()).isEmpty();
         }

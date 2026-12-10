@@ -23,10 +23,10 @@ import lombok.Getter;
 public final class Preset {
 
     /**
-     * The Farming level from which the default route includes herb runs. A real level, not
-     * a boosted one: Larry reads base levels only.
+     * The Farming level each run's level wait holds it for. Base levels, since Larry reads no
+     * boosts.
      */
-    public static final int HERB_RUN_LEVEL = 82;
+    public static final Map<RunId, Integer> WAIT_LEVELS = Map.of(RunId.HERB, 82, RunId.CORAL, 99);
 
     /** The default route, which an untouched install runs on. */
     public static final Preset DEFAULT = new Preset(Tables.byName("/com/larryfarming/preset.tsv", 2));
@@ -122,7 +122,7 @@ public final class Preset {
                 .waitsForEveryPatch(row.of("waitsForEveryPatch").flag(1, YES))
                 .fruitTreesWaitForSaplings(row.of("fruitTreesWaitForSaplings").flag(1, YES))
                 .replantsGrownTrees(row.of("replantsGrownTrees").flag(1, YES))
-                .herbRunsWaitForLevel(row.of("herbRunsWaitForLevel").flag(1, YES))
+                .levelWaits(setOf(row.of("levelWaits"), RunId.class))
                 .compostsWithFertileSoil(row.of("compostsWithFertileSoil").flag(1, YES))
                 .makeCompostBelow(row.of("makeCompostBelow").integer(1))
                 .stopCompostAt(row.of("stopCompostAt").integer(1))

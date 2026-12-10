@@ -17,7 +17,8 @@ magicAtFaladorWithEliteDiary	yes
 # Yew and up among regular trees, papaya and up among fruit trees. Mahogany, which gives
 # more experience per day and per minute, with teak for when the mahogany seeds run out.
 treesOn	MAGIC YEW DRAGONFRUIT PALM PAPAYA MAHOGANY TEAK
-# Umbral coral, and pillar below 77, as the default route farms them; elkhorn is off.
+# Umbral coral, and pillar for a player short of umbral frags or, with the level wait off,
+# below 77; elkhorn is off.
 # Off: mushrooms and belladonna, which earn little per trip, and poison ivy and cactus, the
 # alternatives to whiteberries and potato cactus. Attas alone of the anima plants: it makes
 # the most of a limited seed supply. A patch with no saved pick plants the preset's pick
@@ -49,9 +50,10 @@ fruitTreesWaitForSaplings	yes
 # On: a grown tree is chopped down and replanted when a sapling at least as good is in hand,
 # so the new tree's health check pays again.
 replantsGrownTrees	yes
-# Off: herb runs are optional below 82, not ruled out. A player who would rather level on
-# tree runs first, as yield grows with level, ticks it.
-herbRunsWaitForLevel	-
+# The runs that wait for their level. Coral waits for 99, where the default route farms it
+# with an Attas plant growing. Herb runs don't: they are optional below 82, not ruled out, and
+# a player who would rather level on tree runs first ticks the herb run's wait.
+levelWaits	CORAL
 # Off: the spell needs the Ash covered tome, which the game does not show.
 compostsWithFertileSoil	-
 # Make more below 300 and stop at 800. Six bins make 90 buckets a herb run, so 800 leaves

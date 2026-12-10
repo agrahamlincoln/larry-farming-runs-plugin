@@ -114,8 +114,8 @@ public final class FarmingPreferences {
     /** Whether a grown fruit tree is felled for a sapling no worse than itself. */
     private final boolean replantsGrownTrees;
 
-    /** Whether the herb run waits for {@link Preset#HERB_RUN_LEVEL} Farming. */
-    private final boolean herbRunsWaitForLevel;
+    /** The runs that wait for their {@link Preset#WAIT_LEVELS} Farming level. */
+    private final Set<RunId> levelWaits;
 
     /**
      * Whether patches are treated with Fertile Soil cast with volcanic ash, which needs the
@@ -202,7 +202,7 @@ public final class FarmingPreferences {
     private FarmingPreferences(Set<Crop> enabled, boolean picksFruitInPassing, Set<TravelMethod> travelOff, Set<String> sitesOff,
             Set<String> sitesShut, Set<Capability> houseDeclared, Crop favouriteHerb,
             boolean plantsBestSeedsEverywhere, boolean herbRunFirst, boolean waitsForEveryPatch, boolean fruitTreesWaitForSaplings,
-            boolean replantsGrownTrees, boolean herbRunsWaitForLevel, boolean compostsWithFertileSoil, Map<String, Crop> picks,
+            boolean replantsGrownTrees, Set<RunId> levelWaits, boolean compostsWithFertileSoil, Map<String, Crop> picks,
             Set<String> forCompost, Set<String> picksChosen, Set<String> picksQuiet, int makeCompostBelow, int stopCompostAt,
             int longestRunSeconds, int longestTreeRunSeconds) {
         this.longestRunSeconds = Math.max(RUN_LEAST_SECONDS, Math.min(RUN_MOST_SECONDS, longestRunSeconds));
@@ -230,7 +230,7 @@ public final class FarmingPreferences {
         this.waitsForEveryPatch = waitsForEveryPatch;
         this.fruitTreesWaitForSaplings = fruitTreesWaitForSaplings;
         this.replantsGrownTrees = replantsGrownTrees;
-        this.herbRunsWaitForLevel = herbRunsWaitForLevel;
+        this.levelWaits = copy(RunId.class, levelWaits);
         this.compostsWithFertileSoil = compostsWithFertileSoil;
         // The pair stays valid whatever was saved: the low threshold leaves room for one
         // step above it, and the high one is always above the low one.

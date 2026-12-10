@@ -115,8 +115,8 @@ public final class RunScheduler {
         if (RunAvailability.of(gate, state) == CapabilityState.LACK) {
             return build(run, RunStatus.LOCKED, RunAvailability.shortfall(gate, state), 0L);
         }
-        if (run.getId() == RunId.HERB && herbRunsWaitForTheLevel(prefs, state)) {
-            return build(run, RunStatus.PENDING, "from " + Preset.HERB_RUN_LEVEL + " Farming", 0L);
+        if (waitsForTheLevel(run.getId(), prefs, state)) {
+            return build(run, RunStatus.PENDING, "from " + Preset.WAIT_LEVELS.get(run.getId()) + " Farming", 0L);
         }
         if (run.getId() == RunId.CONTRACT) {
             // The contract answers from the guild's varbits, and walks its stop only for the
@@ -204,9 +204,9 @@ public final class RunScheduler {
                 .anyMatch(crop -> !Collections.disjoint(packed, CropData.forCrop(crop).getPlantingForms()));
     }
 
-    /** Whether the player's herb runs wait for {@link Preset#HERB_RUN_LEVEL} Farming. */
-    static boolean herbRunsWaitForTheLevel(FarmingPreferences prefs, PlayerState state) {
-        return prefs.herbRunsWaitForLevel() && state != null && state.getSkillLevel(Skill.FARMING) < Preset.HERB_RUN_LEVEL;
+    /** Whether this run waits for its {@link Preset#WAIT_LEVELS} Farming level, which the player is below. */
+    static boolean waitsForTheLevel(RunId id, FarmingPreferences prefs, PlayerState state) {
+        return prefs.levelWaits().contains(id) && state != null && state.getSkillLevel(Skill.FARMING) < Preset.WAIT_LEVELS.get(id);
     }
 
     /**

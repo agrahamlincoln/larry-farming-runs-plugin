@@ -68,7 +68,7 @@ public final class FarmingAdviceBuilder {
             return withRuns(trip, runs, reached, state, given);
         }
 
-        RunId walk = runForAquietDay(runs, RunScheduler.herbRunsWaitForTheLevel(given.getPreferences(), state));
+        RunId walk = runForAquietDay(runs, given.getPreferences(), state);
         return walk == null ? null : withRuns(adviseOnAquietDay(walk, state, given), runs, reached, state, given);
     }
 
@@ -135,15 +135,13 @@ public final class FarmingAdviceBuilder {
      * patches offered, such as the fruit trees, ahead of the errands.
      *
      * <p>Herb, not whatever sorts first, because with nothing due the ranking means little.
-     * Herb is the run a player most likely already does, unless
-     * the herb run waits for the player's Farming level. A held herb run is still shown when
-     * nothing else is offered, rather than nothing.
-     *
-     * @param herbsWait whether the herb run waits for the level, which passes it over
+     * Herb is the run a player most likely already does, unless the herb run waits for the
+     * player's Farming level. A held herb run is still shown when nothing else is offered,
+     * rather than nothing. Any other run held for the level is passed over.
      */
-    private static RunId runForAquietDay(List<FarmingRunStatus> runs, boolean herbsWait) {
+    private static RunId runForAquietDay(List<FarmingRunStatus> runs, FarmingPreferences prefs, PlayerState state) {
         RunId herb = statusOf(runs, RunId.HERB) != null ? RunId.HERB : null;
-        if (herb != null && !herbsWait) {
+        if (herb != null && !RunScheduler.waitsForTheLevel(herb, prefs, state)) {
             return herb;
         }
         // A round of patches first: the contract and Hespori are single errands and make
@@ -151,7 +149,7 @@ public final class FarmingAdviceBuilder {
         RunId fallback = null;
         for (FarmingRunStatus run : runs) {
             RunId id = RunId.valueOf(run.getRunId());
-            if (id == RunId.HERB) {
+            if (id == RunId.HERB || RunScheduler.waitsForTheLevel(id, prefs, state)) {
                 continue;
             }
             if (!ERRANDS.contains(id)) {

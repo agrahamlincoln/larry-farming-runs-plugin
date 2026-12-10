@@ -50,8 +50,10 @@ public final class FarmingKeys {
     public static final String WAIT_FOR_EVERY_PATCH = "waitForEveryPatch";
     public static final String FRUIT_TREES_WAIT_FOR_SAPLINGS = "fruitTreesWaitForSaplings";
     public static final String REPLANT_GROWN_TREES = "replantGrownTrees";
-    public static final String HERB_RUNS_WAIT_FOR_LEVEL = "herbRunsWaitForLevel";
     public static final String COMPOST_WITH_FERTILE_SOIL = "compostWithFertileSoil";
+    /** Each run's switch to wait for its {@link Preset#WAIT_LEVELS} level. Booleans. */
+    public static final Map<RunId, String> LEVEL_WAITS = Map.of(RunId.HERB, "herbRunsWaitForLevel",
+            RunId.CORAL, "coralWaitsForLevel");
 
     // The compost thresholds hold whole numbers.
     public static final String MAKE_COMPOST_BELOW = "makeCompostBelow";
@@ -140,12 +142,13 @@ public final class FarmingKeys {
     private static Set<String> allKeys() {
         Set<String> all = new HashSet<>(CROPS.values());
         all.addAll(List.of(PICK_FRUIT_IN_PASSING, FAVOURITE_HERB, BEST_SEEDS_EVERYWHERE, HERB_RUN_FIRST, WAIT_FOR_EVERY_PATCH,
-                FRUIT_TREES_WAIT_FOR_SAPLINGS, REPLANT_GROWN_TREES, HERB_RUNS_WAIT_FOR_LEVEL, COMPOST_WITH_FERTILE_SOIL,
+                FRUIT_TREES_WAIT_FOR_SAPLINGS, REPLANT_GROWN_TREES, COMPOST_WITH_FERTILE_SOIL,
                 MAKE_COMPOST_BELOW, STOP_COMPOST_AT, LONGEST_RUN_SECONDS, LONGEST_TREE_RUN_SECONDS, TELEPORT_TABLETS));
         for (TravelMethod method : TravelMethod.values()) {
             all.add(method.getKey());
         }
         all.addAll(SITES);
+        all.addAll(LEVEL_WAITS.values());
         for (PatchPick pick : PICKS.values()) {
             all.add(pick.getKey());
             if (pick.getCompostKey() != null) {
