@@ -68,6 +68,13 @@ public enum Capability {
      */
     FREMENNIK_DIARY_HARD,
 
+    // --- Combat Achievements rewards -----------------------------------------
+    // Answered from the item, held anywhere. Ghommal's hilt teleports to Trollheim three times
+    // a day at 1, five at 2, and without limit from 3. Hilt 2 counts as 1, as Rada's
+    // blessing 2 does.
+    GHOMMALS_HILT_1,
+    GHOMMALS_HILT_3,
+
     // --- Skill capes --------------------------------------------------------
     FARMING_CAPE,
     CONSTRUCTION_CAPE,
@@ -256,19 +263,24 @@ public enum Capability {
     GNOME_STRONGHOLD_ROCKS_UNLOCKED,
     NEMUS_STEPPING_STONES,
     NEMUS_BROKEN_WALL,
+    /** The 50 Agility rocks from fairy ring CJQ up to the Summer Shore. */
+    GREAT_CONCH_ROCKS,
 
     // --- Sailing travel ------------------------------------------------------
     // Holding the item is readable, and so is statue activation for the two pendant
     // destinations the runs use. Each statue is its own capability because a chain asks
     // for one destination on the pendant.
     //
-    // The pendant's other four destinations and the Sailors' amulet's docks have no known
-    // flag, so they count as available. Unlocking one is a one-off trip, and the
-    // instruction tells the player to activate it.
+    // The pendant's other four destinations have no known flag, so they count as available.
+    // Unlocking one is a one-off trip, and the instruction tells the player to activate it.
     PENDANT_OF_ATES,
     ATES_STATUE_KASTORI,
     ATES_STATUE_NEMUS_RETREAT,
     SAILORS_AMULET,
+    /** The amulet's Deepfin Point destination, opened by inspecting its Sailors' Marker. */
+    DEEPFIN_POINT_DOCK,
+    /** The amulet's Red Rock destination, opened the same way. */
+    RED_ROCK_DOCK,
 
     // --- Player-owned house --------------------------------------------------
     // The house's town is a varbit (2187), readable anywhere. The portals, the spirit tree
@@ -412,6 +424,9 @@ public enum Capability {
      */
     GREAT_CONCH_ACCESS,
 
+    /** The Coral Nurseries, which Chet keeps shut until Troubled Tortugans is finished. */
+    CORAL_NURSERIES_ACCESS,
+
     // --- Farming supplies ----------------------------------------------------
     // Inventory-space downgrades, ranked the same way as travel ones.
     ULTRACOMPOST,
@@ -440,7 +455,8 @@ public enum Capability {
         ARDOUGNE_CLOAK,
         KANDARIN_HEADGEAR,
         RADAS_BLESSING,
-        MORYTANIA_LEGS
+        MORYTANIA_LEGS,
+        GHOMMALS_HILT
     }
 
     /** How, if at all, this capability can be answered from observable game state. */

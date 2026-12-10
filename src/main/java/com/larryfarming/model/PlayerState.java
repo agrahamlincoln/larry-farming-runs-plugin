@@ -89,11 +89,7 @@ public class PlayerState {
 
         // Hitpoints starts at 10 / 1,154 XP; every other skill at 1 / 0.
         for (Skill skill : Skill.values()) {
-            if (skill == Skill.HITPOINTS) {
-                skills.put(skill, new SkillState(10, 1154));
-            } else {
-                skills.put(skill, new SkillState(1, 0));
-            }
+            skills.put(skill, skill == Skill.HITPOINTS ? new SkillState(10, 1154) : new SkillState(1, 0));
         }
     }
 
@@ -125,9 +121,7 @@ public class PlayerState {
 
     /** Replaces the rune pouch contents with a freshly-read snapshot. */
     public void setRunePouch(Map<Integer, Integer> contents) {
-        Map<Integer, Integer> next = new ConcurrentHashMap<>();
-        if (contents != null) { next.putAll(contents); }
-        this.runePouch = next;
+        this.runePouch = new ConcurrentHashMap<>(contents);
     }
 
     public void setBank(List<ItemStack> bank) { this.bank = new ArrayList<>(bank); }

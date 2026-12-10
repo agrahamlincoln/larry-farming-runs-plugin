@@ -94,7 +94,7 @@ final class PatchPicks extends JPanel
 		}
 		if (icons != null && patch.isComposting())
 		{
-			square.setBadge(icons.getGearIcon(ItemID.BUCKET_COMPOST, BADGE_SIZE, true));
+			square.setBadge(icons.getGearIcon(ItemID.BUCKET_COMPOST, BADGE_SIZE));
 		}
 		boolean opened = patch.getKey().equals(open);
 		// The patch square summarises the pick, so it takes no green on-outline: gold while

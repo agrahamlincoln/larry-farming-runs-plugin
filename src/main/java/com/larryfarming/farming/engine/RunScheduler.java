@@ -8,7 +8,6 @@ import com.larryfarming.model.PlayerState;
 import com.larryfarming.model.Skill;
 import com.larryfarming.snapshot.*;
 import java.util.*;
-import java.util.function.BooleanSupplier;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -149,9 +148,16 @@ public final class RunScheduler {
             return build(run, RunStatus.UNSEEN, UNSEEN_DETAIL, 0L);
         }
 
+        // Whether the player is out on this run right now with something still to do at it.
+        // Both halves are needed. "Something left" reads the woven-in extras, which stay out
+        // of the due verdict but separate a finished trip from an abandoned one. "Out there"
+        // needs recency, because a run can have an extra left undone for days (limpwurt seeds
+        // never planted). Patches only report while the player stands beside them, so the last
+        // observation records where they have actually been. A route proper never seen is
+        // nothing to be halfway round, however fresh an extra.
         Tally extras = walkPatches(run, plans, inputs, state, true);
-        // A route proper never seen is nothing to be halfway round, however fresh an extra.
-        boolean unfinished = tally.seen > 0 && tripUnfinished(tally, extras, nowEpochSec);
+        boolean unfinished = tally.seen > 0 && extras.actionable > 0
+                && seenThisTrip(Math.max(tally.lastSeen, extras.lastSeen), nowEpochSec);
 
         // Waiting for every patch, one still growing holds the run back. Only a growing
         // crop can: an unseen patch and a seedless empty one have nothing to wait for, so
@@ -311,22 +317,6 @@ public final class RunScheduler {
         FarmingSkipReason reason = plan.getSkipReason();
         return reason == FarmingSkipReason.NO_ROUTE || reason == FarmingSkipReason.NO_ROUTE_LISTED
                 || reason == FarmingSkipReason.NO_FAIRY_RING_ROUTE || reason == FarmingSkipReason.NOT_WORTH_TRIP;
-    }
-
-    /**
-     * Whether the player is out on this run right now with something still to do at it.
-     *
-     * <p>Both halves are needed. "Something left" reads the woven-in extras, which stay out
-     * of the due verdict but separate a finished trip from an abandoned one. "Out there"
-     * needs recency, because a run can have an extra left undone for days (limpwurt seeds
-     * never planted). Patches only report while the player stands beside them, so the last
-     * observation records where they have actually been.
-     */
-    private static boolean tripUnfinished(Tally proper, Tally extras, long nowEpochSec) {
-        if (extras.actionable == 0) {
-            return false;
-        }
-        return seenThisTrip(Math.max(proper.lastSeen, extras.lastSeen), nowEpochSec);
     }
 
     /**
@@ -571,7 +561,38 @@ public final class RunScheduler {
                 continue;
             }
             boolean seedless = definitelyOutOfSeeds(run, stop, state, prefs);
-            walkPatches(stop, inputs, state, seedless, () -> knowsAseedFor(run, stop, state, prefs), tally);
+            // Whether Larry knows of a seed for the stop, which an unseen patch needs; asked
+            // only once a patch proves unseen, since the ladder costs a walk per stop.
+            Boolean knownHere = null;
+            for (PatchRef patch : stop.getPatches()) {
+                PatchPrediction prediction = inputs.patchAt(patch);
+                // A patch never seen, counted as empty ground. Anything planted before Larry was
+                // watching finished long ago, so the visit pays either way, and a run that waited
+                // to see the patch would never send the player to see it. Counted apart from the
+                // patches seen empty, so the detail can say the emptiness is assumed.
+                //
+                // Only a stop that plants, and only with a seed Larry knows of: planting is all
+                // there is to do at ground assumed empty, so without one the patch counts for
+                // nothing, neither "nothing to plant" nor ground waiting, and the player is asked
+                // to open the seed stores instead.
+                //
+                // Never bare ground for the sapling count: a tree planted before Larry was
+                // watching still stands, so an unseen patch asks for no sapling, and a fruit tree
+                // run never waits for saplings to cover patches nobody has seen.
+                if (prediction == null) {
+                    if (knownHere == null) {
+                        knownHere = knowsAseedFor(run, stop, state, prefs);
+                    }
+                    if (stop.isPlanting() && knownHere) {
+                        tally.unseen++;
+                        tally.actionable++;
+                    }
+                    continue;
+                }
+                tally.seen++;
+                tally.lastSeen = Math.max(tally.lastSeen, prediction.getObservedAtEpochSec());
+                classify(prediction, stop, inputs, state, tally, seedless);
+            }
         }
         return tally;
     }
@@ -636,44 +657,6 @@ public final class RunScheduler {
         }
         int needed = CropData.seedsPerPatch(type);
         return ladderAt(run, stop, type, state, prefs).stream().anyMatch(crop -> SeedSelector.knownToHold(crop, state, needed));
-    }
-
-    /**
-     * @param known whether Larry knows of a seed for the stop, which an unseen patch needs;
-     *     asked only once a patch proves unseen, since the ladder costs a walk per stop
-     */
-    private static void walkPatches(RunStop stop, FarmingInputs inputs, PlayerState state,
-            boolean seedless, BooleanSupplier known, Tally tally) {
-        Boolean knownHere = null;
-        for (PatchRef patch : stop.getPatches()) {
-            PatchPrediction prediction = inputs.patchAt(patch);
-            // A patch never seen, counted as empty ground. Anything planted before Larry was
-            // watching finished long ago, so the visit pays either way, and a run that waited
-            // to see the patch would never send the player to see it. Counted apart from the
-            // patches seen empty, so the detail can say the emptiness is assumed.
-            //
-            // Only a stop that plants, and only with a seed Larry knows of: planting is all
-            // there is to do at ground assumed empty, so without one the patch counts for
-            // nothing, neither "nothing to plant" nor ground waiting, and the player is asked
-            // to open the seed stores instead.
-            //
-            // Never bare ground for the sapling count: a tree planted before Larry was
-            // watching still stands, so an unseen patch asks for no sapling, and a fruit tree
-            // run never waits for saplings to cover patches nobody has seen.
-            if (prediction == null) {
-                if (knownHere == null) {
-                    knownHere = known.getAsBoolean();
-                }
-                if (stop.isPlanting() && knownHere) {
-                    tally.unseen++;
-                    tally.actionable++;
-                }
-                continue;
-            }
-            tally.seen++;
-            tally.lastSeen = Math.max(tally.lastSeen, prediction.getObservedAtEpochSec());
-            classify(prediction, stop, inputs, state, tally, seedless);
-        }
     }
 
     /**

@@ -143,7 +143,7 @@ public final class ItemCounts {
         // Held in storage the player owns and must travel to before use.
         int stored = 0;
 
-        int pouched = runePouchQuantity(state, itemId);
+        int pouched = state.getRunePouch().getOrDefault(itemId, 0);
         if (pouched > 0) {
             if (isPouchCarried(state)) {
                 carried += pouched;
@@ -172,14 +172,6 @@ public final class ItemCounts {
         stored += countItemInStorage(state.getSeedVault(), itemId) + countInLeprechaunStorage(state, itemId);
 
         return carriedOnly ? carried : carried + banked + stored;
-    }
-
-    private static int runePouchQuantity(PlayerState state, int itemId) {
-        if (itemId == 0) {
-            return 0;
-        }
-        Integer qty = state.getRunePouch().get(itemId);
-        return (qty == null || qty <= 0) ? 0 : qty;
     }
 
     /** True when a rune pouch is in the inventory, or defensively worn. */
@@ -216,9 +208,6 @@ public final class ItemCounts {
     }
 
     private static int countContainerContents(List<ItemStack> items, int itemId) {
-        if (itemId == 0) {
-            return 0;
-        }
         for (ContainerType ct : CONTAINER_TYPES) {
             if (ct.baseItemId != itemId) {
                 continue;

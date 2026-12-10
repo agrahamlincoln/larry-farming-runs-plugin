@@ -69,8 +69,7 @@ final class BankStopSplicer {
             }
         }
 
-        List<FarmingStopAdvice> withBanks = new ArrayList<>(stops.size() + bag.getLegs().size()
-                + offeredBefore.size() + offeredAfter.size() + 1);
+        List<FarmingStopAdvice> withBanks = new ArrayList<>();
         addStartingBag(withBanks, withdrawals, underway);
         int next = 0;
         for (int index = 0; index < bag.getLegs().size(); index++) {

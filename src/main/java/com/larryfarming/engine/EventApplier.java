@@ -14,29 +14,6 @@ public final class EventApplier {
     private EventApplier() {
     }
 
-    /** A skill's new level and XP. A skill this plugin does not know is skipped. */
-    public static void applyStatChanged(PlayerState state, String skillName, long xp, int level) {
-        putSkill(state, skillName, new SkillState(level, xp));
-    }
-
-    private static void putSkill(PlayerState state, String skillName, SkillState skillState) {
-        Skill skill = Skill.fromString(skillName);
-        if (skill != null) {
-            state.getSkills().put(skill, skillState);
-        }
-    }
-
-    /**
-     * The account as the client reports it at login: every skill, and what the player is
-     * carrying and wearing. The plugin writes every quest's state straight after.
-     */
-    public static void applyLoginState(PlayerState state, Map<String, SkillState> skills,
-            List<ItemStack> inventory, Map<EquipmentSlot, ItemStack> equipment) {
-        skills.forEach((name, skillState) -> putSkill(state, name, skillState));
-        state.setInventory(inventory);
-        applyEquipmentChanged(state, equipment);
-    }
-
     /**
      * Replace the tracked seed box contents and stamp them as verified.
      *
@@ -170,12 +147,10 @@ public final class EventApplier {
      */
     public static void applyQuestProgress(PlayerState state, String questName, QuestStatus status, Integer stage) {
         QuestStatus current = state.getQuests().get(questName);
-        if (status == QuestStatus.IN_PROGRESS) {
-            if (current == null || current == QuestStatus.NOT_STARTED) {
-                state.getQuests().put(questName, QuestStatus.IN_PROGRESS);
-            }
-        } else if (status == QuestStatus.COMPLETED) {
-            state.getQuests().put(questName, QuestStatus.COMPLETED);
+        // Finishing always lands. Starting lands only on a quest not yet started.
+        if (status == QuestStatus.COMPLETED
+                || (status == QuestStatus.IN_PROGRESS && (current == null || current == QuestStatus.NOT_STARTED))) {
+            state.getQuests().put(questName, status);
         }
 
         if (stage != null) {

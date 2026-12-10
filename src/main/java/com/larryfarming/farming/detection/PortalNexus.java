@@ -3,6 +3,7 @@ package com.larryfarming.farming.detection;
 import com.larryfarming.data.Tables;
 import java.util.*;
 import java.util.function.IntUnaryOperator;
+import java.util.stream.IntStream;
 
 /**
  * What the Portal Nexus is attuned to, read from its slot varbits.
@@ -47,15 +48,9 @@ public final class PortalNexus {
     }
 
     /** {@link #SLOTS}, sorted for lookup on every varbit change. */
-    private static final int[] SLOTS_SORTED = sorted(SLOTS);
+    private static final int[] SLOTS_SORTED = IntStream.of(SLOTS).sorted().toArray();
 
     private PortalNexus() {
-    }
-
-    private static int[] sorted(int[] ids) {
-        int[] copy = ids.clone();
-        Arrays.sort(copy);
-        return copy;
     }
 
     /** Whether this varbit is one of the saved attunement's slots. */

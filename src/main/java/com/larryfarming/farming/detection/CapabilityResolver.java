@@ -172,6 +172,15 @@ public final class CapabilityResolver {
         return tiles == longestTreeWalk ? this : withLongestTreeWalk(tiles);
     }
 
+    /** The same resolver, limiting walks to the loosest limit among the runs these patches are on. */
+    public CapabilityResolver limitedForAny(List<PatchType> types) {
+        int most = 0;
+        for (PatchType type : types) {
+            most = Math.max(most, limitedFor(type).longestWalk);
+        }
+        return limitingWalks(most);
+    }
+
     /** The same resolver, limiting walks as the player asks for the run this patch is on. */
     public CapabilityResolver limitedFor(PatchType type) {
         return type != null && type.growsSlowly() ? limitingWalks(longestTreeWalk) : this;
@@ -552,16 +561,8 @@ public final class CapabilityResolver {
             case REACHED_PATCH:
             case STANDING_IN:
                 return Gap.NONE;
-            case ALL: {
-                Gap farthest = Gap.NONE;
-                for (Requirement part : requirement.getParts()) {
-                    Gap gap = gapTo(part, state);
-                    if (gap.compareTo(farthest) > 0) {
-                        farthest = gap;
-                    }
-                }
-                return farthest;
-            }
+            case ALL:
+                return requirement.getParts().stream().map(part -> gapTo(part, state)).max(Comparator.naturalOrder()).orElse(Gap.NONE);
             case ANY: {
                 Gap nearest = Gap.NONE;
                 for (Requirement part : requirement.getParts()) {

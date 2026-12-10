@@ -3,7 +3,9 @@ package com.larryfarming.farming.catalogue;
 import com.larryfarming.data.Tables;
 import com.larryfarming.farming.model.Capability;
 import java.util.*;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /**
  * What a capability means in the inventory: the thing to bring so the route works, one row
@@ -27,23 +29,18 @@ public final class CarryItems {
     }
 
     /** Something to bring, with the sprite to draw for it. */
+    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     public static final class Carry {
-        private final int[] itemIds;
         @Getter
         private final String name;
         /** Whether a teleport can use up the last of it. */
         @Getter
         private final boolean usedUp;
-
         /**
-         * @param itemIds every id that counts as having this, the first being the one drawn;
-         *     never empty, since the table refuses a row without ids
+         * Every id that counts as having this, the first being the one drawn; never empty,
+         * since the table refuses a row without ids.
          */
-        Carry(String name, boolean usedUp, int... itemIds) {
-            this.name = name;
-            this.usedUp = usedUp;
-            this.itemIds = itemIds;
-        }
+        private final int[] itemIds;
 
         /** The id to draw the line by, by convention the full-charge one. */
         public int getItemId() {

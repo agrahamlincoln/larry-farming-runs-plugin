@@ -173,13 +173,7 @@ final class StopRowWriter {
 
     /** The stops at this arrival the player is visiting, in the arrival's order. */
     static List<StopPlan> visitsIn(List<Integer> group, List<StopPlan> plans) {
-        List<StopPlan> visits = new ArrayList<>(group.size());
-        for (int index : group) {
-            if (plans.get(index).isVisit()) {
-                visits.add(plans.get(index));
-            }
-        }
-        return visits;
+        return StopPlan.pick(plans, group).stream().filter(StopPlan::isVisit).collect(Collectors.toList());
     }
 
     /**
@@ -560,14 +554,9 @@ final class StopRowWriter {
             }
         }
 
-        // In Act's declaration order, which is the ranking.
+        // In Act's declaration order, which is the ranking and the order an EnumMap walks in.
         List<Work> waiting = new ArrayList<>();
-        for (PatchWork.Act act : PatchWork.Act.values()) {
-            Integer count = counts.get(act);
-            if (count != null && count > 0) {
-                waiting.add(new Work(act, count, only.get(act), !notReplanted.contains(act)));
-            }
-        }
+        counts.forEach((act, count) -> waiting.add(new Work(act, count, only.get(act), !notReplanted.contains(act))));
         return waiting;
     }
 
@@ -693,11 +682,12 @@ final class StopRowWriter {
         for (int index : group) {
             patches += plans.get(index).getStop().getPatches().size();
         }
-        if (patches == 1) {
-            return nameOf(primary);
-        }
         FarmingWorldMap.PatchDef def = primary.resolve();
-        return def != null ? def.getLocation() : nameOf(primary);
+        if (def == null) {
+            return primary.getLabel();
+        }
+        // One patch takes the game's own name for it, so the panel and the world agree.
+        return patches == 1 ? def.displayName() : def.getLocation();
     }
 
     /**
@@ -716,8 +706,13 @@ final class StopRowWriter {
      */
     static StopPlan routeForVisit(List<Integer> visit, List<StopPlan> plans, StopPlan lead, RunPlanner planner, PlayerState state,
             Map<PatchRef, CapabilityState> reached, boolean mayStandHere, RunPlanner.Start start) {
-        return !lead.isVisit() || visitsIn(visit, plans).size() < 2 ? null
-                : planner.planArrival(lead.getStop(), state, reached, mayStandHere, start);
+        List<StopPlan> visits = visitsIn(visit, plans);
+        if (!lead.isVisit() || visits.size() < 2) {
+            return null;
+        }
+        List<PatchType> worked = new ArrayList<>();
+        visits.forEach(plan -> worked.add(plan.getStop().patchType()));
+        return planner.planArrival(lead.getStop(), worked, state, reached, mayStandHere, start);
     }
 
     /**
@@ -819,11 +814,5 @@ final class StopRowWriter {
     /** A mid-sentence clause, such as the runs list's contract detail, made to open a line. */
     static String capitalise(String sentence) {
         return sentence == null || sentence.isEmpty() ? "" : Character.toUpperCase(sentence.charAt(0)) + sentence.substring(1);
-    }
-
-    /** The game's own name for the patch, so the panel and the world agree. */
-    private static String nameOf(PatchRef patch) {
-        FarmingWorldMap.PatchDef def = patch.resolve();
-        return def != null ? def.displayName() : patch.getLabel();
     }
 }

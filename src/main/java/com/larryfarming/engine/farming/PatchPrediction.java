@@ -96,10 +96,7 @@ public final class PatchPrediction {
         if (state == CropState.HARVESTABLE && (doneEstimateEpochSec <= 0 || stage >= stages - 1)) {
             return Readiness.READY;
         }
-        if (state != CropState.HARVESTABLE && state != CropState.GROWING) {
-            return Readiness.GROWING;
-        }
-        if (doneEstimateEpochSec <= 0) {
+        if ((state != CropState.HARVESTABLE && state != CropState.GROWING) || doneEstimateEpochSec <= 0) {
             return Readiness.GROWING;
         }
         if (nowEpochSec >= doneEstimateEpochSec) {

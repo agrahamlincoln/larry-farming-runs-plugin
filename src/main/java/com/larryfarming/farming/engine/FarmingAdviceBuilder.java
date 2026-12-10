@@ -123,7 +123,7 @@ public final class FarmingAdviceBuilder {
      * too: Varrock on the standard book, Salve graveyard and the library on Arceuus.
      */
     private static boolean fairyRingBlocked(FarmingAdvice advice, PlayerState state, FarmingInputs inputs) {
-        Spellbook book = advice.getCarryFor() != null ? Spellbook.valueOf(advice.getCarryFor()) : Spellbook.STANDARD;
+        Spellbook book = Spellbook.valueOf(advice.getCarryFor());
         CapabilityResolver asked = inputs.resolverOn(book);
         return asked.evaluate(FarmingCatalogue.toAfairyRing(), state, Map.of()) == CapabilityState.LACK
                 && asked.resolve(Capability.FAIRY_RINGS, state).getState()
@@ -504,22 +504,10 @@ public final class FarmingAdviceBuilder {
         if (inputs.getNowEpochSec() <= 0) {
             return false;
         }
-        Set<RunId> stillVisiting = EnumSet.noneOf(RunId.class);
-        for (List<Integer> group : arrivals) {
-            for (int index : group) {
-                if (plans.get(index).isVisit()) {
-                    stillVisiting.add(runFor.get(index));
-                }
-            }
-        }
-        for (List<Integer> group : arrivals) {
-            for (int index : group) {
-                if (stillVisiting.contains(runFor.get(index)) && grewThisTrip(plans.get(index), inputs)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        Set<RunId> stillVisiting = arrivals.stream().flatMap(List::stream).filter(index -> plans.get(index).isVisit())
+                .map(runFor::get).collect(Collectors.toSet());
+        return arrivals.stream().flatMap(List::stream)
+                .anyMatch(index -> stillVisiting.contains(runFor.get(index)) && grewThisTrip(plans.get(index), inputs));
     }
 
     /**
@@ -659,8 +647,7 @@ public final class FarmingAdviceBuilder {
 
     /** The book the player has open, as the vocabulary the teleport model speaks. */
     static Spellbook openBookOf(PlayerState state) {
-        Map<Integer, Integer> varbits = state == null ? null : state.getVarbits();
-        Integer book = varbits == null ? null : varbits.get(CapabilitySources.SPELLBOOK_VARBIT);
+        Integer book = state == null ? null : state.getVarbits().get(CapabilitySources.SPELLBOOK_VARBIT);
         switch (book == null ? CapabilitySources.STANDARD_SPELLBOOK : book) {
             case CapabilitySources.LUNAR_SPELLBOOK:
                 return Spellbook.LUNAR;
@@ -754,7 +741,7 @@ public final class FarmingAdviceBuilder {
      * only while the ring has a teleport left today, so this also says one is left.
      */
     private static boolean teleportsByExplorersRing(List<StopPlan> plans) {
-        return plans.stream().filter(plan -> plan.isVisit() && plan.getNeeds() != null).flatMap(plan -> plan.getNeeds().stream())
+        return plans.stream().filter(StopPlan::isVisit).flatMap(plan -> plan.getNeeds().stream())
                 .anyMatch(need -> need.getTierFamily() == Capability.TierFamily.EXPLORERS_RING);
     }
 

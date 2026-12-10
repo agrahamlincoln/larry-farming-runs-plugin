@@ -51,7 +51,11 @@ public class StateEngine {
      * account logging in may not be the one that left.
      */
     public void loadPersistedState() {
-        clearAccountState();
+        // Forget everything held for the account that played last. Kept: the listener, which
+        // clears its own per-account state in accountLoading.
+        playerState = null;
+        dirty = false;
+        farmingTracker.clear();
         // Straight after the clear, so a listener's own per-account state is swapped at the
         // same moment as the engine's and is loaded before the announcement at the end.
         if (listener != null) {
@@ -69,26 +73,27 @@ public class StateEngine {
         announce();
     }
 
-    /**
-     * Forget everything held for the account that played last. Kept: the listener, which
-     * clears its own per-account state in {@link EngineListener#accountLoading}.
-     */
-    private void clearAccountState() {
-        playerState = null;
-        dirty = false;
-        farmingTracker.clear();
-    }
-
     // ---------------------------------------------------------------
     // Events, from the plugin's subscribers
     // ---------------------------------------------------------------
 
-    /** The account as the client reports it at login. Creates the state on a first login. */
+    /**
+     * The account as the client reports it at login: every skill, and what the player is
+     * carrying and wearing. Creates the state on a first login. The plugin writes every
+     * quest's state straight after. A skill this plugin does not know is skipped.
+     */
     public void onLogin(Map<String, SkillState> skills, List<ItemStack> inventory, Map<EquipmentSlot, ItemStack> equipment) {
         if (playerState == null) {
             playerState = new PlayerState();
         }
-        EventApplier.applyLoginState(playerState, skills, inventory, equipment);
+        skills.forEach((name, skillState) -> {
+            Skill skill = Skill.fromString(name);
+            if (skill != null) {
+                playerState.getSkills().put(skill, skillState);
+            }
+        });
+        playerState.setInventory(inventory);
+        EventApplier.applyEquipmentChanged(playerState, equipment);
         afterEvent();
     }
 
@@ -100,11 +105,9 @@ public class StateEngine {
     public void onStatChanged(String skillName, long xp, int level) {
         Skill skill = Skill.fromString(skillName);
         if (playerState == null || skill == null) return;
-        SkillState held = playerState.getSkills().get(skill);
-        boolean newLevel = held == null || held.getLevel() != level;
-        EventApplier.applyStatChanged(playerState, skillName, xp, level);
+        SkillState held = playerState.getSkills().put(skill, new SkillState(level, xp));
         persistence.markDirty();
-        dirty |= newLevel;
+        dirty |= held == null || held.getLevel() != level;
     }
 
     /** Applies a change to the player state, if an account is loaded. */

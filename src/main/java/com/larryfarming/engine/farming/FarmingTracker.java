@@ -543,26 +543,16 @@ public class FarmingTracker {
         tickOffsetSeconds = offsetSeconds;
         tickOffsetPrecisionMins = offsetPrecisionMins;
         tickOffsetResolutionSeconds = Math.max(OFFSET_RESOLUTION_SECONDS, offsetResolutionSeconds);
-        if (entries != null) {
-            for (PersistedEntry e : entries) {
-                restore(e);
+        for (PersistedEntry entry : entries) {
+            FarmingWorldMap.PatchDef patch = FarmingWorldMap.byConfigKey(entry.getConfigKey());
+            int value = entry.getVarbitValue();
+            DecodedPatch decoded = patch == null ? null : patch.getType().decode(value);
+            if (decoded != null) {
+                // The first sighting is not persisted, so the stored stamp stands in for it.
+                // That errs late, never early. No planting was seen.
+                long observedAt = entry.getObservedAtEpochSec();
+                data.put(patch, new Observation(value, observedAt, decoded, observedAt, 0L));
             }
-        }
-    }
-
-    /**
-     * Store one patch read back from saved state, or nothing when its key is unknown or its
-     * value does not decode.
-     */
-    private void restore(PersistedEntry entry) {
-        FarmingWorldMap.PatchDef patch = FarmingWorldMap.byConfigKey(entry.getConfigKey());
-        int value = entry.getVarbitValue();
-        DecodedPatch decoded = patch == null ? null : patch.getType().decode(value);
-        if (decoded != null) {
-            // The first sighting is not persisted, so the stored stamp stands in for it.
-            // That errs late, never early. No planting was seen.
-            long observedAt = entry.getObservedAtEpochSec();
-            data.put(patch, new Observation(value, observedAt, decoded, observedAt, 0L));
         }
     }
 

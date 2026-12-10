@@ -237,20 +237,8 @@ public final class TravelWatch {
     }
 
     private static boolean paidFor(Map<Rune, Integer> cost, Map<Rune, Integer> lost) {
-        if (lost.isEmpty()) {
-            return false;
-        }
-        for (Map.Entry<Rune, Integer> rune : lost.entrySet()) {
-            if (!rune.getValue().equals(cost.get(rune.getKey()))) {
-                return false;
-            }
-        }
-        for (Rune rune : cost.keySet()) {
-            if (!ELEMENTAL.contains(rune) && !lost.containsKey(rune)) {
-                return false;
-            }
-        }
-        return true;
+        return !lost.isEmpty() && lost.entrySet().stream().allMatch(rune -> rune.getValue().equals(cost.get(rune.getKey())))
+                && cost.keySet().stream().allMatch(rune -> ELEMENTAL.contains(rune) || lost.containsKey(rune));
     }
 
     private static boolean usedUp(int[] forms, Map<Integer, Integer> before, Map<Integer, Integer> after) {

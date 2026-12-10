@@ -74,8 +74,10 @@ public final class DepositPlanner {
             counts.merge(stack.getItemId(), stack.getQuantity(), Integer::sum);
         }
         Map<Integer, Integer> lowest;
+        Set<Integer> packed = new HashSet<>();
         if (built.isUnderway()) {
             lowest = before.lowest;
+            packed.addAll(before.packed);
         } else if (before.underway) {
             // A new packing list: the bag as it stands is the player's own.
             lowest = counts;
@@ -87,16 +89,11 @@ public final class DepositPlanner {
                     lowest.put(low.getKey(), Math.min(now, low.getValue()));
                 }
             }
-        }
-        Set<Integer> asked = askedFor(built);
-        Set<Integer> packed = new HashSet<>();
-        if (built.isUnderway()) {
-            packed.addAll(before.packed);
-        } else if (!before.underway) {
             // Still packing: a thing fetched for a stop the list has since dropped stays the
             // trip's while the bag holds it, so the first bank underway takes it back.
             before.packed.stream().filter(counts::containsKey).forEach(packed::add);
         }
+        Set<Integer> asked = askedFor(built);
         for (Map.Entry<Integer, Integer> held : counts.entrySet()) {
             int itemId = held.getKey();
             if (itemId != ItemID.COINS && asked.contains(itemId) && held.getValue() > lowest.getOrDefault(itemId, 0)) {
@@ -108,18 +105,15 @@ public final class DepositPlanner {
 
     /** Every form of everything the packing list and the bank rows name. */
     private static Set<Integer> askedFor(FarmingAdvice built) {
-        Set<Integer> asked = new HashSet<>();
-        List<List<FarmingCarryItem>> lists = new ArrayList<>();
-        lists.add(built.getCarry() == null ? List.of() : built.getCarry());
+        List<FarmingCarryItem> lines = new ArrayList<>(built.getCarry() == null ? List.of() : built.getCarry());
         for (FarmingStopAdvice stop : built.getStops() == null ? List.<FarmingStopAdvice>of() : built.getStops()) {
             if (stop.getWithdraw() != null) {
-                lists.add(stop.getWithdraw());
+                lines.addAll(stop.getWithdraw());
             }
         }
-        for (List<FarmingCarryItem> list : lists) {
-            for (FarmingCarryItem line : list) {
-                asked.addAll(CarryPlanner.formsOf(line.getItemId()));
-            }
+        Set<Integer> asked = new HashSet<>();
+        for (FarmingCarryItem line : lines) {
+            asked.addAll(CarryPlanner.formsOf(line.getItemId()));
         }
         return asked;
     }

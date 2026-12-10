@@ -23,14 +23,15 @@ public enum RunId {
     FRUIT_TREE("Fruit tree run", 5972),   // Papaya fruit
     HERB("Herb run", 207),                // Grimy ranarr weed
     REGULAR_TREE("Tree run", 1515),       // Yew logs
-    SEAWEED("Seaweed run", 21504);        // Giant seaweed
+    SEAWEED("Seaweed run", 21504),        // Giant seaweed
+    CORAL("Coral run", 31487);            // Umbral coral
 
     /**
      * The order the side panel lists the runs in, fixed so no row moves when a run comes
      * due or is switched off. Display only: {@link #getPriority()} still orders the planning.
      */
     public static final List<RunId> DISPLAY_ORDER = List.of(HERB, REGULAR_TREE, FRUIT_TREE,
-            HARDWOOD, CALQUAT, SEAWEED, HESPORI, ANIMA, CONTRACT);
+            HARDWOOD, CALQUAT, SEAWEED, CORAL, HESPORI, ANIMA, CONTRACT);
 
     private final String displayName;
 

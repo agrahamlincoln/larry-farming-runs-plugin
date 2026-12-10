@@ -781,25 +781,21 @@ public class FarmingPanel extends StretchPanel
 		lookOnceNote.setVisible(packing && unlooked);
 		lookOnceIdleNote.setVisible(idle && unlooked);
 		spellbookPicker.setVisible(packing);
-		carryView.setVisible(packing && carryView.isVisible());
-		laterContainer.setVisible(packing && laterContainer.isVisible());
-		wearHeading.setVisible(packing && wearHeading.isVisible());
-		wearList.setVisible(packing && wearList.isVisible());
-		goalsHeading.setVisible(idle && goalsHeading.isVisible());
-		goalsList.setVisible(idle && goalsList.isVisible());
-		moreGoals.setVisible(idle && moreGoals.isVisible());
 		settingsFold.setVisible(any);
-		if (!any)
+		hideUnless(packing, carryView, laterContainer, wearHeading, wearList);
+		hideUnless(idle, goalsHeading, goalsList, moreGoals);
+		hideUnless(any, nowHeading, nowContainer, stopsHeading, stopsContainer, showSkippedBox, showBanksBox, routeHeading, travel, house);
+	}
+
+	/** Turns the sections off unless {@code shown}; never on, which is the rebuild's to do. */
+	private static void hideUnless(boolean shown, JComponent... sections)
+	{
+		if (!shown)
 		{
-			nowHeading.setVisible(false);
-			nowContainer.setVisible(false);
-			stopsHeading.setVisible(false);
-			stopsContainer.setVisible(false);
-			showSkippedBox.setVisible(false);
-			showBanksBox.setVisible(false);
-			routeHeading.setVisible(false);
-			travel.setVisible(false);
-			house.setVisible(false);
+			for (JComponent section : sections)
+			{
+				section.setVisible(false);
+			}
 		}
 	}
 
@@ -1330,7 +1326,7 @@ public class FarmingPanel extends StretchPanel
 		{
 			// Cropped to the art: a lone icon needs no shared scale, and a tablet needs
 			// every pixel at this size.
-			return icons.getGearIcon(stop.getTravelItemId(), TRAVEL_ICON, true);
+			return icons.getGearIcon(stop.getTravelItemId(), TRAVEL_ICON);
 		}
 		return icons.getSpriteIcon(stop.getTravelSpriteId(), TRAVEL_ICON);
 	}

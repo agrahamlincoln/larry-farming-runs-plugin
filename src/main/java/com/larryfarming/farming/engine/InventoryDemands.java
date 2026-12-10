@@ -80,7 +80,8 @@ final class InventoryDemands {
                 spent.add(ItemID.Cert.BUCKET_EMPTY);
                 bringsBuckets = false;
             }
-            Arrival at = null;
+            // Every stop in a visit shares its arrival, visited or skipped.
+            Arrival at = here.get(0).getStop().getArrival();
             Set<Crop> seeds = EnumSet.noneOf(Crop.class);
             Set<Crop> produce = EnumSet.noneOf(Crop.class);
             Set<PatchType> protections = EnumSet.noneOf(PatchType.class);
@@ -91,15 +92,20 @@ final class InventoryDemands {
             for (int index : visit) {
                 StopPlan plan = plans.get(index);
                 if (!plan.isVisit()) {
-                    // A skipped stop takes nothing out of the bag. If every stop is skipped,
-                    // the arrival falls back to the visit's first stop below.
+                    // A skipped stop takes nothing out of the bag.
                     continue;
                 }
                 RunStop stop = plan.getStop();
-                at = stop.getArrival();
                 saplings += sort(cropFor.get(index), seeds);
                 collectProduce(stop, inputs, produce);
-                collectProtection(stop, cropFor.get(index).size(), state, protections);
+                // Paid by patch type rather than by patch, because a farmer takes a noted
+                // payment: eight allotments across the trip is one slot of noted produce, not
+                // eight. Only where something is planted and the player owns a fee for it (see
+                // Protection), since the payment is not worth gathering for the trip. A stop's
+                // patches share one type, and a fee is only known for a type that resolves.
+                if (Protection.paymentAt(stop, cropFor.get(index).size(), state) != null) {
+                    protections.add(stop.patchType());
+                }
                 // The cheapest bank the player passes while here. A visit works every patch
                 // at its arrival, so a bank on the way to any one of them serves the visit.
                 // Unmeasured rungs are skipped, which can only overstate the cost.
@@ -115,9 +121,6 @@ final class InventoryDemands {
                     // can reach different bank buildings.
                     bank = route.getBank();
                 }
-            }
-            if (at == null) {
-                at = plans.get(visit.get(0)).getStop().getArrival();
             }
             demands.add(new InventorySim.Demand(at, seeds, saplings, produce, protections,
                     bankTiles, bankUpstairs, bank, tools, travel, spent));
@@ -160,34 +163,9 @@ final class InventoryDemands {
             // fruit tree bears its full load the moment it is checked.
             boolean picked = act == PatchWork.Act.HARVEST || (act == PatchWork.Act.CHECK
                             && stop.getActions().contains(RunStop.StopAction.HARVEST));
-            if (!picked) {
-                continue;
-            }
-            if (seen.getCrop() != null && seen.getCrop().isProduce()) {
+            // An act is only ever read off a patch seen holding a crop.
+            if (picked && seen.getCrop().isProduce()) {
                 produce.add(seen.getCrop());
-            }
-        }
-    }
-
-    /**
-     * Which kinds of patch are paid for here.
-     *
-     * <p>By patch type rather than by patch, because a farmer takes a noted payment: eight
-     * allotments across the trip is one slot of noted produce, not eight.
-     *
-     * <p>Only where something is planted and the player owns a fee for it (see
-     * {@link Protection}), since the payment is not worth gathering for the trip.
-     *
-     * @param planting how many of the stop's patches are planted this visit
-     */
-    private static void collectProtection(RunStop stop, int planting, PlayerState state, Set<PatchType> protections) {
-        if (Protection.paymentAt(stop, planting, state) == null) {
-            return;
-        }
-        for (PatchRef ref : stop.getPatches()) {
-            PatchType type = ref.type();
-            if (type != null) {
-                protections.add(type);
             }
         }
     }

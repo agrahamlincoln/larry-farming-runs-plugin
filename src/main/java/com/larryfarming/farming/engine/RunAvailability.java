@@ -45,7 +45,7 @@ public final class RunAvailability {
             parts.add(DiaryTiers.completed(gate.getDiaryArea(), gate.getDiaryTier(), state));
         }
         // An empty list is an empty gate: available from the start.
-        return parts.isEmpty() ? CapabilityState.HAVE : CapabilityState.all(parts);
+        return CapabilityState.all(parts);
     }
 
     /**
@@ -106,17 +106,15 @@ public final class RunAvailability {
      * door. An owned boost item gives HAVE; an unseen bank gives UNKNOWN rather than LACK.
      */
     private static CapabilityState boostState(UnlockGate gate, PlayerState state) {
-        int[] boosts = BOOSTS_FOR.get(gate.getSkill());
+        Set<Integer> boosts = BOOSTS_FOR.get(gate.getSkill());
         // A skill with no modelled boost answers on the base level alone. The Lunar herb
         // run's 96 Magic gate is deliberately unboosted: the run casts throughout, so a
         // short boost does not make it the player's. A door needs one boosted step.
         if (boosts == null) {
             return CapabilityState.LACK;
         }
-        for (int itemId : boosts) {
-            if (ItemCounts.countOwned(state, itemId) > 0) {
-                return CapabilityState.HAVE;
-            }
+        if (ItemCounts.ownsAny(state, boosts)) {
+            return CapabilityState.HAVE;
         }
         return state.getBankLastSeen() == null ? CapabilityState.UNKNOWN : CapabilityState.LACK;
     }
@@ -128,7 +126,7 @@ public final class RunAvailability {
      * gives +3, matching every boosted floor in the catalogue; a gate needing a different
      * margin needs its own entry.
      */
-    private static final Map<Skill, int[]> BOOSTS_FOR = Map.of(Skill.FARMING, new int[]{7178, 7180});
+    private static final Map<Skill, Set<Integer>> BOOSTS_FOR = Map.of(Skill.FARMING, Set.of(7178, 7180));
 
     /**
      * One player-facing clause naming what stands between this player and the gate, or
@@ -136,7 +134,7 @@ public final class RunAvailability {
      * unresolved diary reads the same as a missing one.
      */
     public static String shortfall(UnlockGate gate, PlayerState state) {
-        if (gate == null || of(gate, state) == CapabilityState.HAVE) {
+        if (gate == null) {
             return "";
         }
         List<String> needs = new ArrayList<>(2);

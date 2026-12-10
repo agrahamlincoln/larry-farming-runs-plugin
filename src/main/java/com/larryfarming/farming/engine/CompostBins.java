@@ -170,15 +170,9 @@ final class CompostBins {
      *
      * <p>{@link FarmingInputs#seeing} judges them once, and the holds, the rows and the bag
      * all read that judgement.
-     */
-    static Map<Farm, Judged> verdicts(FarmingInputs inputs, PlayerState state) {
-        return verdicts(inputs, state, RunSettings.quietPicks(inputs.getPreferences(), state, inputs::patchAt));
-    }
-
-    /**
-     * The verdicts, given the preset picks the account can't plant yet, which work no bin.
      *
-     * @param quiet {@link RunSettings#quietPicks} for these inputs and this player
+     * @param quiet the preset picks the account can't plant yet, which work no bin:
+     *     {@link RunSettings#quietPicks} for these inputs and this player
      */
     static Map<Farm, Judged> verdicts(FarmingInputs inputs, PlayerState state, Set<String> quiet) {
         Map<Farm, Judged> verdicts = new LinkedHashMap<>();

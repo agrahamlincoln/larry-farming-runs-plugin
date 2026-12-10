@@ -262,21 +262,20 @@ public class IconProvider
 	}
 
 	/**
-	 * An item sprite at a fixed size, in full colour, with the option of cropping the
-	 * sprite's transparent margin first.
+	 * An item sprite at a fixed size, in full colour, with the sprite's transparent margin
+	 * cropped away first.
 	 *
 	 * <p>Cropping keeps a small icon legible by spending its pixels on the art. Use it only
 	 * for a row showing one item at a time: cropping gives each sprite its own scale, which
 	 * breaks a gear grid where a ring should look smaller than a cape.
 	 *
-	 * @param itemId     the item to draw
-	 * @param size       width and height in pixels
-	 * @param fillSquare true to crop the transparent margin away before scaling
+	 * @param itemId the item to draw
+	 * @param size   width and height in pixels
 	 */
-	public ImageIcon getGearIcon(int itemId, int size, boolean fillSquare)
+	public ImageIcon getGearIcon(int itemId, int size)
 	{
-		return cache.computeIfAbsent("gear:" + itemId + ":" + size + ":" + fillSquare,
-			key -> styled(() -> itemImage(itemId, 1, false), "gear", itemId, art -> fitTo(fillSquare ? cropToArt(art) : art, size)));
+		return cache.computeIfAbsent("gear:" + itemId + ":" + size,
+			key -> styled(() -> itemImage(itemId, 1, false), "gear", itemId, art -> fitTo(cropToArt(art), size)));
 	}
 
 	/**

@@ -9,6 +9,7 @@ import com.larryfarming.persistence.ConfigStore;
 import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -104,7 +105,7 @@ public class FarmingPlannerPersistence {
         put(KEY_DAILY_TELEPORT_DAY, day);
         for (Capability capability : Capability.values()) {
             if (capability.isRationedDaily()) {
-                Integer spent = usedToday != null ? usedToday.get(capability) : null;
+                Integer spent = usedToday.get(capability);
                 put(KEY_DAILY_TELEPORT_PREFIX + capability.name(), spent == null || spent == 0 ? null : spent);
             }
         }
@@ -142,7 +143,7 @@ public class FarmingPlannerPersistence {
      * a list with no scanner entry is read as scanner 1.
      */
     public void saveHouse(HouseSight house) {
-        if (house == null || !house.isScanned()) {
+        if (!house.isScanned()) {
             put(KEY_HOUSE, null);
         } else {
             List<String> names = new ArrayList<>();
@@ -152,14 +153,11 @@ public class FarmingPlannerPersistence {
             names.add(SCANNER_ENTRY + house.getScanner());
             put(KEY_HOUSE, house.getScannedAtEpochSec() + ":" + String.join(",", names));
         }
-        if (house == null || (!house.isNexusRead() && house.getAttuned().isEmpty())) {
+        if (!house.isNexusRead() && house.getAttuned().isEmpty()) {
             put(KEY_HOUSE_NEXUS, null);
         } else {
-            List<String> keys = new ArrayList<>();
-            for (Integer key : house.getAttuned()) {
-                keys.add(key.toString());
-            }
-            put(KEY_HOUSE_NEXUS, house.getNexusReadAtEpochSec() + ":" + String.join(",", keys));
+            put(KEY_HOUSE_NEXUS, house.getNexusReadAtEpochSec() + ":"
+                    + house.getAttuned().stream().map(String::valueOf).collect(Collectors.joining(",")));
         }
     }
 
@@ -168,14 +166,13 @@ public class FarmingPlannerPersistence {
      * nothing saved, or with a malformed value, reads as a house never seen.
      */
     public HouseSight loadHouse() {
-        long scannedAt = 0L;
         int scanner = 0;
         Set<HouseFeature> built = EnumSet.noneOf(HouseFeature.class);
         String[] scan = stampAndList(get(KEY_HOUSE));
         // A scan without a real stamp is no scan, so none of its furniture is credited.
-        long scanStamp = scan != null ? parseStamp(scan[0]) : -1L;
-        if (scanStamp > 0L) {
-            scannedAt = scanStamp;
+        // HouseSight.of reads a stamp of -1, here or on the Nexus, as never.
+        long scannedAt = parseStamp(scan[0]);
+        if (scannedAt > 0L) {
             scanner = 1;
             for (String name : scan[1].split(",")) {
                 Integer saved = name.startsWith(SCANNER_ENTRY) ? parseInt(name.substring(SCANNER_ENTRY.length())) : null;
@@ -190,12 +187,10 @@ public class FarmingPlannerPersistence {
                 }
             }
         }
-        long readAt = 0L;
         Set<Integer> attuned = new TreeSet<>();
         String[] nexus = stampAndList(get(KEY_HOUSE_NEXUS));
-        long nexusStamp = nexus != null ? parseStamp(nexus[0]) : -1L;
-        if (nexusStamp >= 0L) {
-            readAt = nexusStamp;
+        long readAt = parseStamp(nexus[0]);
+        if (readAt >= 0L) {
             for (String key : nexus[1].split(",")) {
                 // A malformed entry is skipped.
                 Integer parsed = parseInt(key);
@@ -250,13 +245,10 @@ public class FarmingPlannerPersistence {
         return uses != null && uses >= 0 && kind != null ? new BottomlessBucket.Reading(kind, uses) : null;
     }
 
-    /** A saved "stamp:list" split in two, or null when unset or malformed. */
+    /** A saved "stamp:list" split in two, or two empty strings, which hold no stamp, when unset or malformed. */
     private static String[] stampAndList(String stored) {
-        if (stored == null || stored.isEmpty()) {
-            return null;
-        }
-        String[] parts = stored.split(":", 2);
-        return parts.length == 2 ? parts : null;
+        String[] parts = String.valueOf(stored).split(":", 2);
+        return parts.length == 2 ? parts : new String[] {"", ""};
     }
 
     /** A saved epoch-second stamp, or -1 when it is not one. */

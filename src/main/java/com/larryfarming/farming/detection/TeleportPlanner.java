@@ -63,8 +63,7 @@ public final class TeleportPlanner {
             return settled;
         }
 
-        TeleportMeans unconfirmed = null;
-        String unconfirmedBecause = null;
+        Choice unconfirmed = null;
         for (TeleportMeans means : Teleports.to(destination)) {
             if (!means.isSpell() || means.getSpellbook() != onBook) {
                 continue;
@@ -74,8 +73,7 @@ public final class TeleportPlanner {
                 return cast;
             }
             if (cast.getState() == CapabilityState.UNKNOWN && unconfirmed == null) {
-                unconfirmed = means;
-                unconfirmedBecause = cast.getBecause();
+                unconfirmed = cast;
             }
         }
 
@@ -91,13 +89,12 @@ public final class TeleportPlanner {
                         "you have a " + means.getDisplayName());
             }
             if (locked.getState() == CapabilityState.UNKNOWN && unconfirmed == null) {
-                unconfirmed = means;
-                unconfirmedBecause = locked.getBecause();
+                unconfirmed = locked;
             }
         }
 
         if (unconfirmed != null) {
-            return new Choice(unconfirmed, CapabilityState.UNKNOWN, unconfirmedBecause);
+            return unconfirmed;
         }
         // Checked before the unseen bank: with the tablet refused and no spell on this
         // book, nothing the bank could hold would change the answer.

@@ -34,6 +34,7 @@ ECTOPHIAL	useEctophial	ITEMS	Ectophial	the ectophial	ECTOPHIAL	-	-	-
 BASALT	useBasalt	ITEMS	Basalt	basalt	STONY_BASALT ICY_BASALT	-	-	-
 MOKHAIOTL_WAYSTONE	useMokhaiotlWaystone	ITEMS	Mokhaiotl waystone	the Mokhaiotl waystone	MOKHAIOTL_WAYSTONE	-	-	-
 SEED_OF_GROWTH	useSeedOfGrowth	ITEMS	Seed of growth	the seed of growth	SEED_OF_GROWTH	-	-	-
+GHOMMALS_HILT	useGhommalsHilt	ITEMS	Ghommal's hilt	Ghommal's hilt	GHOMMALS_HILT_1 GHOMMALS_HILT_3	-	-	-
 EXPLORERS_RING	useExplorersRing	REWARDS	Explorer's ring	the Explorer's ring	EXPLORERS_RING_2 EXPLORERS_RING_3 EXPLORERS_RING_4	-	-	-
 ARDOUGNE_CLOAK	useArdougneCloak	REWARDS	Ardougne cloak	the Ardougne cloak	ARDOUGNE_CLOAK_1 ARDOUGNE_CLOAK_2 ARDOUGNE_CLOAK_3 ARDOUGNE_CLOAK_4	-	-	-
 KANDARIN_HEADGEAR	useKandarinHeadgear	REWARDS	Kandarin headgear	Kandarin headgear	KANDARIN_HEADGEAR_3 KANDARIN_HEADGEAR_4	-	-	-

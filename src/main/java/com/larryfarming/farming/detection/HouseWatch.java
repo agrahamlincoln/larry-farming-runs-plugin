@@ -221,7 +221,7 @@ public final class HouseWatch {
             pending.clear();
             return null;
         }
-        Set<HouseFeature> found = pending.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(EnumSet.copyOf(pending));
+        Set<HouseFeature> found = Collections.unmodifiableSet(EnumSet.copyOf(pending));
         pending.clear();
         return new Scan(found, ownSignal);
     }

@@ -111,8 +111,7 @@ public final class Teleports {
 
     /** Every way of reaching this place, spells before tablets. Never null. */
     public static List<TeleportMeans> to(Destination destination) {
-        List<TeleportMeans> means = MEANS.get(destination);
-        return means != null ? means : Collections.emptyList();
+        return MEANS.getOrDefault(destination, Collections.emptyList());
     }
 
     /**
@@ -143,8 +142,7 @@ public final class Teleports {
      * teleport, which lands wherever the player set it.
      */
     public static Map<Rune, Integer> runesFor(Capability capability) {
-        Map<Rune, Integer> cost = SPELL_COSTS.get(capability);
-        return cost != null ? cost : Collections.emptyMap();
+        return SPELL_COSTS.getOrDefault(capability, Collections.emptyMap());
     }
 
     /** The cell's rune-count pairs, each rune with its count. */

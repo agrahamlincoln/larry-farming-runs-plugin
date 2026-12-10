@@ -99,18 +99,13 @@ public final class FarmingWorldMap {
     }
 
     /** A cluster of patches sharing a primary map region, plus the bounds check that disambiguates it from siblings. */
+    @AllArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class RegionDef {
         @Getter
         private final String name;
         @Getter
         private final List<PatchDef> patches;
         private final Bounds bounds;
-
-        private RegionDef(String name, List<PatchDef> patches, Bounds bounds) {
-            this.name = name;
-            this.patches = List.copyOf(patches);
-            this.bounds = bounds;
-        }
 
         /**
          * True if a player standing at these world coordinates is inside this region's
@@ -203,7 +198,7 @@ public final class FarmingWorldMap {
         if (patches.isEmpty()) {
             throw row.error("a region with no patches");
         }
-        RegionDef region = new RegionDef(row.text(1), patches, row.constant(Bounds.class, 4));
+        RegionDef region = new RegionDef(row.text(1), List.copyOf(patches), row.constant(Bounds.class, 4));
         REGIONS_BY_MAP_REGION.computeIfAbsent(row.integer(2), k -> new ArrayList<>()).add(region);
         for (int extra : row.integers(3)) {
             REGIONS_BY_MAP_REGION.computeIfAbsent(extra, k -> new ArrayList<>()).add(region);

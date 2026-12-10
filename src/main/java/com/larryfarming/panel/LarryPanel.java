@@ -56,7 +56,6 @@ public class LarryPanel extends PluginPanel
 		farmingPanel.setAlignmentX(LEFT_ALIGNMENT);
 		JScrollPane scroll = new JScrollPane(wrapForScrolling(farmingPanel));
 		scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-		scroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
 		scroll.setBorder(BorderFactory.createEmptyBorder());
 		scroll.getVerticalScrollBar().setUnitIncrement(16);
 		add(scroll, BorderLayout.CENTER);

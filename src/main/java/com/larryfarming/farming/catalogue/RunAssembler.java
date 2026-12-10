@@ -2,6 +2,7 @@ package com.larryfarming.farming.catalogue;
 
 import com.larryfarming.farming.model.FarmingRun;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * Builds every run from the registry: a family's data from {@link Families}, and the sites
@@ -17,27 +18,16 @@ final class RunAssembler {
 
     /** Every run, in the order {@link Families#ALL} lists the families. */
     static List<FarmingRun> assemble() {
-        List<FarmingRun> runs = new ArrayList<>(Families.ALL.size());
-        for (FarmingRun family : Families.ALL) {
-            runs.add(assemble(family));
-        }
-        return List.copyOf(runs);
+        return Families.ALL.stream().map(RunAssembler::assemble).collect(Collectors.toUnmodifiableList());
     }
 
     /** The family's run with its stops added; the family itself holds none. */
     private static FarmingRun assemble(FarmingRun family) {
-        List<Site> sites = new ArrayList<>();
-        for (Site site : Site.values()) {
-            if (site.family() == family.getId() && site.books().contains(family.getSpellbook())) {
-                sites.add(site);
-            }
-        }
-        // Stable, so sites at one arrival keep their declared order.
-        sites.sort(Comparator.comparingInt(site -> Arrivals.seat(site.arrival())));
         FarmingRun.FarmingRunBuilder run = family.toBuilder();
-        for (Site site : sites) {
-            run.stop(site.stop(family.getSpellbook()));
-        }
+        // The sort is stable, so sites at one arrival keep their declared order.
+        Site.values().stream().filter(site -> site.family() == family.getId() && site.books().contains(family.getSpellbook()))
+                .sorted(Comparator.comparingInt(site -> Arrivals.seat(site.arrival())))
+                .forEachOrdered(site -> run.stop(site.stop(family.getSpellbook())));
         return run.build();
     }
 }

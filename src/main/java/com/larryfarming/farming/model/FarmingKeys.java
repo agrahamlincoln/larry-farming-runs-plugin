@@ -84,7 +84,7 @@ public final class FarmingKeys {
     private static Map<Crop, String> cropKeys() {
         Map<Crop, String> keys = new EnumMap<>(Crop.class);
         Set<String> seen = new HashSet<>();
-        for (Tables.Row row : Tables.read("/com/larryfarming/crop-data.tsv", 15)) {
+        for (Tables.Row row : Tables.read("/com/larryfarming/crop-data.tsv", 16)) {
             String key = row.text(13);
             if (key.isEmpty()) {
                 continue;

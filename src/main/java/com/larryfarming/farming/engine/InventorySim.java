@@ -244,7 +244,6 @@ public final class InventorySim {
 
         /** Index of the arrival, into the list handed to {@link #plan}. */
         private final int index;
-        private final Arrival at;
         /**
          * What the detour costs on the rung this player took, or null when it has no figure
          * (see {@link Demand#isBankMeasured()}).
@@ -598,7 +597,7 @@ public final class InventorySim {
         for (int i = from + 1; i <= to && i < stops.size(); i++) {
             Demand stop = stops.get(i);
             if (offeredHere(stop)) {
-                passed.add(new Opportunity(i, stop.getAt(), stop.isBankMeasured() ? stop.getBank() : null, stop.getBankPlace()));
+                passed.add(new Opportunity(i, stop.isBankMeasured() ? stop.getBank() : null, stop.getBankPlace()));
             }
         }
         return List.copyOf(passed);

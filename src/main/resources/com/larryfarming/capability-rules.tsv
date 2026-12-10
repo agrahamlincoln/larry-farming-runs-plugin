@@ -16,10 +16,11 @@
 # house	capability	HouseFeature	what	floor phrase	Construction level	quest or -	skill or -	level or -
 # nexus	capability	Nexus key	where	floor phrase	Construction level	quest	skill	level
 #
-# Three kinds are facts rather than rules:
+# Four kinds are facts rather than rules:
 # gate	capability	quest	how far along	(an item only that quest hands out or makes work)
 # cape	capability	skill	(a Cape of Accomplishment, sold only at 99)
 # cooldown	capability	varp	VarPlayerID name	minutes
+# daily	capability	varbit	VarbitID name	(counts the day's uses spent, upward from zero)
 #
 # One kind is answered from the patch it names in stops.tsv's patchFor rows:
 # spiritTree	capability	Farming level to plant it	where
@@ -58,6 +59,11 @@ carried	RING_OF_THE_ELEMENTS	a charged ring of the elements
 carried	COWBELL_AMULET	a charged cowbell amulet
 carried	SAILORS_AMULET	a charged sailors' amulet
 
+# Ghommal's hilt, a Combat Achievements reward, teleports to Trollheim from the inventory or
+# the shield slot. Each hilt replaces the one below it.
+carried	GHOMMALS_HILT_1	a Ghommal's hilt
+carried	GHOMMALS_HILT_3	Ghommal's hilt 3 or better
+
 # Consumable teleports. Both basalts are craftable only after Making Friends with My Arm, so
 # no quest check is needed.
 carried	ICY_BASALT	icy basalt
@@ -95,6 +101,11 @@ gate	DIGSITE_PENDANT	The Dig Site	COMPLETED
 # whatever the flag's bit width.
 varbit	ATES_STATUE_KASTORI	16752	PENDANT_OF_ATES_TLATI_FOUND	1	the Kastori statue is activated	the Kastori statue has not been activated yet
 varbit	ATES_STATUE_NEMUS_RETREAT	16757	PENDANT_OF_ATES_AUBURN_FOUND	1	the Nemus Retreat statue is activated	the Nemus Retreat statue has not been activated yet
+# The Sailors' amulet goes to a dock only once its Sailors' Marker is inspected, a one-bit
+# flag. Reaching the marker already needs the dock's Sailing level: 67 at Deepfin Point; 52
+# and part of The Red Reef at Red Rock. The Pandemonium needs no marker.
+varbit	DEEPFIN_POINT_DOCK	19543	SAILORS_AMULET_DEEPFIN	1	you have inspected the Sailors' Marker at Deepfin Point	you have not inspected the Sailors' Marker at Deepfin Point (67 Sailing)
+varbit	RED_ROCK_DOCK	19541	SAILORS_AMULET_REDROCK	1	you have inspected the Sailors' Marker at Red Rock	you have not inspected the Sailors' Marker at Red Rock (52 Sailing, partway through The Red Reef)
 
 # Farming supplies.
 items	SPADE	a spade	952	SPADE
@@ -150,6 +161,8 @@ quest	TROLL_STRONGHOLD_HERB_PATCH	My Arm's Big Adventure	the Troll Stronghold he
 quest	LOCUS_OASIS_PATCH	The Ribbiting Tale of a Lily Pad Labour Dispute	the Locus Oasis hardwood patches
 # The counter reaches 6 when the player hands Floopa the bandage, which opens the island.
 progress	GREAT_CONCH_ACCESS	Troubled Tortugans	6	the Great Conch
+# Chet keeps the player out of the Coral Nurseries until the quest is finished.
+quest	CORAL_NURSERIES_ACCESS	Troubled Tortugans	the Coral Nurseries
 
 # Open to everyone. These need a row because a capability with none answers "unknown" for
 # ever. The minecart needs no Kourend favour; its only cost is a 20gp toll per ride, which
@@ -194,6 +207,20 @@ open	MINIGAME_TELEPORT	every account can use the minigame teleports
 cooldown	MINIGAME_TELEPORT	888	SLUG2_REGIONUID	20
 spell	LUMBRIDGE_HOME_TELEPORT	0	-	Lumbridge Home Teleport
 cooldown	LUMBRIDGE_HOME_TELEPORT	892	AIDE_TELE_TIMER	30
+# The rationed teleports whose day's uses the game counts. The login scan reads each, so a
+# part-spent day is seen. 4552 counts the Explorer's ring's cabbage-patch teleports (4553
+# counts energy restores, 4554 free alchs). Varbit 6069 (ARDOUGNE_CLOAK_LOWBITS) is a single
+# bit and cannot hold the cloak's three or five daily farm teleports, so the cloak's uses are
+# counted as they happen instead.
+daily	EXPLORERS_RING_2	4552	LUMBRIDGE_CABBAGE_TELEPORT
+daily	KANDARIN_HEADGEAR_3	4561	SEERS_SHERLOCK_TELEPORT
+# 7937, the first three bits of varp kebos_blessing_tracker, counts Rada's blessing's Kourend
+# Woodland teleports for the easy and the medium blessing alike, so the medium one is
+# rationed as the easy one: three a day where the game allows five.
+daily	RADAS_BLESSING_1	7937	ZEAH_BLESSING_WOODLAND_TELEPORT
+# 12875 (3 bits of varp 3132) counts Ghommal's hilt's Trollheim teleports for hilts 1 and 2
+# alike, so hilt 2 is rationed as hilt 1: three a day where the game allows five.
+daily	GHOMMALS_HILT_1	12875	CA_TELEPORT_COUNT_TROLLHEIM
 # The Tithe Farm teleport needs one entry to the farm, which takes 34 Farming; the Rat Pits
 # teleport, Ratcatchers. The game's minigame teleport script checks exactly these.
 varbit	TITHE_FARM_TELEPORT	4909	ZEAH_TITHE_MINIGAME_UNLOCKED	1	you have entered the Tithe Farm	you have never entered the Tithe Farm
@@ -203,6 +230,7 @@ quest	RAT_PITS_TELEPORT	Ratcatchers	the Rat Pits teleport
 skill	FOSSIL_ISLAND_ZIPLINE	AGILITY	74	the zipline
 skill	FOSSIL_ISLAND_HOLE	AGILITY	70	the hole to the hardwood patches
 skill	TAVERLEY_CLIMBING_ROCKS	AGILITY	66	the climbing rocks into Taverley
+skill	GREAT_CONCH_ROCKS	AGILITY	50	the rocks from fairy ring CJQ to the Summer Shore
 # Two climbs lie between the Trollheim Teleport's landing and the Troll Stronghold: 43
 # Agility, then 41, so 43 opens both. The rocks to the stronghold roof also need My Arm's Big
 # Adventure, which the patch needs anyway, and no diary.

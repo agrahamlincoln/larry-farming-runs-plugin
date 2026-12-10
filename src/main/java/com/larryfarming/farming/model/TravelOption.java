@@ -9,6 +9,7 @@ import lombok.*;
  */
 @Value
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
+@Builder(toBuilder = true, access = AccessLevel.PRIVATE)
 public class TravelOption {
 
     /**
@@ -206,7 +207,7 @@ public class TravelOption {
         if (bank == null) {
             throw new IllegalArgumentException("a bank detour has to name its bank");
         }
-        return new TravelOption(requires, instruction, destination, fareCoins, tiles, upstairs, bank, certainOnly, startOnly, walk, cost);
+        return toBuilder().bankDetour(tiles).bankUpstairs(upstairs).bank(bank).build();
     }
 
     /**
@@ -222,14 +223,12 @@ public class TravelOption {
         if (spends == null) {
             throw new IllegalArgumentException("a walk figure has to say what the rung spends");
         }
-        return new TravelOption(requires, instruction, destination, fareCoins, bankDetour,
-                bankUpstairs, bank, certainOnly, startOnly, tiles, spends);
+        return toBuilder().walk(tiles).cost(spends).build();
     }
 
     /** The same rung, as a floor: it starts wherever the player is, so it ranks last. */
     public TravelOption asFloor() {
-        return new TravelOption(requires, instruction, destination, fareCoins, bankDetour,
-                bankUpstairs, bank, certainOnly, startOnly, FLOOR, null);
+        return toBuilder().walk(FLOOR).cost(null).build();
     }
 
     /** Whether anybody has walked this rung. A floor has no figure. */
@@ -257,8 +256,8 @@ public class TravelOption {
         if (destination != null || !requires.contains(granted)) {
             return this;
         }
-        return new TravelOption(requires.granting(granted), walk + instruction, null,
-                fareCoins, bankDetour, bankUpstairs, bank, certainOnly, false, hasWalkFigure() ? this.walk + tiles : this.walk, cost);
+        return toBuilder().requires(requires.granting(granted)).instruction(walk + instruction).startOnly(false)
+                .walk(hasWalkFigure() ? this.walk + tiles : this.walk).build();
     }
 
     /** Whether anybody has walked the bank from this rung. */

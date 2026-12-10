@@ -37,14 +37,9 @@ public final class DailyTeleportLedger {
 
     /** Records one use, ignoring capabilities the game does not ration. */
     public void recordUse(Capability capability, long nowEpochSec) {
-        if (!capability.isRationedDaily()) {
-            return;
-        }
-        rollOver(nowEpochSec);
-        int spent = usedToday.getOrDefault(capability, 0);
         // Never count past the allowance, so a use seen twice cannot overstate the spend.
-        if (spent < capability.getDailyUses()) {
-            usedToday.put(capability, spent + 1);
+        if (capability.isRationedDaily() && !isExhausted(capability, nowEpochSec)) {
+            usedToday.merge(capability, 1, Integer::sum);
         }
     }
 
@@ -53,7 +48,7 @@ public final class DailyTeleportLedger {
      * rather than adding to it.
      *
      * <p>Feed this a varbit from
-     * {@link com.larryfarming.farming.detection.DiaryRewards#USES_SPENT_BY_VARBIT},
+     * {@link com.larryfarming.farming.detection.CapabilitySources#USES_SPENT_BY_VARBIT},
      * which counts upward from zero as uses are spent.
      */
     public void observeUsesSpent(Capability capability, int spent, long nowEpochSec) {

@@ -1,6 +1,8 @@
 package com.larryfarming.farming.model;
 
 import java.util.*;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
@@ -14,6 +16,7 @@ import lombok.Getter;
  * which a rung asks for by name ({@link #afterSwap}).
  */
 @Getter
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TeleportMeans {
 
     public enum Kind {
@@ -38,19 +41,6 @@ public final class TeleportMeans {
     /** The spell cast after the swap, or null when this is not a swap. */
     private final TeleportMeans swappedSpell;
 
-    private TeleportMeans(Kind kind, String displayName, Spellbook spellbook, int magicLevel,
-            String questName, Map<Rune, Integer> runes, int itemId, int spriteId, TeleportMeans swappedSpell) {
-        this.kind = kind;
-        this.displayName = displayName;
-        this.spellbook = spellbook;
-        this.magicLevel = magicLevel;
-        this.questName = questName;
-        this.runes = Collections.unmodifiableMap(runes);
-        this.itemId = itemId;
-        this.spriteId = spriteId;
-        this.swappedSpell = swappedSpell;
-    }
-
     /**
      * A teleport spell.
      *
@@ -63,7 +53,8 @@ public final class TeleportMeans {
         if (runes.isEmpty()) {
             throw new IllegalArgumentException(displayName + ": a teleport spell costs runes");
         }
-        return new TeleportMeans(Kind.SPELL, displayName, spellbook, magicLevel, questName, new EnumMap<>(runes), 0, spriteId, null);
+        return new TeleportMeans(Kind.SPELL, displayName, spellbook, magicLevel, questName,
+                Collections.unmodifiableMap(new EnumMap<>(runes)), 0, spriteId, null);
     }
 
     /**
@@ -73,7 +64,7 @@ public final class TeleportMeans {
      * @param questName the quest the tablet refuses to work without, or null for none
      */
     public static TeleportMeans tablet(String displayName, int itemId, String questName) {
-        return new TeleportMeans(Kind.TABLET, displayName, Spellbook.ANY, 0, questName, new EnumMap<>(Rune.class), itemId, 0, null);
+        return new TeleportMeans(Kind.TABLET, displayName, Spellbook.ANY, 0, questName, Collections.emptyMap(), itemId, 0, null);
     }
 
     /**
@@ -96,7 +87,8 @@ public final class TeleportMeans {
         both.putAll(swap.getRunes());
         spell.getRunes().forEach((rune, count) -> both.merge(rune, count, Integer::sum));
         return new TeleportMeans(Kind.SPELL, swap.getDisplayName() + ", then " + spell.getDisplayName(),
-                swap.getSpellbook(), swap.getMagicLevel(), swap.getQuestName(), both, 0, swap.getSpriteId(), spell);
+                swap.getSpellbook(), swap.getMagicLevel(), swap.getQuestName(), Collections.unmodifiableMap(both), 0,
+                swap.getSpriteId(), spell);
     }
 
     public boolean isSpell() {

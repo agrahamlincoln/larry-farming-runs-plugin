@@ -61,6 +61,8 @@ public final class CropData {
     private final String seedName;
     /** The herb's name on its square in the settings' herb grid, or "" for every other crop. */
     private final String gridTag;
+    /** Item Identification's tag on the potted forms, or "" for a crop planted from seed. */
+    private final String saplingTag;
 
     private CropData(Tables.Row row) {
         this.crop = row.constant(Crop.class, 0);
@@ -73,6 +75,7 @@ public final class CropData {
         this.wateredSeedlingItemId = optionalId(row, 9);
         this.saplingItemId = optionalId(row, 11);
         this.gridTag = row.text(14);
+        this.saplingTag = row.text(15);
     }
 
     private static int optionalId(Tables.Row row, int column) {
@@ -82,7 +85,7 @@ public final class CropData {
     private static List<CropData> load() {
         List<CropData> rows = new ArrayList<>();
         Set<Crop> seen = EnumSet.noneOf(Crop.class);
-        for (Tables.Row row : Tables.read("/com/larryfarming/crop-data.tsv", 15)) {
+        for (Tables.Row row : Tables.read("/com/larryfarming/crop-data.tsv", 16)) {
             CropData data = new CropData(row);
             if (!seen.add(data.crop)) {
                 throw row.error("a second row for " + data.crop);
@@ -157,7 +160,8 @@ public final class CropData {
 
     /**
      * The tag for any form of a crop's planting stock, or empty for anything else. Every
-     * potted stage is tagged because all of them share the same pot sprite.
+     * potted stage is tagged, because all of them share one pot sprite. The potted forms take
+     * the sapling tag, which for some crops differs from the seed's.
      */
     public static String tagForPlantable(int itemId) {
         // Seed-planted crops store 0 in their potted columns, so 0 must not match.
@@ -166,7 +170,7 @@ public final class CropData {
         }
         for (CropData data : ALL) {
             if (data.getPlantingForms().contains(itemId)) {
-                return data.getTag();
+                return itemId == data.seedItemId ? data.getTag() : data.saplingTag;
             }
         }
         return "";
@@ -222,17 +226,8 @@ public final class CropData {
     }
 
     /** Computed once: this is asked per carry line. */
-    private static final Set<Integer> BOXED_SEED_IDS = boxedSeedIds();
-
-    private static Set<Integer> boxedSeedIds() {
-        Set<Integer> ids = new HashSet<>();
-        for (CropData data : ALL) {
-            if (!data.isSaplingPlanted()) {
-                ids.add(data.seedItemId);
-            }
-        }
-        return Collections.unmodifiableSet(ids);
-    }
+    private static final Set<Integer> BOXED_SEED_IDS = ALL.stream().filter(data -> !data.isSaplingPlanted())
+            .map(CropData::getSeedItemId).collect(Collectors.toUnmodifiableSet());
 
     /** The row for a crop, or null if no run plants it. */
     public static CropData forCrop(Crop crop) {

@@ -168,12 +168,12 @@ public final class CapabilitySources {
     };
 
     /**
-     * The simple rules, one row each, and two tables of facts: the quest gating an item only
-     * that quest hands out ({@code gate}), and the skill each Cape of Accomplishment needs at
-     * 99 ({@code cape}). The first cell names the kind, which fixes the columns after it.
+     * The simple rules, one row each, and the kinds of fact the table's header lists
+     * ({@code gate}, {@code cape}, {@code cooldown}, {@code daily}). The first cell names the
+     * kind, which fixes the columns after it.
      *
-     * <p>Declared above {@link #LOGIN_SCAN_VARBIT_IDS}, which scans the flags its varbit and
-     * scroll rows read.
+     * <p>Declared above {@link #LOGIN_SCAN_VARBIT_IDS}, which scans the flags its varbit,
+     * scroll and daily rows read.
      */
     private static final List<Tables.Row> TABLE = Tables.read("/com/larryfarming/capability-rules.tsv");
 
@@ -185,10 +185,12 @@ public final class CapabilitySources {
     public static final int[] LOGIN_SCAN_VARBIT_IDS = loginScanVarbitIds();
 
     private static int[] loginScanVarbitIds() {
-        // The table's flags: Ates statues, quetzal landing sites, balloon stations, the
-        // bare-handed planting lesson, the master scroll book's counts.
+        // The table's flags: Ates statues, Sailors' Markers, quetzal landing sites, balloon
+        // stations, the bare-handed planting lesson, the master scroll book's counts, and the
+        // counters of rationed teleports spent today, since a day's allowance can be part
+        // spent before the plugin starts.
         IntStream flags = TABLE.stream()
-                .filter(row -> row.text(0).equals("varbit") || row.text(0).equals("scroll"))
+                .filter(row -> Set.of("varbit", "scroll", "daily").contains(row.text(0)))
                 .mapToInt(row -> row.integer(2));
         int[] own = {
             HouseLocation.HOUSE_LOCATION_VARBIT,
@@ -199,14 +201,12 @@ public final class CapabilitySources {
             // A contract assigned before login never announces itself.
             CONTRACT_PRODUCE_VARBIT,
             CONTRACT_COMPLETE_VARBIT,
+            LANCALLIUMS_PAGE_VARBIT,
+            MEMOIRS_CHARGES_VARBIT,
         };
-        int[] books = {LANCALLIUMS_PAGE_VARBIT, MEMOIRS_CHARGES_VARBIT};
-        IntStream fixed = Stream.of(own, books, DiaryTiers.allVarbits()).flatMapToInt(IntStream::of);
-        // The respawn flags, and the counters of rationed teleports spent today: a day's
-        // allowance can be part spent before the plugin starts.
-        IntStream keyed = Stream.concat(RESPAWN_TOWNS.keySet().stream(), DiaryRewards.USES_SPENT_BY_VARBIT.keySet().stream())
-                .mapToInt(Integer::intValue);
-        return IntStream.concat(IntStream.concat(fixed, keyed), flags).toArray();
+        IntStream fixed = Stream.of(own, DiaryTiers.allVarbits()).flatMapToInt(IntStream::of);
+        IntStream respawns = RESPAWN_TOWNS.keySet().stream().mapToInt(Integer::intValue);
+        return IntStream.concat(IntStream.concat(fixed, respawns), flags).toArray();
     }
 
     /** A quest, and how far along it a player must be. */
@@ -244,27 +244,46 @@ public final class CapabilitySources {
     /** The varbit counting each kind of teleport scroll the master scroll book holds. */
     private static final Map<Capability, Integer> STORED_IN_BOOK = new EnumMap<>(Capability.class);
 
+    /**
+     * Each varbit counting a capability's uses spent today, upward from zero, and the
+     * capability it counts. The Ardougne cloak has none, so {@link ArdougneFarmTeleportWatch}
+     * counts its uses.
+     */
+    public static final Map<Integer, Capability> USES_SPENT_BY_VARBIT;
+
     static {
+        Map<Integer, Capability> usesSpent = new HashMap<>();
         for (Tables.Row row : TABLE) {
-            if (row.text(0).equals("scroll")) {
-                STORED_IN_BOOK.put(row.constant(Capability.class, 1), row.integer(2));
-            } else if (row.text(0).equals("cooldown")) {
-                COOLDOWNS.put(row.requireWidth(5).constant(Capability.class, 1), new int[] {row.integer(2), row.integer(4)});
-            } else if (row.text(0).equals("gate")) {
-                QUEST_GATES.put(row.requireWidth(4).constant(Capability.class, 1),
-                        new QuestGate(row.text(2), row.constant(QuestStatus.class, 3)));
-            } else if (row.text(0).equals("cape")) {
-                SKILL_CAPES.put(row.requireWidth(3).constant(Capability.class, 1), row.constant(Skill.class, 2));
-            } else if (row.text(0).equals("house") || row.text(0).equals("nexus")) {
-                Floor floor = new Floor(row.requireWidth(9).text(4)).skill(Skill.CONSTRUCTION, row.integer(5)).quest(row.optionalText(6));
-                Skill skill = row.optionalConstant(Skill.class, 7);
-                if (skill != null) {
-                    floor.skill(skill, row.integer(8));
-                }
-                HOUSE_RULES.put(row.constant(Capability.class, 1), row.text(0).equals("house")
-                        ? built(row.constant(HouseFeature.class, 2), row.text(3), floor) : attuned(row.integer(2), row.text(3), floor));
+            switch (row.text(0)) {
+                case "scroll":
+                    STORED_IN_BOOK.put(row.constant(Capability.class, 1), row.integer(2));
+                    break;
+                case "daily":
+                    usesSpent.put(row.requireWidth(4).integer(2), row.constant(Capability.class, 1));
+                    break;
+                case "cooldown":
+                    COOLDOWNS.put(row.requireWidth(5).constant(Capability.class, 1), new int[] {row.integer(2), row.integer(4)});
+                    break;
+                case "gate":
+                    QUEST_GATES.put(row.requireWidth(4).constant(Capability.class, 1),
+                            new QuestGate(row.text(2), row.constant(QuestStatus.class, 3)));
+                    break;
+                case "cape":
+                    SKILL_CAPES.put(row.requireWidth(3).constant(Capability.class, 1), row.constant(Skill.class, 2));
+                    break;
+                case "house":
+                case "nexus":
+                    Floor floor = new Floor(row.requireWidth(9).text(4)).skill(Skill.CONSTRUCTION, row.integer(5)).quest(row.optionalText(6));
+                    Skill skill = row.optionalConstant(Skill.class, 7);
+                    if (skill != null) {
+                        floor.skill(skill, row.integer(8));
+                    }
+                    HOUSE_RULES.put(row.constant(Capability.class, 1), row.text(0).equals("house")
+                            ? built(row.constant(HouseFeature.class, 2), row.text(3), floor) : attuned(row.integer(2), row.text(3), floor));
+                    break;
             }
         }
+        USES_SPENT_BY_VARBIT = Map.copyOf(usesSpent);
     }
 
     /**
@@ -587,7 +606,7 @@ public final class CapabilitySources {
         // Read from the diary rather than the item, since the reward can sit in a bank
         // this plugin has not seen.
         for (Capability capability : Capability.values()) {
-            if (capability.getTierFamily() != Capability.TierFamily.NONE) {
+            if (DiaryRewards.earnedBy(capability) != null) {
                 rules.put(capability, diaryReward(capability));
             }
         }
@@ -671,6 +690,7 @@ public final class CapabilitySources {
                 return state -> CapabilityVerdict.detected(because);
             case "gate":
             case "cooldown":
+            case "daily":
             case "house":
             case "nexus":
             case "cape":

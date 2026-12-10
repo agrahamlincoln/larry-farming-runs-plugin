@@ -210,30 +210,23 @@ final class RunPlanning {
     }
 
     /**
-     * Whether any rung of this stop is one that leans on another stop.
-     *
-     * <p>Asked of the whole chain, not the chosen route, because the question runs both ways:
-     * a rung that leaned and no longer can must be taken back, and one that could not lean
-     * and now can must be offered. The second stop's chosen route names no patch.
-     */
-    private static boolean leansOnApatch(RunStop stop) {
-        return stop.getTravel().stream().anyMatch(rung -> !rung.getRequires().leafPatches().isEmpty());
-    }
-
-    /**
      * Whether re-asking this stop can give a different answer from the one it already has.
      *
      * <p>Two ways it can: it leans on another stop and the run has changed underneath it, or
      * it is answerable from where the player stands, or from a teleport already spent on the
      * way there, and this pass may hand the position allowance to a different stop than the
-     * first pass did. Asked of the whole chain, for the reason {@link #leansOnApatch} gives.
+     * first pass did.
+     *
+     * <p>Asked of the whole chain, not the chosen route, because the question runs both ways:
+     * a rung that leaned and no longer can must be taken back, and one that could not lean
+     * and now can must be offered. The second stop's chosen route names no patch.
      */
     private static boolean wantsReplanning(RunStop stop, CapabilityResolver resolver) {
         // Position covers a zone named outright and a reach(...) leaf to a place whose ground
         // is known. TravelOption.to always builds such a leaf, so the declared destination
         // needs no separate check.
-        return leansOnApatch(stop) || stop.getTravel().stream().anyMatch(rung ->
-                rung.getRequires().readableFromPosition() || resolver.leansOnTravelTaken(rung.getRequires()));
+        return stop.getTravel().stream().anyMatch(rung -> !rung.getRequires().leafPatches().isEmpty()
+                || rung.getRequires().readableFromPosition() || resolver.leansOnTravelTaken(rung.getRequires()));
     }
 
     /**

@@ -117,13 +117,9 @@ public class StatePersistence {
 
     /** Save if dirty and the debounce period has elapsed. Call once per game tick. */
     public void saveIfNeeded(PlayerState playerState) {
-        if (!dirty) {
-            return;
+        if (dirty && System.currentTimeMillis() - lastSaveTime >= SAVE_DEBOUNCE_MS) {
+            forceSave(playerState);
         }
-        if (System.currentTimeMillis() - lastSaveTime < SAVE_DEBOUNCE_MS) {
-            return;
-        }
-        forceSave(playerState);
     }
 
     /** Save immediately, ignoring the debounce. Call at logout and shutdown. */
@@ -149,9 +145,6 @@ public class StatePersistence {
      * No unset pass: a patch is never un-observed.
      */
     public void saveFarmingPatches(Collection<FarmingTracker.PersistedEntry> entries) {
-        if (entries == null) {
-            return;
-        }
         for (FarmingTracker.PersistedEntry e : entries) {
             save(KEY_FARMING_PREFIX + e.getConfigKey(), e.getVarbitValue(), e.getObservedAtEpochSec());
         }

@@ -17,12 +17,13 @@ magicAtFaladorWithEliteDiary	yes
 # Yew and up among regular trees, papaya and up among fruit trees. Mahogany, which gives
 # more experience per day and per minute, with teak for when the mahogany seeds run out.
 treesOn	MAGIC YEW DRAGONFRUIT PALM PAPAYA MAHOGANY TEAK
+# Umbral coral, and pillar below 77, as the default route farms them; elkhorn is off.
 # Off: mushrooms and belladonna, which earn little per trip, and poison ivy and cactus, the
 # alternatives to whiteberries and potato cactus. Attas alone of the anima plants: it makes
 # the most of a limited seed supply. A patch with no saved pick plants the preset's pick
 # below, unless the player has changed one of its crop switches; then it plants the first
 # switch that is on.
-switchedOn	SNAPE_GRASS WHITE_LILY LIMPWURT POTATO_CACTUS WHITEBERRIES CALQUAT SEAWEED HESPORI ATTAS
+switchedOn	SNAPE_GRASS WHITE_LILY LIMPWURT POTATO_CACTUS WHITEBERRIES CALQUAT SEAWEED UMBRAL_CORAL PILLAR_CORAL HESPORI ATTAS
 picksFruitInPassing	-
 # Every travel method on: the route ranks them itself.
 travelOff	-
@@ -33,9 +34,9 @@ sitesOff	-
 houseDeclared	-
 # Hardwood leads: the most Farming experience of any run here, on the longest cadence, so an
 # idle patch costs the most. The anima plant follows Hespori in the same guild, and its
-# effect reaches every patch planted after it. Regular trees ride along with fruit trees, so
-# they rank low.
-runPriority	HARDWOOD CONTRACT HESPORI ANIMA CALQUAT FRUIT_TREE HERB REGULAR_TREE SEAWEED
+# effect reaches every patch planted after it. Coral follows herbs: like them, it trains
+# Herblore. Regular trees ride along with fruit trees, so they rank low.
+runPriority	HARDWOOD CONTRACT HESPORI ANIMA CALQUAT FRUIT_TREE HERB CORAL REGULAR_TREE SEAWEED
 # The ranking above as it stands: no favourite herb, good seeds only where the yield bonus
 # is, hardwood first, and a run due on its first patch.
 favouriteHerb	-

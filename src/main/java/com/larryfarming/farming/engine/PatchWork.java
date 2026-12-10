@@ -43,7 +43,8 @@ final class PatchWork {
             return null;
         }
         if (seen.getState() == CropState.DISEASED) {
-            return Act.CURE;
+            // The game's own verb: trees, bushes, calquat, redwood and coral are pruned, the rest cured.
+            return CarryPlanner.PRUNED_WITH_SECATEURS.contains(stop.patchType()) ? Act.PRUNE : Act.CURE;
         }
         if (seen.getState() == CropState.DEAD) {
             return Act.CLEAR_DEAD;
@@ -167,6 +168,7 @@ final class PatchWork {
     @AllArgsConstructor
     enum Act {
         CURE("Cure"),
+        PRUNE("Prune"),
         // Not DIG_UP, which StopAction uses for taking a stump out after a check.
         CLEAR_DEAD("Clear dead"),
         KILL("Kill"),

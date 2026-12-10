@@ -260,7 +260,7 @@ public final class FarmingInputs {
      * judged now for any other.
      */
     Map<CompostBins.Farm, CompostBins.Judged> bins(PlayerState state) {
-        return isSeenFor(state) ? bins.verdicts : CompostBins.verdicts(this, state);
+        return isSeenFor(state) ? bins.verdicts : CompostBins.verdicts(this, state, quietPicks(state));
     }
 
     /**

@@ -1,6 +1,6 @@
 package com.larryfarming.farming.model;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import lombok.*;
 
@@ -44,11 +44,7 @@ public class Approach {
 
     /** The approach whose ways in are these legs, tried in this order. */
     public static Approach of(Leg... legs) {
-        List<Requirement> parts = new ArrayList<>(legs.length);
-        for (Leg leg : legs) {
-            parts.add(leg.getRequires());
-        }
-        return new Approach(Requirement.any(parts.toArray(new Requirement[0])), List.of(legs));
+        return new Approach(Requirement.any(Arrays.stream(legs).map(Leg::getRequires).toArray(Requirement[]::new)), List.of(legs));
     }
 
     /** The leg whose requirement is this part of {@link #getWay()}, or null for none. */

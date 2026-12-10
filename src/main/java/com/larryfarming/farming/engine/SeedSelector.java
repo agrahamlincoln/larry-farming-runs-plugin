@@ -228,15 +228,7 @@ public final class SeedSelector {
      *               three separate plantings' worth
      */
     public static boolean definitelyOutOfAll(List<Crop> crops, PlayerState state, int needed) {
-        if (!seedsSeen(state)) {
-            return false;
-        }
-        for (Crop crop : crops) {
-            if (plantableCount(state, crop) >= needed) {
-                return false;
-            }
-        }
-        return true;
+        return seedsSeen(state) && crops.stream().noneMatch(crop -> knownToHold(crop, state, needed));
     }
 
     /**

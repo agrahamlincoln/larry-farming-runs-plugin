@@ -117,14 +117,8 @@ final class CropAssigner {
         // allocation never offered a good seed to.
         seats.sort(BEST_HOME_FIRST);
 
-        int spent = 0;
         // Bounded by the quota, so the caller's subtraction can never go negative.
-        for (int i = 0; i < Math.min(quota, seats.size()); i++) {
-            if (filled.contains(seats.get(i).patch)) {
-                spent++;
-            }
-        }
-        return spent;
+        return (int) seats.stream().limit(quota).filter(seat -> filled.contains(seat.patch)).count();
     }
 
     /**
@@ -358,7 +352,7 @@ final class CropAssigner {
             // empty than holding an oak, and seedRanOutAt then drops the stop.
             // Replanting grown trees, a fruit tree is matched too: its fruit is worth less
             // than a fresh tree's health check. Not a diseased one, which a cure keeps.
-            boolean kept = keepsGiving(candidate.standing) && !(replantsGrownTrees && isFruitTree(candidate.patch)
+            boolean kept = keepsGiving(candidate.standing) && !(replantsGrownTrees && candidate.patch.type() == PatchType.FRUIT_TREE
                             && !diseased(candidate.patch, inputs));
             int floor = kept ? standing - 1 : standing;
             // The <em>worst</em> sapling that still improves this patch, not the best: a
@@ -437,10 +431,6 @@ final class CropAssigner {
     static boolean diseased(PatchRef patch, FarmingInputs inputs) {
         PatchPrediction seen = inputs.patchAt(patch);
         return seen != null && seen.getState() == CropState.DISEASED;
-    }
-
-    private static boolean isFruitTree(PatchRef patch) {
-        return patch.type() == PatchType.FRUIT_TREE;
     }
 
     /**

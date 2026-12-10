@@ -58,6 +58,7 @@ public class RunStop {
     Arrival arrival;
 
     /** Ordered best-first; the first rung the player can take is the one to use. */
+    @With(AccessLevel.PRIVATE)
     List<TravelOption> travel;
 
     TerminalBehavior terminal;
@@ -138,8 +139,7 @@ public class RunStop {
         if (!same || !left.isEmpty()) {
             throw new IllegalArgumentException("a reordered ladder may only reorder at " + primaryPatch().getLabel());
         }
-        return new RunStop(patches, arrival, List.copyOf(ladder), terminal, actions, gate,
-                fixedCrop, picked, optionalReason, everyNthRun, errandReason, accessGate);
+        return withTravel(List.copyOf(ladder));
     }
 
     /** @see #errandReason */
@@ -233,19 +233,19 @@ public class RunStop {
         /** The stop's route, every rung in ranking order, each already carrying its figures. */
         public Builder chain(List<TravelOption> shared) {
             for (TravelOption option : shared) {
-                add(option);
+                // A destination rung supplies its own opening clause once the teleport is
+                // chosen, so an empty instruction is normal there.
+                if (option.getDestination() == null && (option.getInstruction() == null || option.getInstruction().isBlank())) {
+                    throw new IllegalArgumentException("a route needs an instruction at " + label());
+                }
+                travel.add(option);
             }
             return this;
         }
 
-        private Builder add(TravelOption option) {
-            // A destination rung supplies its own opening clause once the teleport is
-            // chosen, so an empty instruction is normal there.
-            if (option.getDestination() == null && (option.getInstruction() == null || option.getInstruction().isBlank())) {
-                throw new IllegalArgumentException("a route needs an instruction at " + patches.get(0).getLabel());
-            }
-            travel.add(option);
-            return this;
+        /** The stop's name in an error: its first patch's label. */
+        private String label() {
+            return patches.get(0).getLabel();
         }
 
         public Builder skipIfUnreachable() {
@@ -284,26 +284,26 @@ public class RunStop {
         public RunStop build() {
             requireOnePatchType();
             if (at == null) {
-                throw new IllegalStateException("no arrival named for " + patches.get(0).getLabel());
+                throw new IllegalStateException("no arrival named for " + label());
             }
             if (travel.isEmpty()) {
-                throw new IllegalStateException("no way to reach " + patches.get(0).getLabel());
+                throw new IllegalStateException("no way to reach " + label());
             }
             if (terminal == null) {
-                throw new IllegalStateException("unstated fallback behaviour for " + patches.get(0).getLabel());
+                throw new IllegalStateException("unstated fallback behaviour for " + label());
             }
             // A chain anyone can complete never reaches its terminal, so a stated terminal
             // on one is a catalogue error.
             if (terminal != TerminalBehavior.UNSTATED) {
                 for (TravelOption option : travel) {
                     if (option.getRequires().isUnconditional()) {
-                        throw new IllegalStateException(patches.get(0).getLabel() + " can always be reached, so it "
+                        throw new IllegalStateException(label() + " can always be reached, so it "
                                         + "never falls through to " + terminal);
                     }
                 }
             }
             if (actions == null) {
-                throw new IllegalStateException("no actions named for " + patches.get(0).getLabel());
+                throw new IllegalStateException("no actions named for " + label());
             }
             return new RunStop(patches, at, List.copyOf(travel), terminal, actions, gate, plants, picked, optional, everyNthRun,
                     errand, accessGate);
@@ -324,7 +324,7 @@ public class RunStop {
                     shared = def.getType();
                 } else if (shared != def.getType()) {
                     throw new IllegalStateException("one visit mixes " + shared + " and "
-                            + def.getType() + " patches at " + patches.get(0).getLabel());
+                            + def.getType() + " patches at " + label());
                 }
             }
         }

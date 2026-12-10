@@ -1171,14 +1171,11 @@ public class LarryPlugin extends Plugin
 	/** Icon of the first due run, falling back to a seed pack. */
 	private static int topDueIcon(List<FarmingRunStatus> runs)
 	{
-		if (runs != null)
+		for (FarmingRunStatus run : runs)
 		{
-			for (FarmingRunStatus run : runs)
+			if ("DUE".equals(run.getStatus()) && run.getIconItemId() > 0)
 			{
-				if ("DUE".equals(run.getStatus()) && run.getIconItemId() > 0)
-				{
-					return run.getIconItemId();
-				}
+				return run.getIconItemId();
 			}
 		}
 		return ADVISOR_FALLBACK_ICON_ITEM_ID;
@@ -1571,7 +1568,8 @@ public class LarryPlugin extends Plugin
 		int group = event.getGroupId();
 		if (group == InterfaceID.BANK_DEPOSITBOX)
 		{
-			depositBoxInventorySnapshot = snapshotInventory();
+			// Noted items are resolved to their un-noted form, the one the bank holds.
+			depositBoxInventorySnapshot = byItem(toItemStacks(containerItems(InventoryID.INV)));
 		}
 		else if (group == InterfaceID.POH_LOADING && engine != null && loginReady)
 		{
@@ -1638,15 +1636,6 @@ public class LarryPlugin extends Plugin
 		{
 			depositBoxInventorySnapshot = null;
 		}
-	}
-
-	/**
-	 * The current inventory by item id, for deposit inference. Noted items are resolved to
-	 * their un-noted form, the one the bank holds.
-	 */
-	private Map<Integer, ItemStack> snapshotInventory()
-	{
-		return byItem(toItemStacks(containerItems(InventoryID.INV)));
 	}
 
 	/** A container's items, or none when the client holds no such container. */

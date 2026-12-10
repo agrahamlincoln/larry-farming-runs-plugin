@@ -71,7 +71,7 @@ class GearList extends StretchPanel
 		// cropped to its art, which sits small in its inventory-sized box.
 		int id = upgrade.getItemId();
 		ImageIcon sprite = icons == null ? null
-			: id < 0 ? icons.getSpriteIcon(-id, ROW_ICON) : id > 0 ? icons.getGearIcon(id, ROW_ICON, true) : null;
+			: id < 0 ? icons.getSpriteIcon(-id, ROW_ICON) : id > 0 ? icons.getGearIcon(id, ROW_ICON) : null;
 		// The engine words the whole sentence, so the row adds nothing to it.
 		PanelText.addIconAndFill(row, GridBagConstraints.CENTER, sprite, 5,
 			PanelText.small(upgrade.getDetail(), equip ? COLOR_EQUIP : PanelColors.HEADER));

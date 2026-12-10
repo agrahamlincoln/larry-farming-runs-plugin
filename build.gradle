@@ -23,9 +23,15 @@ dependencies {
 }
 
 group = 'com.larryfarming'
-version = '1.7.2'
+version = '1.8.0'
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release.set(11)
+}
+
+// src/test holds only the launcher that starts RuneLite with the plugin. Gradle fails a test
+// task that has sources and finds no tests unless the build says that is expected.
+tasks.named('test') {
+    failOnNoDiscoveredTests = false
 }

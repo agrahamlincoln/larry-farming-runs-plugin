@@ -80,7 +80,7 @@ public final class RunPlanner {
             if (RunAvailability.of(stop.getGate(), state) == CapabilityState.LACK) {
                 continue;
             }
-            StopPlan plan = planStop(stop, state, reached, allowance.covers(stop));
+            StopPlan plan = planStop(stop, state, reached, allowance.covers(stop), null);
             plans.add(plan);
             allowance.spendOn(plan);
             // Recorded with the visit's confidence, so a rung that leans on an uncertain
@@ -155,16 +155,10 @@ public final class RunPlanner {
      * When that rung is the only maybe left, the stop has no route yet rather than a skip,
      * and the row says what is unread: "not sure where your house is".
      *
+     * <p>The route can begin where the previous stop left the player.
+     *
      * @param mayStandHere true for the stop the player is travelling to, so a route free
      *     from where they stand is offered; false for every later stop
-     */
-    public StopPlan planStop(RunStop stop, PlayerState state, Map<PatchRef, CapabilityState> reached, boolean mayStandHere) {
-        return planStop(stop, state, reached, mayStandHere, null);
-    }
-
-    /**
-     * The same, for a stop whose route can begin where the previous stop left the player.
-     *
      * @param start what the previous stop already gives this one, or null for nothing
      */
     StopPlan planStop(RunStop stop, PlayerState state, Map<PatchRef, CapabilityState> reached, boolean mayStandHere, Start start) {
@@ -195,8 +189,16 @@ public final class RunPlanner {
             return new StopPlan(stop, StopPlan.Outcome.SKIP, null, CapabilityState.LACK, because,
                     FarmingSkipReason.NOT_WORTH_TRIP, 0L, Collections.emptySet(), null);
         }
-        StopPlan unread = waitingOnAfact(stop, state, reached, asked);
-        return unread != null ? unread : giveUp(stop, state, asked);
+        // No route yet where the one rung that might hold states an account fact not read
+        // yet. Its confidence is UNKNOWN, not LACK: the rung may well hold once the fact is
+        // read, so the runs list must not report the run as having no route.
+        for (TravelOption option : stop.getTravel()) {
+            if (option.isCertainOnly() && asked.evaluate(option.getRequires(), state, reached) == CapabilityState.UNKNOWN) {
+                return new StopPlan(stop, StopPlan.Outcome.UNROUTED, null, CapabilityState.UNKNOWN, unreadFact(option, state, asked),
+                        FarmingSkipReason.NO_ROUTE_LISTED, 0L, Collections.emptySet(), null);
+            }
+        }
+        return giveUp(stop, state, asked);
     }
 
     /**
@@ -206,31 +208,13 @@ public final class RunPlanner {
     private StopPlan routeBy(RunStop stop, List<TravelOption> travel, Start start, PlayerState state,
             Map<PatchRef, CapabilityState> reached, CapabilityResolver asked) {
         List<TravelOption> ladder = ladderFor(travel, start, state, reached, asked);
-        TravelOption certain = firstCertain(ladder, state, reached, asked);
-        if (certain != null) {
-            return visit(stop, certain, CapabilityState.HAVE, state, reached, asked);
+        for (TravelOption certain : ladder) {
+            if (asked.evaluate(certain.getRequires(), state, reached) == CapabilityState.HAVE) {
+                return visit(stop, certain, CapabilityState.HAVE, state, reached, asked);
+            }
         }
         TravelOption guess = bestGuess(ladder, state, reached, asked);
         return guess == null ? null : visit(stop, guess, CapabilityState.UNKNOWN, state, reached, asked);
-    }
-
-    /**
-     * No route yet, because the one rung that might hold states an account fact not read
-     * yet. Null when no such rung is in doubt.
-     *
-     * <p>Its confidence is {@code UNKNOWN}, not {@code LACK}: the rung may well hold once the
-     * fact is read, so the runs list must not report the run as having no route.
-     */
-    private static StopPlan waitingOnAfact(RunStop stop, PlayerState state,
-            Map<PatchRef, CapabilityState> reached, CapabilityResolver asked) {
-        for (TravelOption option : stop.getTravel()) {
-            if (!option.isCertainOnly() || asked.evaluate(option.getRequires(), state, reached) != CapabilityState.UNKNOWN) {
-                continue;
-            }
-            return new StopPlan(stop, StopPlan.Outcome.UNROUTED, null, CapabilityState.UNKNOWN, unreadFact(option, state, asked),
-                    FarmingSkipReason.NO_ROUTE_LISTED, 0L, Collections.emptySet(), null);
-        }
-        return null;
     }
 
     /**
@@ -242,17 +226,19 @@ public final class RunPlanner {
      * {@code Arrivals} carries a third chain ranked for the pair. The plan comes back on
      * the lead stop; only the rung, the sentence and the teleport are the arrival's.
      *
-     * <p>The lead stop sets the walk limit. Every arrival with a combined chain works runs
-     * of one limit, all trees or none, so any of its stops would set the same one.
+     * <p>The walk limit is the loosest among the runs of the patches {@code worked}: the
+     * player allows that walk for one of them, and the visit serves them all.
      *
      * <p>Returns null rather than a give-up when nothing resolves, because each stop's own
      * chain still has its own terminal. Falling back is the caller's job.
      *
-     * @param mayStandHere as on {@link #planStop(RunStop, PlayerState, Map, boolean)}
-     * @param start as on {@link #planStop(RunStop, PlayerState, Map, boolean, Start)}
+     * @param mayStandHere as on {@link #planStop}
+     * @param start as on {@link #planStop}
      */
-    StopPlan planArrival(RunStop lead, PlayerState state, Map<PatchRef, CapabilityState> reached, boolean mayStandHere, Start start) {
-        return routeBy(lead, FarmingCatalogue.combinedRoute(lead.getArrival()), start, state, reached, resolverFor(lead, mayStandHere));
+    StopPlan planArrival(RunStop lead, List<PatchType> worked, PlayerState state, Map<PatchRef, CapabilityState> reached,
+            boolean mayStandHere, Start start) {
+        return routeBy(lead, FarmingCatalogue.combinedRoute(lead.getArrival()), start, state, reached,
+                (mayStandHere ? resolver : blind).limitedForAny(worked));
     }
 
     /**
@@ -271,44 +257,33 @@ public final class RunPlanner {
 
     /**
      * The ladder as this player, starting from {@code start}, climbs it: each rung ranked by
-     * its whole walk for this account ({@link #ranked}), less every rung walking further than
-     * the player allows. A rung with no walk figure stays.
+     * its whole walk for this account ({@link RungOrder}), less every rung walking further
+     * than the player allows. A rung with no walk figure stays.
      *
      * <p>A rung waiting for a start ({@link TravelOption#isStartOnly()}) stays on only when
      * this start grants it, and then counts the start's walk in place of its approach. With no
      * start and no approach, every figure is the catalogue's own, so ranking keeps the
      * catalogue's order and only drops the rungs past the limit.
-     */
-    static List<TravelOption> ladderFor(List<TravelOption> ladder, Start start, PlayerState state,
-            Map<PatchRef, CapabilityState> reached, CapabilityResolver asked) {
-        List<TravelOption> from = new ArrayList<>(ladder.size());
-        for (TravelOption rung : ladder) {
-            TravelOption started = start == null ? rung : rung.startingFrom(start.getGranted(), start.getWalk(), start.getTiles());
-            if (!started.isStartOnly()) {
-                from.add(started);
-            }
-        }
-        return ranked(from, state, reached, asked);
-    }
-
-    /**
-     * The ladder ranked by walk for this account ({@link RungOrder}). The catalogue has
-     * already ranked every rung whose walk is the same for everyone. A rung asking for an
-     * approach ({@link FarmingCatalogue#approaches()}) adds the walk of the way in this player
-     * takes, the one the bag packs for, and costs the dearer of the two. So whether a fairy
-     * ring rung ranks above a teleport depends on whether the player reaches a ring by a house
-     * ring or by a Salve graveyard tablet.
+     *
+     * <p>The catalogue has already ranked every rung whose walk is the same for everyone. A
+     * rung asking for an approach ({@link FarmingCatalogue#approaches()}) adds the walk of the
+     * way in this player takes, the one the bag packs for, and costs the dearer of the two. So
+     * whether a fairy ring rung ranks above a teleport depends on whether the player reaches a
+     * ring by a house ring or by a Salve graveyard tablet.
      *
      * <p>A rung whose every way in is a definite no has no total, so it keeps its place
-     * among the rest: it cannot be taken. A rung whose total walks further than the player
-     * allows is left out.
+     * among the rest: it cannot be taken.
      */
-    private static List<TravelOption> ranked(List<TravelOption> ladder, PlayerState state,
+    static List<TravelOption> ladderFor(List<TravelOption> ladder, Start start, PlayerState state,
             Map<PatchRef, CapabilityState> reached, CapabilityResolver asked) {
         List<TravelOption> kept = new ArrayList<>(ladder.size());
         List<Integer> walks = new ArrayList<>(ladder.size());
         List<TravelOption.Cost> costs = new ArrayList<>(ladder.size());
-        for (TravelOption rung : ladder) {
+        for (TravelOption written : ladder) {
+            TravelOption rung = start == null ? written : written.startingFrom(start.getGranted(), start.getWalk(), start.getTiles());
+            if (rung.isStartOnly()) {
+                continue;
+            }
             int walk = rung.getWalk();
             TravelOption.Cost cost = rung.getCost();
             for (Approach approach : FarmingCatalogue.approaches()) {
@@ -348,13 +323,6 @@ public final class RunPlanner {
     /** The resolver every stop is asked with, before position is withheld. */
     CapabilityResolver resolver() {
         return resolver;
-    }
-
-    /** The first rung on this ladder the player certainly holds, or null. */
-    private TravelOption firstCertain(List<TravelOption> ladder, PlayerState state,
-            Map<PatchRef, CapabilityState> reached, CapabilityResolver asked) {
-        return ladder.stream().filter(option -> asked.evaluate(option.getRequires(), state, reached) == CapabilityState.HAVE)
-                .findFirst().orElse(null);
     }
 
     /**

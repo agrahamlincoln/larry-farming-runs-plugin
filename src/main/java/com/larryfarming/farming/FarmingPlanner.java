@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 
 /**
  * Plans the farm runs for the account the {@link StateEngine} holds, and publishes the advice
@@ -44,7 +45,7 @@ public class FarmingPlanner implements EngineListener {
     }
 
     /** The daily-teleport varbits the game reports, keyed for lookup on every varbit change. */
-    private static final Map<Integer, Capability> DAILY_TELEPORT_VARBITS = DiaryRewards.USES_SPENT_BY_VARBIT;
+    private static final Map<Integer, Capability> DAILY_TELEPORT_VARBITS = CapabilitySources.USES_SPENT_BY_VARBIT;
 
     /**
      * A run this close is not worth a dedicated wake-up rebuild; the next event will
@@ -388,7 +389,7 @@ public class FarmingPlanner implements EngineListener {
      */
     public void primeDailyTeleportLedgerFromLogin() {
         PlayerState state = engine.getPlayerState();
-        if (state == null || DAILY_TELEPORT_VARBITS.isEmpty()) {
+        if (state == null) {
             return;
         }
         long nowSec = now();
@@ -626,21 +627,13 @@ public class FarmingPlanner implements EngineListener {
      * open a shorter route, or zero when nothing is waiting on a clock.
      */
     void armWake(FarmingAdvice built, long nowEpochSec) {
-        wakeAtEpochSec = 0L;
-        List<Long> times = new ArrayList<>();
         PlayerState state = engine.getPlayerState();
-        for (Capability capability : Capability.values()) {
-            times.add(state == null ? 0L : CapabilitySources.cooldownEndsAt(capability, state));
-        }
-        if (built != null && built.getRuns() != null) {
-            built.getRuns().forEach(run -> times.add(run.getReadyAtEpochSec()));
-        }
-        for (long at : times) {
-            // Skip anything all but arrived. A patch whose estimate has been overtaken keeps
-            // reporting itself due imminently, and waking on it would rebuild every second.
-            if (at > nowEpochSec + WAKE_FLOOR_SECONDS && (wakeAtEpochSec == 0L || at < wakeAtEpochSec)) {
-                wakeAtEpochSec = at;
-            }
-        }
+        LongStream cooldowns = state == null ? LongStream.empty()
+                : Arrays.stream(Capability.values()).mapToLong(capability -> CapabilitySources.cooldownEndsAt(capability, state));
+        LongStream runs = built == null || built.getRuns() == null ? LongStream.empty()
+                : built.getRuns().stream().mapToLong(FarmingRunStatus::getReadyAtEpochSec);
+        // Skip anything all but arrived. A patch whose estimate has been overtaken keeps
+        // reporting itself due imminently, and waking on it would rebuild every second.
+        wakeAtEpochSec = LongStream.concat(cooldowns, runs).filter(at -> at > nowEpochSec + WAKE_FLOOR_SECONDS).min().orElse(0L);
     }
 }

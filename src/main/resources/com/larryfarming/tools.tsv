@@ -19,8 +19,11 @@ logBaskets	28140 28142 28143 28145	LOG_BASKET_CLOSED LOG_BASKET_OPEN FORESTRY_BA
 # belladonna, cactus, and mushroom patches with plant cure... For diseased trees, fruit trees,
 # spirit trees and bushes, the player may use secateurs on the plant to trim the diseased
 # branch." Hardwood trees take plant cure, so the split is not whether the patch grows a tree.
-# A patch type the sentence does not name is in neither row and draws no cure line.
-prunedWithSecateurs	TREE FRUIT_TREE SPIRIT_TREE BUSH	-
+# Calquat, redwood and coral are not in that sentence. Each diseased one offers "Prune",
+# as a diseased tree does (RuneLite's PatchImplementation: "Diseased Calquat[Prune,Inspect,
+# Guide]", "Diseased Redwood tree[Prune,...]", "Diseased umbral coral[Prune,...]"), so they
+# are pruned here too. Any other patch type is in neither row and draws no cure line.
+prunedWithSecateurs	TREE FRUIT_TREE SPIRIT_TREE BUSH CALQUAT REDWOOD CORAL	-
 curedWithPlantCure	HERB FLOWER ALLOTMENT HOPS HARDWOOD_TREE CELASTRUS BELLADONNA CACTUS MUSHROOM	-
 
 # Teleports from items worn in the cape slot, which a worn log basket would take.

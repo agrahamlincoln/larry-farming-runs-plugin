@@ -66,12 +66,8 @@ class InventoryBackdrop extends JPanel
 			{
 				continue;
 			}
-			int width = child.getWidth();
-			int height = child.getHeight();
-			if (width > 0 && height > 0)
-			{
-				g.fillRect(child.getX(), child.getY(), width, height);
-			}
+			// A slot not yet laid out has no area, and filling none draws nothing.
+			g.fillRect(child.getX(), child.getY(), child.getWidth(), child.getHeight());
 		}
 	}
 }

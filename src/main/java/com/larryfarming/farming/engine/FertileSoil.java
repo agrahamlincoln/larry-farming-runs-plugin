@@ -1,11 +1,9 @@
 package com.larryfarming.farming.engine;
 
 import com.larryfarming.engine.farming.Crop;
-import com.larryfarming.farming.catalogue.Teleports;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.*;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Whether the player treats their patches with the Lunar Fertile Soil spell instead of
@@ -84,10 +82,5 @@ final class FertileSoil {
      */
     static boolean composts(StopPlan plan) {
         return plan.isVisit() && plan.getStop().getActions().contains(RunStop.StopAction.COMPOST);
-    }
-
-    /** The runes one cast takes. */
-    static Map<Rune, Integer> runesPerCast() {
-        return Teleports.runesFor(Capability.FERTILE_SOIL);
     }
 }

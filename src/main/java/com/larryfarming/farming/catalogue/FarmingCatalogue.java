@@ -29,12 +29,8 @@ public final class FarmingCatalogue {
     private static final Map<RunId, List<FarmingRun>> RUNS_BY_ID = collectRunsById();
 
     private static Map<RunId, List<FarmingRun>> collectRunsById() {
-        Map<RunId, List<FarmingRun>> byId = new EnumMap<>(RunId.class);
-        for (FarmingRun run : RUNS) {
-            byId.computeIfAbsent(run.getId(), id -> new ArrayList<>()).add(run);
-        }
-        byId.replaceAll((id, runs) -> List.copyOf(runs));
-        return Collections.unmodifiableMap(byId);
+        return Collections.unmodifiableMap(RUNS.stream().collect(Collectors.groupingBy(FarmingRun::getId,
+                () -> new EnumMap<>(RunId.class), Collectors.toUnmodifiableList())));
     }
 
     /**
@@ -104,11 +100,7 @@ public final class FarmingCatalogue {
     private static Map<RunId, List<String>> collectSiteKeys() {
         Map<RunId, List<String>> keys = new EnumMap<>(RunId.class);
         for (RunId run : RunId.values()) {
-            List<String> ofRun = new ArrayList<>();
-            for (SiteSwitch site : siteSwitches(run)) {
-                ofRun.add(site.getKey());
-            }
-            keys.put(run, List.copyOf(ofRun));
+            keys.put(run, siteSwitches(run).stream().map(SiteSwitch::getKey).collect(Collectors.toUnmodifiableList()));
         }
         return Collections.unmodifiableMap(keys);
     }

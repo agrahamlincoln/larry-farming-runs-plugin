@@ -33,19 +33,13 @@ public final class PlantingGate {
         if (silencesWholeRun(run, prefs)) {
             return true;
         }
-        if (dropsSite(stop, prefs)) {
+        // A site the player has dropped from their runs. A farm's allotments and flower patch
+        // go with its herb site, as they are worked only beside it.
+        String site = FarmingCatalogue.siteKey(stop.primaryPatch());
+        if (site != null && !prefs.visits(site)) {
             return true;
         }
         return stop.isFixedCrop() && FixedCrops.ticked(stop, prefs).isEmpty();
-    }
-
-    /**
-     * Whether the player has dropped this stop's site from their runs. A farm's allotments
-     * and flower patch go with its herb site, as they are worked only beside it.
-     */
-    private static boolean dropsSite(RunStop stop, FarmingPreferences prefs) {
-        String site = FarmingCatalogue.siteKey(stop.primaryPatch());
-        return site != null && !prefs.visits(site);
     }
 
     /**

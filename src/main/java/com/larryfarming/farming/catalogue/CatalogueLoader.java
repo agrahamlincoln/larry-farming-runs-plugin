@@ -68,9 +68,8 @@ final class CatalogueLoader {
         }
         toAfairyRing = ring.getWay();
         circuit = List.copyOf(parser.circuit);
-        Map<Arrival, List<TravelOption>> ranked = new EnumMap<>(Arrival.class);
-        parser.combined.forEach((arrival, chain) -> ranked.put(arrival, Ladders.ranked(chain, approaches.values())));
-        combined = Collections.unmodifiableMap(ranked);
+        parser.combined.replaceAll((arrival, chain) -> Ladders.ranked(chain, approaches.values()));
+        combined = Collections.unmodifiableMap(parser.combined);
         sites = List.copyOf(parser.sites);
         contractPatches = List.copyOf(parser.contractPatches);
         patchFor = Collections.unmodifiableMap(parser.patchFor);
@@ -104,7 +103,6 @@ final class CatalogueLoader {
         private List<TravelOption> rungs;
 
         private final Set<String> siteKeys = new HashSet<>();
-        private final Set<String> switchKeys = new HashSet<>();
         private Tables.Row siteRow;
         private String siteKey;
         private RunId family;
@@ -148,12 +146,12 @@ final class CatalogueLoader {
                 case "contract":
                     finishSite();
                     rungs = null;
-                    contractPatches.add(patch(row, row.requireWidth(2).text(1)));
+                    contractPatches.add(PatchRef.named(row.requireWidth(2).text(1)));
                     break;
                 case "patchFor":
                     finishSite();
                     rungs = null;
-                    patchFor.put(row.requireWidth(3).constant(Capability.class, 1), patch(row, row.text(2)));
+                    patchFor.put(row.requireWidth(3).constant(Capability.class, 1), PatchRef.named(row.text(2)));
                     break;
 
                 // --- A site and what is true of its patch ---------------------------
@@ -170,10 +168,8 @@ final class CatalogueLoader {
                     break;
                 case "switch":
                     openSite(row);
+                    // FarmingKeys reads the same lines and refuses a key two sites share.
                     siteSwitch = row.requireWidth(3);
-                    if (!switchKeys.add(row.text(1))) {
-                        throw row.error("a second switch " + row.text(1));
-                    }
                     break;
                 // FarmingKeys reads the pick's keys; here it marks the site's stops picked.
                 case "pick":
@@ -196,7 +192,7 @@ final class CatalogueLoader {
                 case "claim":
                     openSite(row);
                     claim = new SeedPolicy.DiaryOverride(row.requireWidth(5).text(1), row.text(2),
-                            patch(row, row.text(3)), row.constant(Crop.class, 4));
+                            PatchRef.named(row.text(3)), row.constant(Crop.class, 4));
                     break;
 
                 // --- A stop, one RunStop.Builder call a line ------------------------
@@ -208,7 +204,7 @@ final class CatalogueLoader {
                     String[] keys = row.text(2).split(",");
                     PatchRef[] patches = new PatchRef[keys.length];
                     for (int i = 0; i < keys.length; i++) {
-                        patches[i] = patch(row, keys[i]);
+                        patches[i] = PatchRef.named(keys[i]);
                     }
                     stop = RunStop.builder(patches);
                     if (picked) {
@@ -360,14 +356,6 @@ final class CatalogueLoader {
             claim = null;
             siteSwitch = null;
             picked = false;
-        }
-
-        private static PatchRef patch(Tables.Row row, String key) {
-            try {
-                return PatchRef.named(key);
-            } catch (IllegalArgumentException e) {
-                throw row.error(e.getMessage());
-            }
         }
 
         private Requirement requirement(Tables.Row row, int column) {

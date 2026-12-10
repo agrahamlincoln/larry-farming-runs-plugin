@@ -188,6 +188,19 @@ arrival	FOSSIL_ISLAND_SEAWEED
 arrival	WEISS
 arrival	TROLL_STRONGHOLD
 arrival	GREAT_CONCH
+via	all(all(@RING,FAIRY_RINGS),GREAT_CONCH_ROCKS)	Fairy ring CJQ to the Great Conch, then climb the rocks north to the calquat. Then take the Summer Shore rowboat to the eastern coast and dive
+walks	156	FREE
+via	all(@RING,FAIRY_RINGS)	Fairy ring CJQ to the Great Conch, then run east to the end of the dock and dive. Then take the rowboat back to the Summer Shore and run west to the calquat
+walks	172	FREE
+via	all(SAILORS_AMULET,DEEPFIN_POINT_DOCK,CHARTER_SHIP)	Sailors' amulet to Deepfin Point, charter to the Summer Shore, then the rowboat to the eastern coast and dive. Row back and run west to the calquat
+fare	1800
+walks	92	CHARGE
+via	all(SAILORS_AMULET,RED_ROCK_DOCK,CHARTER_SHIP)	Sailors' amulet to Red Rock, charter to the Summer Shore, then the rowboat to the eastern coast and dive. Row back and run west to the calquat
+fare	1000
+walks	116	CHARGE
+via	all(SAILORS_AMULET,CHARTER_SHIP)	Sailors' amulet to the Pandemonium, charter to the Summer Shore, then the rowboat to the eastern coast and dive. Row back and run west to the calquat
+fare	1600
+walks	114	CHARGE
 
 # --- Sites ---
 
@@ -281,6 +294,14 @@ via	all(CONSTRUCTION_CAPE,all(POH_NEXUS_TROLLHEIM,TROLLHEIM_CLIMBS))	Constructio
 walks	172	FREE
 to	HOUSE	all(POH_NEXUS_TROLLHEIM,TROLLHEIM_CLIMBS)	then Trollheim from the Portal Nexus, then climb down the rocks west to the Troll Stronghold and go up through it to the roof
 walks	172	CONSUMABLE
+via	all(GHOMMALS_HILT_3,TROLL_STRONGHOLD_ROCKS)	Ghommal's hilt 3 to Trollheim, then walk west to the Troll Stronghold and climb the rocks to its roof
+walks	123	FREE
+via	all(GHOMMALS_HILT_1,TROLL_STRONGHOLD_ROCKS)	Ghommal's hilt to Trollheim, then walk west to the Troll Stronghold and climb the rocks to its roof
+walks	123	CHARGE
+via	GHOMMALS_HILT_3	Ghommal's hilt 3 to Trollheim, then walk west to the Troll Stronghold and go up through it to the roof
+walks	192	FREE
+via	GHOMMALS_HILT_1	Ghommal's hilt to Trollheim, then walk west to the Troll Stronghold and go up through it to the roof
+walks	192	CHARGE
 skipIfUnreachable
 actions	HARVEST COMPOST PLANT
 stop	LUNAR	TROLLHEIM_HERB
@@ -336,6 +357,14 @@ via	all(CONSTRUCTION_CAPE,all(POH_NEXUS_TROLLHEIM,TROLLHEIM_CLIMBS))	Constructio
 walks	172	FREE
 to	HOUSE	all(POH_NEXUS_TROLLHEIM,TROLLHEIM_CLIMBS)	then Trollheim from the Portal Nexus, then climb down the rocks west to the Troll Stronghold and go up through it to the roof
 walks	172	CONSUMABLE
+via	all(GHOMMALS_HILT_3,TROLL_STRONGHOLD_ROCKS)	Ghommal's hilt 3 to Trollheim, then walk west to the Troll Stronghold and climb the rocks to its roof
+walks	123	FREE
+via	all(GHOMMALS_HILT_1,TROLL_STRONGHOLD_ROCKS)	Ghommal's hilt to Trollheim, then walk west to the Troll Stronghold and climb the rocks to its roof
+walks	123	CHARGE
+via	GHOMMALS_HILT_3	Ghommal's hilt 3 to Trollheim, then walk west to the Troll Stronghold and go up through it to the roof
+walks	192	FREE
+via	GHOMMALS_HILT_1	Ghommal's hilt to Trollheim, then walk west to the Troll Stronghold and go up through it to the roof
+walks	192	CHARGE
 noFallbackGiven
 actions	HARVEST COMPOST PLANT
 
@@ -2117,11 +2146,19 @@ switch	visitGreatConchCalquat	Great Conch
 stop	ANY	GREAT_CONCH_CALQUAT
 at	GREAT_CONCH
 accessGate	GREAT_CONCH_ACCESS
+via	all(all(@RING,FAIRY_RINGS),GREAT_CONCH_ROCKS)	Fairy ring CJQ to the Great Conch, then climb the rocks north
+walks	74	FREE
 via	all(@RING,FAIRY_RINGS)	Fairy ring CJQ to the Great Conch
 walks	104	FREE
-via	all(SAILORS_AMULET,CHARTER_SHIP)	Sailors' amulet to Deepfin Point, then charter to the Summer Shore. On your first visit, inspect the dock marker at Deepfin Point.
+via	all(SAILORS_AMULET,DEEPFIN_POINT_DOCK,CHARTER_SHIP)	Sailors' amulet to Deepfin Point, charter to the Summer Shore, then run west to the calquat patch
 fare	1800
 walks	76	CHARGE
+via	all(SAILORS_AMULET,RED_ROCK_DOCK,CHARTER_SHIP)	Sailors' amulet to Red Rock, charter to the Summer Shore, then run west to the calquat patch
+fare	1000
+walks	100	CHARGE
+via	all(SAILORS_AMULET,CHARTER_SHIP)	Sailors' amulet to the Pandemonium, charter to the Summer Shore, then run west to the calquat patch
+fare	1600
+walks	98	CHARGE
 skipIfUnreachable
 actions	CHECK_HEALTH HARVEST DIG_UP COMPOST PLANT
 
@@ -2713,6 +2750,24 @@ walks	174	CONSUMABLE
 noFallbackGiven
 actions	HARVEST COMPOST PLANT PAY_PROTECTION
 plants	SEAWEED
+
+site	CORAL_NURSERIES	CORAL
+stop	ANY	CORAL_EAST,CORAL_WEST
+at	GREAT_CONCH
+accessGate	CORAL_NURSERIES_ACCESS
+via	all(@RING,FAIRY_RINGS)	Fairy ring CJQ to the Great Conch, then run east to the end of the dock and dive
+walks	90	FREE
+via	all(SAILORS_AMULET,DEEPFIN_POINT_DOCK,CHARTER_SHIP)	Sailors' amulet to Deepfin Point, charter to the Summer Shore, then the rowboat to the eastern coast and dive
+fare	1800
+walks	10	CHARGE
+via	all(SAILORS_AMULET,RED_ROCK_DOCK,CHARTER_SHIP)	Sailors' amulet to Red Rock, charter to the Summer Shore, then the rowboat to the eastern coast and dive
+fare	1000
+walks	34	CHARGE
+via	all(SAILORS_AMULET,CHARTER_SHIP)	Sailors' amulet to the Pandemonium, charter to the Summer Shore, then the rowboat to the eastern coast and dive
+fare	1600
+walks	32	CHARGE
+skipIfUnreachable
+actions	HARVEST PLANT
 
 site	GUILD_CONTRACT	CONTRACT
 attributes	-	-	-	-	-	reserved

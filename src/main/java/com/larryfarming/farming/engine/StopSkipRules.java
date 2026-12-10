@@ -79,7 +79,7 @@ final class StopSkipRules {
                 // the visit would have nothing to do.
                 if (skip == null && stop.isPlanting() && !workWaiting
                         && CropAssigner.openFixedPatches(stop, inputs, state) == 0) {
-                    skip = skipWhileRestocking(stop, inputs);
+                    skip = skipUntilTheLastPatch(stop, inputs, " is regrowing here");
                 }
                 // A missing seed may take over a growth skip: the wait resolves itself, the
                 // empty stack does not. foldIn keeps the growth estimate. Not asked where
@@ -299,12 +299,7 @@ final class StopSkipRules {
     }
 
     private static boolean everyPatchStandsEmpty(RunStop stop, FarmingInputs inputs) {
-        for (PatchRef ref : stop.getPatches()) {
-            if (!PatchWork.standsEmpty(inputs.patchAt(ref), stop, inputs)) {
-                return false;
-            }
-        }
-        return true;
+        return stop.getPatches().stream().allMatch(ref -> PatchWork.standsEmpty(inputs.patchAt(ref), stop, inputs));
     }
 
     /**
@@ -451,28 +446,19 @@ final class StopSkipRules {
     private static StopPlan skipIfPatchesStillFull(RunStop stop, FarmingInputs inputs) {
         // Every patch must be growing, not just the primary: Fossil Island is three hardwood
         // patches on one journey. The stop is ready when its last patch finishes.
-        long readyAt = 0L;
-        for (PatchRef ref : stop.getPatches()) {
-            PatchPrediction seen = inputs.patchAt(ref);
-            if (!isStillGrowing(seen)) {
-                return null;
-            }
-            readyAt = Math.max(readyAt, seen.getDoneEstimateEpochSec());
-        }
-        // Named from the primary patch, which the row's heading also names.
-        PatchPrediction primary = inputs.patchAt(stop.primaryPatch());
-        if (primary == null || primary.getCrop() == null) {
-            return null;
-        }
-        return StopPlan.skip(stop, "your " + inSentence(primary.getCrop()) + " is still growing here",
-                FarmingSkipReason.STILL_GROWING, readyAt);
+        return stop.getPatches().stream().map(inputs::patchAt).allMatch(StopSkipRules::isStillGrowing)
+                ? skipUntilTheLastPatch(stop, inputs, " is still growing here") : null;
     }
 
     /**
-     * A skip for a stop whose every patch holds a plant restocking its produce, dated by
-     * the last of them to restock. Called only once no patch is open and nothing waits.
+     * A skip dated by the last of the stop's seen patches to finish, or null when the primary
+     * patch holds no crop to name. Also the skip for a stop whose every patch holds a plant
+     * restocking its produce, asked only once no patch is open and nothing waits.
+     *
+     * @param doing what the crop is doing, which ends the clause after its name
      */
-    private static StopPlan skipWhileRestocking(RunStop stop, FarmingInputs inputs) {
+    private static StopPlan skipUntilTheLastPatch(RunStop stop, FarmingInputs inputs, String doing) {
+        // Named from the primary patch, which the row's heading also names.
         PatchPrediction primary = inputs.patchAt(stop.primaryPatch());
         if (primary == null || primary.getCrop() == null) {
             return null;
@@ -484,8 +470,7 @@ final class StopSkipRules {
                 readyAt = Math.max(readyAt, seen.getDoneEstimateEpochSec());
             }
         }
-        return StopPlan.skip(stop, "your " + inSentence(primary.getCrop()) + " is regrowing here",
-                FarmingSkipReason.STILL_GROWING, readyAt);
+        return StopPlan.skip(stop, "your " + inSentence(primary.getCrop()) + doing, FarmingSkipReason.STILL_GROWING, readyAt);
     }
 
     /** Whether what is in the patch is still doing its job. */

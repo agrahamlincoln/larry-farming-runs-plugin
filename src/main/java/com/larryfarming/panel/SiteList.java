@@ -109,14 +109,18 @@ final class SiteList extends JPanel
 	private static JComponent row(FarmingSettingChoice choice, BiConsumer<String, String> send)
 	{
 		JCheckBox box = FarmingPanel.checkbox(choice.getLabel(), 0);
+		// A mark takes the box's place at the box's own size.
+		Icon boxIcon = UIManager.getIcon("CheckBox.icon");
+		int width = boxIcon != null ? boxIcon.getIconWidth() : Padlock.WIDTH + 4;
+		int height = boxIcon != null ? boxIcon.getIconHeight() : Padlock.HEIGHT + 2;
 		if (choice.isSeen() && !choice.isLocked())
 		{
-			return marked(choice.getLabel(), box, new Eye(PanelColors.HEADER, boxWidth(), boxHeight()), Color.WHITE);
+			return marked(choice.getLabel(), box, new Eye(PanelColors.HEADER, width, height), Color.WHITE);
 		}
 		if (choice.isLocked())
 		{
-			Icon mark = choice.getLevel() > 0 ? new LevelMark(choice.getLevel(), boxWidth(), boxHeight())
-				: new Padlock(ColorScheme.MEDIUM_GRAY_COLOR, boxWidth(), boxHeight());
+			Icon mark = choice.getLevel() > 0 ? new LevelMark(choice.getLevel(), width, height)
+				: new Padlock(ColorScheme.MEDIUM_GRAY_COLOR, width, height);
 			JLabel locked = marked(choice.getLabel(), box, mark, ColorScheme.MEDIUM_GRAY_COLOR);
 			locked.setToolTipText(choice.getTip());
 			return locked;
@@ -170,18 +174,6 @@ final class SiteList extends JPanel
 			int baseline = y + (getIconHeight() + metrics.getAscent()) / 2 - 1;
 			PanelText.drawShadowed(g, level, textX, baseline, colour);
 		}
-	}
-
-	private static int boxWidth()
-	{
-		Icon boxIcon = UIManager.getIcon("CheckBox.icon");
-		return boxIcon != null ? boxIcon.getIconWidth() : Padlock.WIDTH + 4;
-	}
-
-	private static int boxHeight()
-	{
-		Icon boxIcon = UIManager.getIcon("CheckBox.icon");
-		return boxIcon != null ? boxIcon.getIconHeight() : Padlock.HEIGHT + 2;
 	}
 
 	private static Color colour(boolean on)

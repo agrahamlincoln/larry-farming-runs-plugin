@@ -87,9 +87,6 @@ public final class CarryPlanner {
      */
     public static List<FarmingCarryItem> plan(List<StopPlan> plans,
             List<List<Crop>> cropFor, PlayerState state, CapabilityResolver resolver, FarmingInputs inputs) {
-        if (inputs == null) {
-            inputs = FarmingInputs.none();
-        }
         List<FarmingCarryItem> carry = new ArrayList<>();
 
         carry.add(tool(ItemID.SPADE, "Spade", state));
@@ -336,10 +333,13 @@ public final class CarryPlanner {
     /**
      * The two ways to cure a diseased crop, and which patches take which.
      *
+     * <p>The pruned set also picks the stop row's verb: "Prune" there, "Cure" for every other
+     * patch type.
+     *
      * <p>Deliberately not exhaustive over {@link PatchType}. A patch in neither set draws no
-     * cure line, because a wrong cure is a wasted slot.
+     * cure item, because a wrong cure is a wasted slot.
      */
-    private static final Set<PatchType> PRUNED_WITH_SECATEURS = Set.copyOf(TOOLS.of("prunedWithSecateurs").constants(PatchType.class, 1));
+    static final Set<PatchType> PRUNED_WITH_SECATEURS = Set.copyOf(TOOLS.of("prunedWithSecateurs").constants(PatchType.class, 1));
 
     private static final Set<PatchType> CURED_WITH_PLANT_CURE = Set.copyOf(TOOLS.of("curedWithPlantCure").constants(PatchType.class, 1));
 
@@ -583,12 +583,12 @@ public final class CarryPlanner {
     }
 
     /**
-     * Whether any visited stop on this trip covers a seaweed patch. Asked of every patch the
-     * stop covers, not of its own patch type.
+     * Whether any visited stop on this trip covers an underwater patch, seaweed or coral.
+     * Asked of every patch the stop covers, not of its own patch type.
      */
     private static boolean anyDiveAmong(List<StopPlan> plans) {
         return plans.stream().filter(StopPlan::isVisit).flatMap(plan -> plan.getStop().getPatches().stream())
-                .anyMatch(ref -> ref.type() == PatchType.SEAWEED);
+                .anyMatch(ref -> ref.type() == PatchType.SEAWEED || ref.type() == PatchType.CORAL);
     }
 
     /**
@@ -607,9 +607,10 @@ public final class CarryPlanner {
      * to every trip. Disease does not kill on the cycle it appears, so a patch that turns
      * sick en route is caught on the next run.
      *
-     * <p>A player who can cast Cure Plant and owns the runes is packed runes instead of
-     * either item. The spell cures any patch type, including ones the tables above do not
-     * place.
+     * <p>A patch the game prunes is pruned, whatever the spellbook: the stop row says
+     * "Prune", and secateurs cost no runes. For the rest, a player who can cast Cure Plant
+     * and owns the runes is packed runes instead of plant cure. The spell cures any patch
+     * type, including ones the tables above do not place.
      *
      * @return how many casts the trip needs, for {@code addTravel} to price in runes; zero
      *         when the items were named instead or nothing is sick. The caller prices them
@@ -630,18 +631,17 @@ public final class CarryPlanner {
                 if (type == null || !CropAssigner.diseased(ref, inputs) || !counted.add(ref)) {
                     continue;
                 }
-                // Counted before the tables: a cast cures any patch type.
-                sick++;
                 if (PRUNED_WITH_SECATEURS.contains(type)) {
                     // Secateurs are not used up, so one pair covers the run.
                     prune = true;
-                } else if (CURED_WITH_PLANT_CURE.contains(type)) {
+                    continue;
+                }
+                // Counted before the plant-cure table: a cast cures any other patch type.
+                sick++;
+                if (CURED_WITH_PLANT_CURE.contains(type)) {
                     cures++;
                 }
             }
-        }
-        if (sick > 0 && canCastCurePlant(state) && hasRunesToCure(state, sick)) {
-            return sick;
         }
         // Magic secateurs prune as well as any pair, and a player who owns them already
         // brings them: the packing list names them (see addMagicSecateurs).
@@ -649,6 +649,9 @@ public final class CarryPlanner {
         // tells apart with the type varbit.
         if (prune && !ItemCounts.ownsAny(state, Loadouts.MAGIC_SECATEURS)) {
             carry.add(tool(ItemID.SECATEURS, "Secateurs", state));
+        }
+        if (sick > 0 && canCastCurePlant(state) && hasRunesToCure(state, sick)) {
+            return sick;
         }
         // Consumed per patch cured, so this line carries a count.
         if (cures > 0) {
@@ -933,17 +936,13 @@ public final class CarryPlanner {
             name = data.getSeedName();
         }
         FarmingCarryItem line = item(FarmingCarryItem.Kind.SEED, bestOwned(state, stages, seed), name, count, count, state,
-                ids(data.getPlantingForms()));
+                data.getPlantingForms().stream().mapToInt(Integer::intValue).toArray());
         // A watered seedling grows into a sapling in the bag with no errand, so it counts as
         // ready. A bare seed needs potting and an unwatered seedling needs water, and both
         // are done before setting off. With neither owned there is nothing to pot.
         int ready = ItemCounts.countOwned(state, stages[0]) + ItemCounts.countOwned(state, stages[1]);
         int toPot = ItemCounts.countOwned(state, seed) + ItemCounts.countOwned(state, stages[2]);
         return ready < count && toPot > 0 ? line.withNote(FarmingCarryItem.POT_SEEDS_FIRST) : line;
-    }
-
-    private static int[] ids(List<Integer> itemIds) {
-        return itemIds.stream().mapToInt(Integer::intValue).toArray();
     }
 
     /**
@@ -1037,7 +1036,7 @@ public final class CarryPlanner {
         // Fertile Soil's runes, one cast a composted patch, in place of carried compost. Not
         // capped: the player chose the spell, so a shortfall shows as runes to fetch.
         if (fertileCasts > 0) {
-            FertileSoil.runesPerCast().forEach((rune, n) -> runesNeeded.merge(rune, fertileCasts * n, Integer::sum));
+            Teleports.runesFor(Capability.FERTILE_SOIL).forEach((rune, n) -> runesNeeded.merge(rune, fertileCasts * n, Integer::sum));
         }
         travelLines.forEach(line -> carry.add(line.item(state)));
 
@@ -1087,11 +1086,8 @@ public final class CarryPlanner {
         }
 
         FarmingCarryItem item(PlayerState state) {
-            if (!folded) {
-                return CarryPlanner.item(FarmingCarryItem.Kind.TRAVEL, carry.getItemId(), carry.getName(), 0, 1, state, accepted);
-            }
-            int held = bestHeld(state, accepted);
-            String name = Loadouts.nameOf(held);
+            int held = folded ? bestHeld(state, accepted) : carry.getItemId();
+            String name = folded ? Loadouts.nameOf(held) : null;
             return CarryPlanner.item(FarmingCarryItem.Kind.TRAVEL, held, name != null ? name : carry.getName(), 0, 1, state, accepted);
         }
     }

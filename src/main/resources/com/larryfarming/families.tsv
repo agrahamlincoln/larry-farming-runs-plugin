@@ -25,7 +25,8 @@ CALQUAT	ANY	-	0	0	0	-	CALQUAT
 REGULAR_TREE	ANY	-	0	0	0	Falador	TREE
 FRUIT_TREE	ANY	-	0	0	0	-	FRUIT_TREE
 
-# The runs that are not a circuit of patches: hespori and seaweed, and the contract loop.
+# The runs that are not a circuit of patches: Hespori, the anima plant, seaweed and coral, and
+# the contract loop.
 #
 # Hespori is worth doing whenever it comes up: anima seeds, the bottomless bucket, and
 # decent XP.
@@ -36,6 +37,10 @@ ANIMA	ANY	FARMING	76	73	0	-	-
 # Spores plant at 23 Farming. 76 is a recommendation, not a gate: the run waits for an
 # Attas anima plant, which needs 76. 73 is the garden-pie boost floor.
 SEAWEED	ANY	FARMING	23	73	76	-	-
+# Unlocks at the cheapest ticked frag's level, as the tree runs do: 52 for pillar with the
+# preset's ticks. Coral's yield, like seaweed's, scales with Farming level and an Attas
+# anima plant. No level is recommended: the run opens at the frag's level.
+CORAL	ANY	-	0	0	0	-	CORAL
 # The contract loop. One stop, because everything happens inside the guild: claim from
 # Guildmaster Jane, work whichever preplanted patch was asked for, replant. The true level
 # is 65, boostable from 62 with a garden pie.
