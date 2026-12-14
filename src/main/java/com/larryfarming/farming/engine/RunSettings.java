@@ -37,7 +37,7 @@ public final class RunSettings {
     private final FarmingPreferences prefs;
     /** {@link #farmingLevel}, the ceiling above which a crop is locked. */
     private final int level;
-    /** {@link #sites} for this run. */
+    /** A checkbox per site this run may drop. */
     private final List<FarmingSettingChoice> sites;
     private final boolean castsFertileSoil;
     /** {@link #quietPicks} for these preferences, this player and this sight. */
@@ -75,7 +75,18 @@ public final class RunSettings {
         int level = farmingLevel(state);
         List<FarmingRunSettings> all = new ArrayList<>();
         for (Map.Entry<RunId, List<FarmingRun>> entry : FarmingCatalogue.runsById().entrySet()) {
-            FarmingRunSettings settings = new RunSettings(entry.getKey(), prefs, level, sites(entry.getKey(), prefs, state, sight),
+            // A checkbox per site the run may drop, in the registry's fixed order. A site the
+            // account cannot reach yet is locked: its own gate is shut, as Harmony is before
+            // the elite Morytania diary, or the place itself is, as Weiss is before its fire.
+            // A locked site's tip says what opens it, since a padlock alone leaves the player
+            // guessing.
+            List<FarmingSettingChoice> sites = new ArrayList<>();
+            for (FarmingCatalogue.SiteSwitch site : FarmingCatalogue.siteSwitches(entry.getKey())) {
+                String why = whyShut(site.getStop(), state, sight);
+                sites.add(new FarmingSettingChoice(site.getKey(), site.getLabel(), 0, null, 0,
+                        prefs.visits(site.getKey()), false, why != null).withTip(why));
+            }
+            FarmingRunSettings settings = new RunSettings(entry.getKey(), prefs, level, sites,
                     FertileSoil.couldCast(state), quiet, compost).forRun(entry.getValue());
             if (settings != null) {
                 all.add(settings);
@@ -168,8 +179,18 @@ public final class RunSettings {
         // coming and going moves no other row.
         boolean composting = patchPicks.stream().anyMatch(FarmingPatchPick::isComposting);
         List<FarmingSettingPick> picks = new ArrayList<>();
-        picks.add(favouriteHerb(prefs));
-        picks.add(bestSeeds(prefs));
+        // No favourite, then every herb the grid ticks, in the grid's order.
+        List<FarmingSettingPick.Option> favourites = new ArrayList<>();
+        favourites.add(new FarmingSettingPick.Option(FarmingKeys.NO_FAVOURITE, "None", null));
+        for (Crop herb : byLevel(FarmingPreferences.HERB_CHOICES)) {
+            favourites.add(new FarmingSettingPick.Option(herb.name(), herb.getDisplayName(), null));
+        }
+        Crop favourite = prefs.favouriteHerb();
+        picks.add(new FarmingSettingPick(FarmingKeys.FAVOURITE_HERB, "Favourite herb", FarmingSettingPick.Shape.DROPDOWN, favourites,
+                favourite == null ? FarmingKeys.NO_FAVOURITE : favourite.name(), "Planted before your other herbs"));
+        picks.add(new FarmingSettingPick(FarmingKeys.BEST_SEEDS_EVERYWHERE, "Best seeds in", FarmingSettingPick.Shape.CHIPS, List.of(
+                        new FarmingSettingPick.Option("false", "Bonus patches", "The few patches with the biggest yield bonus"),
+                        new FarmingSettingPick.Option("true", "All", null)), String.valueOf(prefs.plantsBestSeedsEverywhere()), null));
         String stocked = null;
         if (composting) {
             stocked = compost.stockedLine(prefs.makeCompostBelow());
@@ -227,22 +248,6 @@ public final class RunSettings {
     }
 
     /**
-     * A checkbox per site the run may drop, in the registry's fixed order. A site the
-     * account cannot reach yet is locked: its own gate is shut, as Harmony is before the
-     * elite Morytania diary, or the place itself is, as Weiss is before its fire. A locked
-     * site's tip says what opens it, since a padlock alone leaves the player guessing.
-     */
-    private static List<FarmingSettingChoice> sites(RunId id, FarmingPreferences prefs, PlayerState state, PatchSight sight) {
-        List<FarmingSettingChoice> sites = new ArrayList<>();
-        for (FarmingCatalogue.SiteSwitch site : FarmingCatalogue.siteSwitches(id)) {
-            String why = whyShut(site.getStop(), state, sight);
-            sites.add(new FarmingSettingChoice(site.getKey(), site.getLabel(), 0, null, 0,
-                    prefs.visits(site.getKey()), false, why != null).withTip(why));
-        }
-        return sites;
-    }
-
-    /**
      * The keys of every site this account certainly cannot work yet, the ones the sites list
      * locks. Empty for an unread state.
      */
@@ -276,24 +281,6 @@ public final class RunSettings {
         }
         CapabilityVerdict verdict = CapabilitySources.resolve(access, state, sight);
         return verdict.getState() == CapabilityState.LACK ? StopRowWriter.capitalise(verdict.getBecause()) : null;
-    }
-
-    /** No favourite, then every herb the grid ticks, in the grid's order. */
-    private static FarmingSettingPick favouriteHerb(FarmingPreferences prefs) {
-        List<FarmingSettingPick.Option> options = new ArrayList<>();
-        options.add(new FarmingSettingPick.Option(FarmingKeys.NO_FAVOURITE, "None", null));
-        for (Crop herb : byLevel(FarmingPreferences.HERB_CHOICES)) {
-            options.add(new FarmingSettingPick.Option(herb.name(), herb.getDisplayName(), null));
-        }
-        Crop favourite = prefs.favouriteHerb();
-        return new FarmingSettingPick(FarmingKeys.FAVOURITE_HERB, "Favourite herb", FarmingSettingPick.Shape.DROPDOWN, options,
-                favourite == null ? FarmingKeys.NO_FAVOURITE : favourite.name(), "Planted before your other herbs");
-    }
-
-    private static FarmingSettingPick bestSeeds(FarmingPreferences prefs) {
-        return new FarmingSettingPick(FarmingKeys.BEST_SEEDS_EVERYWHERE, "Best seeds in", FarmingSettingPick.Shape.CHIPS, List.of(
-                        new FarmingSettingPick.Option("false", "Bonus patches", "The few patches with the biggest yield bonus"),
-                        new FarmingSettingPick.Option("true", "All", null)), String.valueOf(prefs.plantsBestSeedsEverywhere()), null);
     }
 
     /**
@@ -466,9 +453,17 @@ public final class RunSettings {
         for (TravelMethod.Group group : TravelMethod.Group.values()) {
             List<FarmingSettingChoice> inGroup = new ArrayList<>();
             for (TravelMethod method : TravelMethod.values()) {
-                if (method.getGroup() == group) {
-                    inGroup.add(travelSquare(method, prefs, state, house));
+                if (method.getGroup() != group) {
+                    continue;
                 }
+                int sprite = method == TravelMethod.SPELLBOOK_SWAP ? Teleports.SPELLBOOK_SWAP.getSpriteId()
+                        : method.getCapabilities().isEmpty() ? 0 : Teleports.iconFor(method.getCapabilities().get(0));
+                boolean missing = !owns(method, state, house, prefs.houseDeclared());
+                inGroup.add(new FarmingSettingChoice(method.getKey(), method.getLabel(),
+                        // Its icon item, otherwise its first capability's.
+                        sprite > 0 ? 0 : method.getIconItemId() > 0 ? method.getIconItemId() : CarryItems.iconFor(method.getCapabilities().get(0)),
+                        method.getTag(), 0, prefs.uses(method), missing, false, sprite,
+                        missing ? missingNote(method, state, house, prefs.houseDeclared()) : null, false, null));
             }
             if (!inGroup.isEmpty()) {
                 groups.add(new FarmingSettingGroup(group.getLabel(), inGroup));
@@ -477,22 +472,15 @@ public final class RunSettings {
         return groups;
     }
 
-    private static FarmingSettingChoice travelSquare(TravelMethod method, FarmingPreferences prefs, PlayerState state, HouseSight house) {
-        int sprite = method == TravelMethod.SPELLBOOK_SWAP ? Teleports.SPELLBOOK_SWAP.getSpriteId()
-                : method.getCapabilities().isEmpty() ? 0 : Teleports.iconFor(method.getCapabilities().get(0));
-        boolean missing = !owns(method, state, house, prefs.houseDeclared());
-        return new FarmingSettingChoice(method.getKey(), method.getLabel(),
-                sprite > 0 ? 0 : itemFor(method), method.getTag(), 0, prefs.uses(method), missing, false, sprite,
-                missing ? missingNote(method, state, house, prefs.houseDeclared()) : null, false, null);
-    }
-
     /**
      * Why a missing square is missing, where "None seen yet" would mislead: furniture the house
      * was seen without, or a diary reward whose tier is not earned. A player holding Explorer's
      * ring 1 owns the ring, but no route can use it.
      */
     private static String missingNote(TravelMethod method, PlayerState state, HouseSight house, Set<Capability> houseDeclared) {
-        if (isSeenAbsent(method, house)) {
+        // Furniture the house was seen without, every piece of it.
+        if (!method.getCapabilities().isEmpty() && method.getCapabilities().stream()
+                .allMatch(capability -> CapabilitySources.houseSighting(capability, house) == HouseSighting.ABSENT)) {
             return method.getCapabilities().size() == 1 ? "Not built" : "None built";
         }
         Capability first = method.getCapabilities().isEmpty() ? null : method.getCapabilities().get(0);
@@ -503,53 +491,32 @@ public final class RunSettings {
     }
 
     /**
-     * Whether a method is furniture the house was seen without, every piece of it, so its
-     * square can say so rather than "None seen yet".
-     */
-    private static boolean isSeenAbsent(TravelMethod method, HouseSight house) {
-        return !method.getCapabilities().isEmpty() && method.getCapabilities().stream()
-                .allMatch(capability -> CapabilitySources.houseSighting(capability, house) == HouseSighting.ABSENT);
-    }
-
-    /** The item a method's square draws: its icon item, otherwise its first capability's. */
-    private static int itemFor(TravelMethod method) {
-        int icon = method.getIconItemId();
-        return icon > 0 ? icon : CarryItems.iconFor(method.getCapabilities().get(0));
-    }
-
-    /**
-     * Whether the player has anything this method uses: one of its items, the one tablet it
-     * switches, or Spellbook Swap's level and quest. An unread
-     * answer counts as owned, so an unopened bank never greys a square. A house item counts
-     * as owned while declared and not seen otherwise.
+     * Whether the player has anything this method uses: one of its items, the one tablet or
+     * rune it switches, or Spellbook Swap's level and quest. An unread answer counts as owned,
+     * so an unopened bank never greys a square. A house item counts as owned while declared and
+     * not seen otherwise.
      */
     private static boolean owns(TravelMethod method, PlayerState state, HouseSight house, Set<Capability> houseDeclared) {
         if (state == null) {
             return true;
         }
         if (method == TravelMethod.SPELLBOOK_SWAP) {
-            return canSwap(state);
+            // Whether Spellbook Swap's Magic level and quest are met. A quest not yet read
+            // leaves it open, as an unread bank does an item.
+            TeleportMeans swap = Teleports.SPELLBOOK_SWAP;
+            if (state.getSkills() != null && state.getSkills().containsKey(Skill.MAGIC)
+                    && state.getSkillLevel(Skill.MAGIC) < swap.getMagicLevel()) {
+                return false;
+            }
+            QuestStatus quest = state.getQuests().get(swap.getQuestName());
+            return quest == null || quest == QuestStatus.COMPLETED;
         }
-        // A place's tablet square draws the one tablet it switches.
-        if (method.getGroup() == TravelMethod.Group.TABLETS && method.getIconItemId() > 0) {
+        // A place's tablet and a combination rune draw the one item they switch.
+        if (method.getCapabilities().isEmpty()) {
             return state.getBankLastSeen() == null || ItemCounts.ownsAny(state, method.getIconItemId());
         }
         return method.getCapabilities().stream().anyMatch(capability ->
                 CapabilitySources.resolve(capability, state, PatchSight.blind(), house, houseDeclared).getState() != CapabilityState.LACK);
-    }
-
-    /**
-     * Whether Spellbook Swap's Magic level and quest are met. A quest not yet read leaves it
-     * open, as an unread bank does an item.
-     */
-    private static boolean canSwap(PlayerState state) {
-        TeleportMeans swap = Teleports.SPELLBOOK_SWAP;
-        if (state.getSkills() != null && state.getSkills().containsKey(Skill.MAGIC)
-                && state.getSkillLevel(Skill.MAGIC) < swap.getMagicLevel()) {
-            return false;
-        }
-        QuestStatus quest = state.getQuests().get(swap.getQuestName());
-        return quest == null || quest == QuestStatus.COMPLETED;
     }
 
     // --- The house -----------------------------------------------------------

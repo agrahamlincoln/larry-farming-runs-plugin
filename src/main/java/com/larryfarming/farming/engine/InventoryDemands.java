@@ -6,6 +6,7 @@ import com.larryfarming.farming.catalogue.CropData;
 import com.larryfarming.farming.catalogue.Loadouts;
 import com.larryfarming.farming.detection.CapabilityResolver;
 import com.larryfarming.farming.detection.CapabilityState;
+import com.larryfarming.farming.detection.RunePurse;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.FarmingCarryItem;
@@ -47,9 +48,11 @@ final class InventoryDemands {
      * @param cropFor  what each stop is planting, index-aligned with {@code plans}
      * @param state    the player, whose owned payments decide which farmers are paid
      * @param resolver decides the travel items, as it does for the packing list
+     * @param purse    pays for the teleports. Runes for the spells cast at patches are not charged
      */
     static List<InventorySim.Demand> forTrip(List<List<Integer>> visits, List<StopPlan> plans,
-            List<List<Crop>> cropFor, FarmingInputs inputs, PlayerState state, CapabilityResolver resolver) {
+            List<List<Crop>> cropFor, FarmingInputs inputs, PlayerState state, CapabilityResolver resolver, RunePurse purse) {
+        purse.refill();
         List<InventorySim.Demand> demands = new ArrayList<>(visits.size());
         boolean pouched = ItemCounts.ownsAny(state, RunePouch.POUCH_ITEM_IDS);
         // The packing list's noted empty buckets, which come out at the first bank.
@@ -63,7 +66,7 @@ final class InventoryDemands {
             Set<Integer> travel = new HashSet<>();
             Set<Integer> spent = new HashSet<>();
             // With no player read there is nothing to price a route's items against.
-            List<FarmingCarryItem> travelLines = state == null ? List.of() : CarryPlanner.travelFor(here, state, resolver);
+            List<FarmingCarryItem> travelLines = state == null ? List.of() : CarryPlanner.travelFor(here, state, resolver, purse);
             for (FarmingCarryItem line : travelLines) {
                 if (!CarryPlanner.takesAbagSlot(line, pouched)) {
                     continue;
@@ -96,8 +99,33 @@ final class InventoryDemands {
                     continue;
                 }
                 RunStop stop = plan.getStop();
-                saplings += sort(cropFor.get(index), seeds);
-                collectProduce(stop, inputs, produce);
+                // What is being planted splits into stacking seeds and non-stacking saplings.
+                // A sapling is a plant pot, and two pots never share a slot.
+                for (Crop crop : cropFor.get(index)) {
+                    CropData data = CropData.forCrop(crop);
+                    if (data != null && data.isSaplingPlanted()) {
+                        saplings++;
+                    } else {
+                        seeds.add(crop);
+                    }
+                }
+                // What is picked here, one entry per kind. Asked of PatchWork, so the bag and
+                // the walkthrough row agree about what is being harvested.
+                //
+                // Logs must not be added. The tool leprechaun will not note them, so logs go
+                // in a log basket (a fixture) or on the floor, and never take a produce slot.
+                for (PatchRef ref : stop.getPatches()) {
+                    PatchPrediction seen = inputs.patchAt(ref);
+                    PatchWork.Act act = PatchWork.at(seen, stop, inputs);
+                    // A check where the stop also picks fills the plant at once: a bush, cactus
+                    // or fruit tree bears its full load the moment it is checked.
+                    boolean picked = act == PatchWork.Act.HARVEST || (act == PatchWork.Act.CHECK
+                            && stop.getActions().contains(RunStop.StopAction.HARVEST));
+                    // An act is only ever read off a patch seen holding a crop.
+                    if (picked && seen.getCrop().isProduce()) {
+                        produce.add(seen.getCrop());
+                    }
+                }
                 // Paid by patch type rather than by patch, because a farmer takes a noted
                 // payment: eight allotments across the trip is one slot of noted produce, not
                 // eight. Only where something is planted and the player owns a fee for it (see
@@ -126,48 +154,6 @@ final class InventoryDemands {
                     bankTiles, bankUpstairs, bank, tools, travel, spent));
         }
         return demands;
-    }
-
-    /**
-     * Splits what is being planted into stacking seeds (added to {@code seeds}) and
-     * non-stacking saplings, and returns the sapling count. A sapling is a plant pot, and
-     * two pots never share a slot.
-     */
-    private static int sort(List<Crop> planting, Set<Crop> seeds) {
-        int saplings = 0;
-        for (Crop crop : planting) {
-            CropData data = CropData.forCrop(crop);
-            if (data != null && data.isSaplingPlanted()) {
-                saplings++;
-            } else {
-                seeds.add(crop);
-            }
-        }
-        return saplings;
-    }
-
-    /**
-     * What is picked here, one entry per kind.
-     *
-     * <p>Asked of {@link PatchWork}, so the bag and the walkthrough row agree about what is
-     * being harvested.
-     *
-     * <p>Logs must not be added. The tool leprechaun will not note them, so logs go in a
-     * log basket (a fixture) or on the floor, and never take a produce slot.
-     */
-    private static void collectProduce(RunStop stop, FarmingInputs inputs, Set<Crop> produce) {
-        for (PatchRef ref : stop.getPatches()) {
-            PatchPrediction seen = inputs.patchAt(ref);
-            PatchWork.Act act = PatchWork.at(seen, stop, inputs);
-            // A check where the stop also picks fills the plant at once: a bush, cactus or
-            // fruit tree bears its full load the moment it is checked.
-            boolean picked = act == PatchWork.Act.HARVEST || (act == PatchWork.Act.CHECK
-                            && stop.getActions().contains(RunStop.StopAction.HARVEST));
-            // An act is only ever read off a patch seen holding a crop.
-            if (picked && seen.getCrop().isProduce()) {
-                produce.add(seen.getCrop());
-            }
-        }
     }
 
     /**

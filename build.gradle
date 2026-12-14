@@ -23,7 +23,7 @@ dependencies {
 }
 
 group = 'com.larryfarming'
-version = '1.8.1'
+version = '1.9.0'
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'

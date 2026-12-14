@@ -38,16 +38,12 @@ final class ConfiguredCrops
 
 	static FarmingPreferences from(ConfigStore store)
 	{
+		FarmingPreferences defaults = FarmingPreferences.defaults();
 		if (store == null)
 		{
-			return FarmingPreferences.defaults();
+			return defaults;
 		}
-		return read(key -> store.getConfiguration(LarryConfig.GROUP, key));
-	}
-
-	private static FarmingPreferences read(UnaryOperator<String> saved)
-	{
-		FarmingPreferences defaults = FarmingPreferences.defaults();
+		UnaryOperator<String> saved = key -> store.getConfiguration(LarryConfig.GROUP, key);
 		Set<Crop> enabled = EnumSet.noneOf(Crop.class);
 		for (Map.Entry<Crop, String> tick : FarmingKeys.CROPS.entrySet())
 		{

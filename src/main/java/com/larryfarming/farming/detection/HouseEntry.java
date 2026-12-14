@@ -76,7 +76,7 @@ public final class HouseEntry {
             case OBJECT:
                 if (on.equals(PORTAL)) {
                     if (op.equals("home") || op.equals("build mode")) {
-                        return new HouseEntry(Owner.OWN, "house portal \"" + option(op) + "\"");
+                        return new HouseEntry(Owner.OWN, "house portal \"" + (op.equals("home") ? "Home" : "Build mode") + "\"");
                     }
                     if (op.equals("friend's house")) {
                         return new HouseEntry(Owner.GUEST, "house portal \"Friend's house\"");
@@ -115,10 +115,6 @@ public final class HouseEntry {
                 }
                 return null;
         }
-    }
-
-    private static String option(String op) {
-        return op.equals("home") ? "Home" : "Build mode";
     }
 
     /**

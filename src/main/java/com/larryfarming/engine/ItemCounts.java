@@ -37,8 +37,10 @@ public final class ItemCounts {
         if (known != null) {
             return known;
         }
-        int owned = countIn(state.getInventory(), itemId) + countItemInStorage(state.getEquipment().values(), itemId)
-                + countBanked(state, recall, itemId) + sideContainerCount(state, itemId, false);
+        // Summed as a long: a full bank stack and a carried one pass what an int holds.
+        int owned = (int) Math.min(Integer.MAX_VALUE, (long) countIn(state.getInventory(), itemId)
+                + countItemInStorage(state.getEquipment().values(), itemId) + countBanked(state, recall, itemId)
+                + sideContainerCount(state, itemId, false));
         if (recall != null) {
             recall.owned.put(itemId, owned);
         }
@@ -145,7 +147,8 @@ public final class ItemCounts {
 
         int pouched = state.getRunePouch().getOrDefault(itemId, 0);
         if (pouched > 0) {
-            if (isPouchCarried(state)) {
+            // Carried when a rune pouch is in the inventory, or defensively worn.
+            if (holdsAny(state.getInventory(), RunePouch.POUCH_ITEM_IDS) || holdsAny(state.getEquipment().values(), RunePouch.POUCH_ITEM_IDS)) {
                 carried += pouched;
             } else if (holdsAny(state.getBank(), RunePouch.POUCH_ITEM_IDS)) {
                 banked += pouched;
@@ -172,11 +175,6 @@ public final class ItemCounts {
         stored += countItemInStorage(state.getSeedVault(), itemId) + countInLeprechaunStorage(state, itemId);
 
         return carriedOnly ? carried : carried + banked + stored;
-    }
-
-    /** True when a rune pouch is in the inventory, or defensively worn. */
-    private static boolean isPouchCarried(PlayerState state) {
-        return holdsAny(state.getInventory(), RunePouch.POUCH_ITEM_IDS) || holdsAny(state.getEquipment().values(), RunePouch.POUCH_ITEM_IDS);
     }
 
     // ---------------------------------------------------------------

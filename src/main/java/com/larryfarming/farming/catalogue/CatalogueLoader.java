@@ -11,8 +11,10 @@ import java.util.*;
  * order, and every site with the stop each spellbook works it by.
  *
  * <p>Each line is a verb and its cells. A stop's lines name the {@link RunStop.Builder}
- * method they call ({@code at}, {@code accessGate}, {@code skipIfUnreachable},
- * {@code plants}, ...). A rung line names the {@link TravelOption} it makes ({@code via},
+ * method they call ({@code at}, {@code accessGate}, {@code plants}, ...), or the
+ * {@link RunStop.TerminalBehavior} they state ({@code skipIfUnreachable},
+ * {@code noAlternative}, {@code noFallbackGiven}). A rung line names the
+ * {@link TravelOption} it makes ({@code via},
  * {@code to}, {@code swapTo}), and the lines after it until the next rung
  * change that rung ({@code walks}, {@code banks}, {@code fare}, {@code floor}, ...). Rungs
  * under an {@code arrival} line are its combined chain.
@@ -201,15 +203,8 @@ final class CatalogueLoader {
                     finishStop();
                     row.requireWidth(3);
                     books = row.constants(Spellbook.class, 1);
-                    String[] keys = row.text(2).split(",");
-                    PatchRef[] patches = new PatchRef[keys.length];
-                    for (int i = 0; i < keys.length; i++) {
-                        patches[i] = PatchRef.named(keys[i]);
-                    }
-                    stop = RunStop.builder(patches);
-                    if (picked) {
-                        stop.picked();
-                    }
+                    stop = RunStop.builder(Arrays.stream(row.text(2).split(",")).map(PatchRef::named).toArray(PatchRef[]::new))
+                            .picked(picked);
                     stopRow = row;
                     rungs = new ArrayList<>();
                     break;
@@ -225,7 +220,7 @@ final class CatalogueLoader {
                             .diaryTier(row.optionalText(6)).build());
                     break;
                 case "actions":
-                    stop(row).actions(row.requireWidth(2).constants(RunStop.StopAction.class, 1).toArray(new RunStop.StopAction[0]));
+                    stop(row).actions(row.requireWidth(2).constants(RunStop.StopAction.class, 1));
                     break;
                 case "plants":
                     stop(row).plants(row.requireWidth(2).constant(Crop.class, 1));
@@ -240,13 +235,13 @@ final class CatalogueLoader {
                     stop(row).everyNthRun(row.requireWidth(2).integer(1));
                     break;
                 case "skipIfUnreachable":
-                    stop(row.requireWidth(1)).skipIfUnreachable();
+                    stop(row.requireWidth(1)).terminal(RunStop.TerminalBehavior.SKIP_PATCH);
                     break;
                 case "noAlternative":
-                    stop(row.requireWidth(1)).noAlternative();
+                    stop(row.requireWidth(1)).terminal(RunStop.TerminalBehavior.NO_ALTERNATIVE);
                     break;
                 case "noFallbackGiven":
-                    stop(row.requireWidth(1)).noFallbackGiven();
+                    stop(row.requireWidth(1)).terminal(RunStop.TerminalBehavior.UNSTATED);
                     break;
 
                 // --- A rung, and the lines that change the rung above them ----------

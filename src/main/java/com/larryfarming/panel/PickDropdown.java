@@ -69,20 +69,12 @@ class PickDropdown extends JComboBox<String>
 		}
 	}
 
-	/** The value picked, or null when nothing is. */
-	String selectedValue()
-	{
-		int at = getSelectedIndex();
-		return at >= 0 && at < values.size() ? values.get(at) : null;
-	}
-
 	private void picked()
 	{
-		String value = selectedValue();
-		if (updating || value == null || key == null)
+		int at = getSelectedIndex();
+		if (!updating && at >= 0 && at < values.size() && key != null)
 		{
-			return;
+			send.accept(key, values.get(at));
 		}
-		send.accept(key, value);
 	}
 }

@@ -33,32 +33,24 @@ class ItemSquare extends JPanel
 	private final String count;
 	private final String tag;
 
-	ItemSquare(ImageIcon sprite, String count, String tag)
-	{
-		this.sprite = sprite;
-		this.count = count;
-		this.tag = tag;
-		// Transparent so the InventoryBackdrop slot colour shows through.
-		setOpaque(false);
-		setFont(FontManager.getRunescapeSmallFont());
-	}
-
 	/**
 	 * The square for a packing or bank line, at full size and without a border.
 	 *
 	 * @param owned whether to draw the sprite in colour rather than greyscale
 	 */
-	static ItemSquare of(FarmingCarryItem item, IconProvider icons, boolean owned)
+	ItemSquare(FarmingCarryItem item, IconProvider icons, boolean owned)
 	{
-		ImageIcon sprite = icons != null && item.getItemId() > 0 ? icons.getInventoryIcon(item.getItemId(), item.getQuantity(), owned)
-			: null;
+		sprite = icons != null && item.getItemId() > 0 ? icons.getInventoryIcon(item.getItemId(), item.getQuantity(), owned) : null;
 		// The game draws the count into the sprite for stacks of two or more. Only a single
 		// item needs one drawn here.
-		ItemSquare cell = new ItemSquare(sprite, item.getQuantity() == 1 ? "1" : null, item.getTag());
+		count = item.getQuantity() == 1 ? "1" : null;
+		tag = item.getTag();
+		// Transparent so the InventoryBackdrop slot colour shows through.
+		setOpaque(false);
+		setFont(FontManager.getRunescapeSmallFont());
 		Dimension size = new Dimension(SIZE, SIZE);
-		cell.setPreferredSize(size);
-		cell.setMinimumSize(size);
-		return cell;
+		setPreferredSize(size);
+		setMinimumSize(size);
 	}
 
 	@Override

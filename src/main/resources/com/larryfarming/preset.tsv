@@ -12,11 +12,10 @@ herbsKeptForContracts	TORSTOL
 # The worst herb worth planting: it and every herb ranked above it start ticked.
 herbCutoff	IRIT
 goodSeedsPerRun	2
-guildHerbPatchReserved	yes
 magicAtFaladorWithEliteDiary	yes
-# Yew and up among regular trees, papaya and up among fruit trees. Mahogany, which gives
-# more experience per day and per minute, with teak for when the mahogany seeds run out.
-treesOn	MAGIC YEW DRAGONFRUIT PALM PAPAYA MAHOGANY TEAK
+# Yew and up among regular trees, papaya and up among fruit trees. Every hardwood: each gives
+# more experience a day than the one listed after it, which fills in when its seeds run out.
+treesOn	MAGIC YEW DRAGONFRUIT PALM PAPAYA ROSEWOOD IRONWOOD CAMPHOR MAHOGANY TEAK
 # Umbral coral, and pillar for a player short of umbral frags or, with the level wait off,
 # below 77; elkhorn is off.
 # Off: mushrooms and belladonna, which earn little per trip, and poison ivy and cactus, the
@@ -26,8 +25,9 @@ treesOn	MAGIC YEW DRAGONFRUIT PALM PAPAYA MAHOGANY TEAK
 # switch that is on.
 switchedOn	SNAPE_GRASS WHITE_LILY LIMPWURT POTATO_CACTUS WHITEBERRIES CALQUAT SEAWEED UMBRAL_CORAL PILLAR_CORAL HESPORI ATTAS
 picksFruitInPassing	-
-# Every travel method on: the route ranks them itself.
-travelOff	-
+# Every travel method on: the route ranks them itself. Combination runes start off, since they
+# are slow to make and a player may be saving them.
+travelOff	MIST_RUNES DUST_RUNES MUD_RUNES SMOKE_RUNES STEAM_RUNES LAVA_RUNES
 # Every site on. Harmony needs no default per book: only the Lunar run lists it, so its one
 # switch is on that run alone.
 sitesOff	-

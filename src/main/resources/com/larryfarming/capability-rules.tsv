@@ -34,12 +34,19 @@ carried	FARMING_CAPE	a Farming cape
 carried	CONSTRUCTION_CAPE	a Construction cape
 carried	FISHING_CAPE	a Fishing cape
 carried	HUNTER_CAPE	a Hunter cape
+carried	HUNTER_CAPE_FELDIP	a Hunter cape
+carried	SAILING_CAPE	a Sailing cape
 carried	QUEST_CAPE	a Quest point cape
 carried	DIARY_CAPE	an Achievement diary cape
 cape	FARMING_CAPE	FARMING
 cape	CONSTRUCTION_CAPE	CONSTRUCTION
 cape	FISHING_CAPE	FISHING
 cape	HUNTER_CAPE	HUNTER
+cape	HUNTER_CAPE_FELDIP	HUNTER
+cape	SAILING_CAPE	SAILING
+# Untradeable, and sold only inside the Myths' Guild, which Dragon Slayer II opens.
+gate	MYTHICAL_CAPE	Dragon Slayer II	COMPLETED
+questItem	MYTHICAL_CAPE	access to the Mythical cape	a Mythical cape
 
 # Jewellery, by every charge tier that still works. The ids come from carry-items.tsv, so
 # detection and the packing list always agree; that table records which tiers are excluded.
@@ -106,6 +113,11 @@ varbit	ATES_STATUE_NEMUS_RETREAT	16757	PENDANT_OF_ATES_AUBURN_FOUND	1	the Nemus 
 # and part of The Red Reef at Red Rock. The Pandemonium needs no marker.
 varbit	DEEPFIN_POINT_DOCK	19543	SAILORS_AMULET_DEEPFIN	1	you have inspected the Sailors' Marker at Deepfin Point	you have not inspected the Sailors' Marker at Deepfin Point (67 Sailing)
 varbit	RED_ROCK_DOCK	19541	SAILORS_AMULET_REDROCK	1	you have inspected the Sailors' Marker at Red Rock	you have not inspected the Sailors' Marker at Red Rock (52 Sailing, partway through The Red Reef)
+# The rowboat space on the island reads 0, "Build", until the player builds it, and 1,
+# "Travel", for good. The shore's rowboat appears with it.
+varbit	ANGLERS_RETREAT_ROWBOAT	18355	AMENITY_ROWBOAT_ANGLERS	1	you have built the rowboat to Anglers' Retreat	you have not built the rowboat on Anglers' Retreat (51 Sailing, 50 Construction)
+# Cabin Boy Colin sails from Rimmington once the quest is done, and for no fare.
+quest	CORSAIR_COVE_SHIP	The Corsair Curse	Cabin Boy Colin's ship to Corsair Cove
 
 # Farming supplies.
 items	SPADE	a spade	952	SPADE
@@ -159,8 +171,9 @@ progress	HARMONY_ISLAND_ACCESS	The Great Brain Robbery	10	Harmony Island
 quest	MORYTANIA_ACCESS	Priest in Peril	the way into Morytania
 quest	TROLL_STRONGHOLD_HERB_PATCH	My Arm's Big Adventure	the Troll Stronghold herb patch
 quest	LOCUS_OASIS_PATCH	The Ribbiting Tale of a Lily Pad Labour Dispute	the Locus Oasis hardwood patches
-# The counter reaches 6 when the player hands Floopa the bandage, which opens the island.
-progress	GREAT_CONCH_ACCESS	Troubled Tortugans	6	the Great Conch
+# The counter reaches 12 when the player sails Floopa home and lands at the Great Conch,
+# which opens fairy ring CJQ; the charter's Summer Shore stop checks the same 12.
+progress	GREAT_CONCH_ACCESS	Troubled Tortugans	12	the Great Conch
 # Chet keeps the player out of the Coral Nurseries until the quest is finished.
 quest	CORAL_NURSERIES_ACCESS	Troubled Tortugans	the Coral Nurseries
 
@@ -191,6 +204,7 @@ scroll	DIGSITE_SCROLL	5673	BOOKOFSCROLLS_DIGSITE	-	a Digsite teleport scroll
 scroll	WATSON_SCROLL	8253	BOOKOFSCROLLS_WATSON_LOWBITS	-	a Watson teleport scroll
 scroll	MOS_LE_HARMLESS_SCROLL	5681	BOOKOFSCROLLS_MOSLES	Cabin Fever	a Mos le'harmless teleport scroll
 scroll	LUMBERYARD_SCROLL	5682	BOOKOFSCROLLS_LUMBERYARD	-	a Lumberyard teleport scroll
+scroll	FELDIP_SCROLL	5674	BOOKOFSCROLLS_FELDIP	-	a Feldip Hills teleport scroll
 quest	RENU	Twilight's Promise	riding Renu
 varbit	QUETZAL_SITE_KASTORI	17757	QUETZAL_KASTORI	1	the Kastori landing site is built	the Kastori landing site has not been built
 varbit	QUETZAL_SITE_COLOSSAL_WYRM	9956	QUETZAL_COLOSSALWYRM	1	the Colossal Wyrm landing site is built	the Colossal Wyrm landing site has not been built
@@ -221,12 +235,16 @@ daily	RADAS_BLESSING_1	7937	ZEAH_BLESSING_WOODLAND_TELEPORT
 # 12875 (3 bits of varp 3132) counts Ghommal's hilt's Trollheim teleports for hilts 1 and 2
 # alike, so hilt 2 is rationed as hilt 1: three a day where the game allows five.
 daily	GHOMMALS_HILT_1	12875	CA_TELEPORT_COUNT_TROLLHEIM
+# 4819 counts the Hunter cape's Feldip and Wilderness teleports together, five a day between
+# them. Its Hunter Guild teleport has no limit.
+daily	HUNTER_CAPE_FELDIP	4819	CHINCHOMPA_TELEPORTS
 # The Tithe Farm teleport needs one entry to the farm, which takes 34 Farming; the Rat Pits
 # teleport, Ratcatchers. The game's minigame teleport script checks exactly these.
 varbit	TITHE_FARM_TELEPORT	4909	ZEAH_TITHE_MINIGAME_UNLOCKED	1	you have entered the Tithe Farm	you have never entered the Tithe Farm
 quest	RAT_PITS_TELEPORT	Ratcatchers	the Rat Pits teleport
 
 # Skill-gated shortcuts.
+skill	CORSAIR_COVE_ROCKS	AGILITY	10	the rocks down to Corsair Cove
 skill	FOSSIL_ISLAND_ZIPLINE	AGILITY	74	the zipline
 skill	FOSSIL_ISLAND_HOLE	AGILITY	70	the hole to the hardwood patches
 skill	TAVERLEY_CLIMBING_ROCKS	AGILITY	66	the climbing rocks into Taverley

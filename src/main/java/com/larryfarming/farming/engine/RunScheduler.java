@@ -52,8 +52,9 @@ public final class RunScheduler {
      *
      * @param openBook which spellbook the player is on, deciding which variant of a run
      *                 that has two gets scheduled. Null follows neither.
-     * @param reached filled with the labels of the patches each run's plan visits, so the
-     *                goals can tell what the runs already reach without planning them again
+     * @param reached filled with the labels of the patches each run's plan visits, and of those
+     *                at sites the player switched off, so no goal offers to open a patch the
+     *                runs already reach or the player does not want
      */
     static List<FarmingRunStatus> schedule(PlayerState state, FarmingInputs inputs, Spellbook openBook, long nowEpochSec,
             Map<RunId, Set<String>> reached) {
@@ -68,7 +69,7 @@ public final class RunScheduler {
         // One variant of each run. The herb run is in the catalogue once per spellbook, and
         // RunVariants picks between them on reachable patches.
         for (List<FarmingRun> variants : FarmingCatalogue.runsById().values()) {
-            RunVariants.Choice choice = RunVariants.best(variants, state, openBook, given, resolvers);
+            RunVariants.Choice choice = RunVariants.best(variants, state, openBook, null, given, resolvers);
             // A run with every crop switched off is one the player has said they do not do,
             // so it leaves the list.
             if (PlantingGate.silencesWholeRun(choice.getRun(), given.getPreferences())) {
@@ -80,6 +81,12 @@ public final class RunScheduler {
             Set<String> visited = new HashSet<>();
             choice.getPlans().stream().filter(StopPlan::isVisit).forEach(plan -> plan.getStop().getPatches()
                     .forEach(patch -> visited.add(patch.getLabel())));
+            for (RunStop stop : choice.getRun().getStops()) {
+                String site = FarmingCatalogue.siteKey(stop.primaryPatch());
+                if (site != null && !given.getPreferences().visits(site)) {
+                    stop.getPatches().forEach(patch -> visited.add(patch.getLabel()));
+                }
+            }
             reached.put(choice.getRun().getId(), visited);
             statuses.add(statusOf(choice.getRun(), state, given, choice.getPlans(), resolver, nowEpochSec));
         }
@@ -170,7 +177,14 @@ public final class RunScheduler {
         // would end the run with patches still due. Stock packed for the run counts the same.
         boolean waits = prefs.waitsForEveryPatch();
         boolean urgent = tally.needsHelp + tally.needsClearing > 0;
-        boolean holding = tally.growing > 0 && tally.plantedThisTrip == 0 && !packedFor(run, inputs);
+        // Packed means this trip packed any form of a seed or sapling the run's patches take.
+        // The player set off for the run, so a patch found growing on the way, planted where
+        // Larry never saw it, drops only itself and not the rest of the run. Only the tree
+        // runs name their own seed list, so every other run answers no. The herb run can't
+        // tell its seeds from the contract's filler herb.
+        boolean holding = tally.growing > 0 && tally.plantedThisTrip == 0
+                && !(run.getSeedPatchType() != null && CropData.plantableIn(run.getSeedPatchType()).stream()
+                        .anyMatch(crop -> !Collections.disjoint(inputs.getPackedThisTrip(), CropData.forCrop(crop).getPlantingForms())));
         // Short of a sapling for every patch, the fruit trees wait for more, unless a tree
         // is diseased or dead.
         String saplings = saplingsShort(run, tally, prefs, state);
@@ -183,25 +197,12 @@ public final class RunScheduler {
         // The run comes due when its last patch does. A crop with no estimate leaves that
         // undated, rather than naming a time the run would still be waiting at.
         long readyAt = !waits ? tally.earliestReady : tally.undated > 0 ? 0L : tally.latestReady;
-        return build(run, RunStatus.PENDING, pendingDetail(tally, readyAt, waits, nowEpochSec),
-                readyAt, unfinished, false);
-    }
-
-    /**
-     * Whether this trip packed any form of a seed or sapling the run's patches take. The
-     * player set off for the run, so a patch found growing on the way, planted where Larry
-     * never saw it, drops only itself and not the rest of the run.
-     *
-     * <p>Only the tree runs name their own seed list, so every other run answers no. The herb
-     * run can't tell its seeds from the contract's filler herb.
-     */
-    private static boolean packedFor(FarmingRun run, FarmingInputs inputs) {
-        Set<Integer> packed = inputs.getPackedThisTrip();
-        if (run.getSeedPatchType() == null || packed.isEmpty()) {
-            return false;
-        }
-        return CropData.plantableIn(run.getSeedPatchType()).stream()
-                .anyMatch(crop -> !Collections.disjoint(packed, CropData.forCrop(crop).getPlantingForms()));
+        // A crop growing with no estimate holds a waiting run back without a date. With
+        // nothing growing there is no date either: with seedless patches the player needs
+        // seeds, and "nothing waiting" would mislead.
+        String detail = readyAt > 0 ? "ready in " + FarmingDurations.describe(readyAt - nowEpochSec)
+                : waits && tally.growing > 0 ? "growing" : tally.seedless > 0 ? NOTHING_TO_PLANT : "nothing waiting";
+        return build(run, RunStatus.PENDING, detail, readyAt, unfinished, false);
     }
 
     /** Whether this run waits for its {@link Preset#WAIT_LEVELS} Farming level, which the player is below. */
@@ -280,17 +281,24 @@ public final class RunScheduler {
             if (stop.isOptional() || PlantingGate.silences(run, stop, prefs)) {
                 continue;
             }
-            if (!definitelyUnrouted(plan)) {
+            // Whether the planner refused this stop for want of a route, with every rung a
+            // definite no. "Not worth the trip" counts: the planner reaches it only when every
+            // listed route has failed, so the walkthrough never sends the player there either.
+            FarmingSkipReason reason = plan.getSkipReason();
+            if (plan.isVisit() || plan.getConfidence() != CapabilityState.LACK || reason != FarmingSkipReason.NO_ROUTE
+                    && reason != FarmingSkipReason.NO_ROUTE_LISTED && reason != FarmingSkipReason.NO_FAIRY_RING_ROUTE
+                    && reason != FarmingSkipReason.NOT_WORTH_TRIP) {
                 return null;
             }
             anyStop = true;
             // HAVE only: a ring rung that would certainly reach the stop if the player had a
             // way to stand at a ring. Stricter than the planner's own test, which also
             // accepts a network it cannot read yet.
-            if (plan.getSkipReason() == FarmingSkipReason.NO_FAIRY_RING_ROUTE
+            if (reason == FarmingSkipReason.NO_FAIRY_RING_ROUTE
                     && RunPlanner.withAwayToAring(stop, state, resolver) == CapabilityState.HAVE) {
                 anyForWantOfAring = true;
-            } else if (!shutByItsGate(stop, state, resolver)) {
+            } else if (stop.getAccessGate() == null || resolver.resolve(stop.getAccessGate(), state).getState() != CapabilityState.LACK) {
+                // Its access gate does not definitely keep the player out, whatever the route.
                 onlyTheRing = false;
             }
         }
@@ -298,25 +306,6 @@ public final class RunScheduler {
             return null;
         }
         return anyForWantOfAring && onlyTheRing ? FarmingSkipReason.NO_FAIRY_RING_ROUTE.getLabel() : NO_ROUTE_DETAIL;
-    }
-
-    /** Whether the stop's access gate definitely keeps the player out, whatever the route. */
-    private static boolean shutByItsGate(RunStop stop, PlayerState state, CapabilityResolver resolver) {
-        return stop.getAccessGate() != null && resolver.resolve(stop.getAccessGate(), state).getState() == CapabilityState.LACK;
-    }
-
-    /**
-     * Whether the planner refused this stop for want of a route, with every rung a definite
-     * no. "Not worth the trip" counts: the planner reaches it only when every listed route
-     * has failed, so the walkthrough never sends the player there either.
-     */
-    private static boolean definitelyUnrouted(StopPlan plan) {
-        if (plan.isVisit() || plan.getConfidence() != CapabilityState.LACK) {
-            return false;
-        }
-        FarmingSkipReason reason = plan.getSkipReason();
-        return reason == FarmingSkipReason.NO_ROUTE || reason == FarmingSkipReason.NO_ROUTE_LISTED
-                || reason == FarmingSkipReason.NO_FAIRY_RING_ROUTE || reason == FarmingSkipReason.NOT_WORTH_TRIP;
     }
 
     /**
@@ -395,21 +384,14 @@ public final class RunScheduler {
             log.debug("No crop data for farming contract produce {}", crop);
             return build(run, RunStatus.PENDING, CropNames.inSentence(crop) + " growing", 0L);
         }
-        return contractPatchStatus(run, crop, data, state, inputs, nowEpochSec);
-    }
-
-    /**
-     * The contract read off the patch its crop actually goes in.
-     *
-     * <p>A crop with a health check completes the contract on the check, which is the
-     * {@link CropState#GROWING} state at the final stage (the "Check-health" reading). Once
-     * checked, the patch turns {@link CropState#HARVESTABLE} and its crop can no longer
-     * satisfy a contract, so it falls through to "plant one" even though the patch is not
-     * empty. For a crop without a health check, HARVESTABLE is the crop waiting to be
-     * picked, and picking it completes the contract.
-     */
-    private static FarmingRunStatus contractPatchStatus(FarmingRun run, Crop crop,
-            CropData data, PlayerState state, FarmingInputs inputs, long nowEpochSec) {
+        // From here the contract is read off the patch its crop actually goes in.
+        //
+        // A crop with a health check completes the contract on the check, which is the
+        // GROWING state at the final stage (the "Check-health" reading). Once checked, the
+        // patch turns HARVESTABLE and its crop can no longer satisfy a contract, so it falls
+        // through to "plant one" even though the patch is not empty. For a crop without a
+        // health check, HARVESTABLE is the crop waiting to be picked, and picking it
+        // completes the contract.
         boolean completedByCheck = data.getPatchType().isHealthCheckRequired();
         String name = CropNames.inSentence(crop);
         boolean seen = false;
@@ -812,23 +794,6 @@ public final class RunScheduler {
             return second;
         }
         return second <= 0 ? first : Math.min(first, second);
-    }
-
-    /**
-     * @param readyAt when the run comes due, or zero for no date
-     * @param waits whether the run waits for every patch
-     */
-    private static String pendingDetail(Tally tally, long readyAt, boolean waits, long nowEpochSec) {
-        if (readyAt <= 0) {
-            // A crop growing with no estimate holds a waiting run back without a date.
-            if (waits && tally.growing > 0) {
-                return "growing";
-            }
-            // Nothing is growing, so there is no date. With seedless patches the player
-            // needs seeds, and "nothing waiting" would mislead.
-            return tally.seedless > 0 ? NOTHING_TO_PLANT : "nothing waiting";
-        }
-        return "ready in " + FarmingDurations.describe(readyAt - nowEpochSec);
     }
 
     private static final String NOTHING_TO_PLANT = "nothing to plant";

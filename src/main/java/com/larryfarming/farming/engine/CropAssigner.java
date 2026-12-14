@@ -153,19 +153,15 @@ final class CropAssigner {
     static int openFixedPatches(RunStop stop, FarmingInputs inputs, PlayerState state) {
         int open = 0;
         for (PatchRef ref : stop.getPatches()) {
-            boolean free = !occupiedByAlivingCrop(ref, inputs) && !staysAfterPicking(ref, inputs);
-            if (free || PatchWork.comesOut(inputs.patchAt(ref), stop, inputs.getPreferences(), state)) {
+            PatchPrediction seen = inputs.patchAt(ref);
+            // A living crop that regrows, which picking leaves standing.
+            boolean stays = seen != null && seen.getCrop() != null && !seen.isIdle() && seen.getCrop().getRegrowTickRateMinutes() > 0
+                    && seen.getState() != CropState.DEAD;
+            if ((!occupiedByAlivingCrop(ref, inputs) && !stays) || PatchWork.comesOut(seen, stop, inputs.getPreferences(), state)) {
                 open++;
             }
         }
         return open;
-    }
-
-    /** Whether this patch holds a living crop that regrows, which picking leaves standing. */
-    private static boolean staysAfterPicking(PatchRef ref, FarmingInputs inputs) {
-        PatchPrediction seen = inputs.patchAt(ref);
-        return seen != null && seen.getCrop() != null && !seen.isIdle() && seen.getCrop().getRegrowTickRateMinutes() > 0
-                && seen.getState() != CropState.DEAD;
     }
 
     /**

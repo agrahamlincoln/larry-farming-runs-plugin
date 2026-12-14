@@ -53,28 +53,21 @@ class GearList extends StretchPanel
 			{
 				add(PanelColors.divider());
 			}
-			add(row(upgrade, icons, width));
+			// One line of the list. A GridBag lets the text wrap to the sidebar width.
+			JPanel row = PanelText.panel(new GridBagLayout());
+			row.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 4));
+
+			// In colour either way: grey means impossible, and a goal is within reach. An item is
+			// cropped to its art, which sits small in its inventory-sized box.
+			int id = upgrade.getItemId();
+			ImageIcon sprite = icons == null ? null
+				: id < 0 ? icons.getSpriteIcon(-id, ROW_ICON) : id > 0 ? icons.getGearIcon(id, ROW_ICON) : null;
+			// The engine words the whole sentence, so the row adds nothing to it.
+			PanelText.addIconAndFill(row, GridBagConstraints.CENTER, sprite, 5,
+				PanelText.small(upgrade.getDetail(), kind == FarmingUpgrade.Kind.EQUIP ? COLOR_EQUIP : PanelColors.HEADER));
+			add(FarmingPanel.sized(row, width));
 			divider = true;
 		}
 		return !rows.isEmpty();
-	}
-
-	/** One line of the list. A GridBag lets the text wrap to the sidebar width. */
-	private JPanel row(FarmingUpgrade upgrade, IconProvider icons, int width)
-	{
-		boolean equip = upgrade.getKind() == FarmingUpgrade.Kind.EQUIP;
-
-		JPanel row = PanelText.panel(new GridBagLayout());
-		row.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 4));
-
-		// In colour either way: grey means impossible, and a goal is within reach. An item is
-		// cropped to its art, which sits small in its inventory-sized box.
-		int id = upgrade.getItemId();
-		ImageIcon sprite = icons == null ? null
-			: id < 0 ? icons.getSpriteIcon(-id, ROW_ICON) : id > 0 ? icons.getGearIcon(id, ROW_ICON) : null;
-		// The engine words the whole sentence, so the row adds nothing to it.
-		PanelText.addIconAndFill(row, GridBagConstraints.CENTER, sprite, 5,
-			PanelText.small(upgrade.getDetail(), equip ? COLOR_EQUIP : PanelColors.HEADER));
-		return FarmingPanel.sized(row, width);
 	}
 }

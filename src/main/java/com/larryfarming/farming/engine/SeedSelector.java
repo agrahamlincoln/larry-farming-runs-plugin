@@ -54,7 +54,17 @@ public final class SeedSelector {
      * trip's planning.
      */
     static Stock rotationStock(FarmingPreferences prefs, PlayerState state) {
-        return stockOf(state, herbWindow(prefs));
+        Stock stock = new Stock();
+        for (Crop crop : herbWindow(prefs)) {
+            int held = plantableCount(state, crop);
+            // Capped at what is owned: the two counts read different containers, and a
+            // carried seed is never one the player does not own. A crop with no data, or
+            // no state to read, holds none.
+            int carried = held == 0 ? 0 : Math.min(held, formsHeld(state, CropData.forCrop(crop), true));
+            stock.carried.put(crop, carried);
+            stock.elsewhere.put(crop, held - carried);
+        }
+        return stock;
     }
 
     /**
@@ -84,8 +94,11 @@ public final class SeedSelector {
      */
     static SeedPlan select(FarmingPreferences prefs, int goodPatches, int badPatches, Stock stock) {
         List<Crop> window = herbWindow(prefs);
-        // A bag that covers the run draws on the carried half alone.
-        List<Map<Crop, Integer>> sources = stock.carriedCovers(goodPatches + badPatches) ? List.of(stock.carried) : stock.carriedFirst();
+        // A bag that covers the run, its carried seeds enough to fill every patch on their
+        // own, draws on the carried half alone.
+        // Zero patches is covered by anything, which changes nothing: there is nothing to fill.
+        List<Map<Crop, Integer>> sources = stock.carried.values().stream().mapToInt(Integer::intValue).sum() >= goodPatches + badPatches
+                ? List.of(stock.carried) : stock.carriedFirst();
 
         // The good end draws first, so the best seeds go where the yield bonus applies. It
         // walks crop by crop over every source, so a carried seed never outranks a better
@@ -132,9 +145,8 @@ public final class SeedSelector {
                     || Preset.DEFAULT.getHerbsKeptForContracts().contains(crop)) {
                 continue;
             }
-            CropData data = CropData.forCrop(crop);
-            // plantableCount reads zero for a crop above the player's level.
-            if (data != null && plantableCount(state, crop) > 0 && formsHeld(state, data, true) > 0) {
+            // plantableCount reads zero for a crop above the player's level, and for one with no data.
+            if (plantableCount(state, crop) > 0 && formsHeld(state, CropData.forCrop(crop), true) > 0) {
                 unticked.add(crop);
             }
         }
@@ -179,9 +191,6 @@ public final class SeedSelector {
      * this list per stop.
      */
     public static List<Crop> plantingLadder(FarmingPreferences prefs, PatchType seedPatchType) {
-        if (seedPatchType == null) {
-            return List.of();
-        }
         return prefs.ticked(CropData.plantableIn(seedPatchType));
     }
 
@@ -228,7 +237,17 @@ public final class SeedSelector {
      *               three separate plantings' worth
      */
     public static boolean definitelyOutOfAll(List<Crop> crops, PlayerState state, int needed) {
-        return seedsSeen(state) && crops.stream().noneMatch(crop -> knownToHold(crop, state, needed));
+        // Whether we have been shown where seeds live. An account keeps its seeds in one of
+        // these three, so having heard from none of them means every "you have none" would be
+        // guesswork.
+        //
+        // The seed box is the weak source. The vault and the bank are read while open, so
+        // their stamps mean the contents were counted. The box's stamp comes from a chat line
+        // about seeds going in or out, because the game never reports the box itself, so it is
+        // a running tally rather than a snapshot. It still counts, so a player who keeps seeds
+        // only in the box is not told to open a vault.
+        return state != null && (state.getSeedVaultLastSeen() != null || state.getBankLastSeen() != null
+                        || state.getSeedBoxLastSeen() != null) && crops.stream().noneMatch(crop -> knownToHold(crop, state, needed));
     }
 
     /**
@@ -300,31 +319,12 @@ public final class SeedSelector {
 
     /** Moves as many seeds of this crop into the allocation as it can still use. */
     private static void take(Crop crop, Map<Crop, Integer> stock, List<Crop> into, int wanted) {
-        Integer available = stock.get(crop);
-        if (available == null || available <= 0) {
-            return;
-        }
-        int left = available;
+        int left = stock.getOrDefault(crop, 0);
         while (left > 0 && into.size() < wanted) {
             into.add(crop);
             left--;
         }
         stock.put(crop, left);
-    }
-
-    /** How many of each tier the player could plant right now (see {@link Stock}). */
-    private static Stock stockOf(PlayerState state, List<Crop> tiers) {
-        Stock stock = new Stock();
-        for (Crop crop : tiers) {
-            int held = plantableCount(state, crop);
-            CropData data = CropData.forCrop(crop);
-            // Capped at what is owned: the two counts read different containers, and a
-            // carried seed is never one the player does not own.
-            int carried = held == 0 || data == null ? 0 : Math.min(held, formsHeld(state, data, true));
-            stock.carried.put(crop, carried);
-            stock.elsewhere.put(crop, held - carried);
-        }
-        return stock;
     }
 
     /**
@@ -350,14 +350,6 @@ public final class SeedSelector {
         }
 
         /**
-         * Whether the carried seeds left could fill this many patches on their own. Zero
-         * patches is covered by anything, which changes nothing: there is nothing to fill.
-         */
-        private boolean carriedCovers(int patches) {
-            return carried.values().stream().mapToInt(Integer::intValue).sum() >= patches;
-        }
-
-        /**
          * Takes one seed of this crop out of the stock, a carried one first, or nothing
          * when none is left. A seed planted outside the rotation is most likely the one in
          * the bag.
@@ -371,21 +363,5 @@ public final class SeedSelector {
                 }
             }
         }
-    }
-
-    /**
-     * Whether we have been shown where seeds live. An account keeps its seeds in one of
-     * these three, so having heard from none of them means every "you have none" would be
-     * guesswork.
-     *
-     * <p>The seed box is the weak source. The vault and the bank are read while open, so
-     * their stamps mean the contents were counted. The box's stamp comes from a chat line
-     * about seeds going in or out, because the game never reports the box itself, so it is
-     * a running tally rather than a snapshot. It still counts, so a player who keeps seeds
-     * only in the box is not told to open a vault.
-     */
-    private static boolean seedsSeen(PlayerState state) {
-        return state != null && (state.getSeedVaultLastSeen() != null || state.getBankLastSeen() != null
-                        || state.getSeedBoxLastSeen() != null);
     }
 }

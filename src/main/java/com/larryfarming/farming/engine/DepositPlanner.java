@@ -5,6 +5,7 @@ import com.larryfarming.engine.*;
 import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.farming.catalogue.CarryItems;
 import com.larryfarming.farming.catalogue.CropData;
+import com.larryfarming.farming.model.Rune;
 import com.larryfarming.model.ItemStack;
 import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.*;
@@ -155,6 +156,8 @@ public final class DepositPlanner {
         Map<Integer, Integer> later = new HashMap<>();
         for (FarmingCarryItem line : neededLater) {
             keep.addAll(CarryPlanner.formsOf(line.getItemId()));
+            // A rune the player packed in place of this one stays: it pays for the same casts.
+            keep.addAll(Rune.idsLike(line.getItemId()));
             CarryPlanner.formsOf(line.getItemId()).forEach(form -> later.merge(form, line.getQuantity(), Integer::sum));
         }
 

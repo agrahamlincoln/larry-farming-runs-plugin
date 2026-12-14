@@ -168,6 +168,7 @@ walks	177	CONSUMABLE
 to	BARBARIAN_OUTPOST	all(GNOME_STRONGHOLD_ROCKS,GNOME_STRONGHOLD_ROCKS_UNLOCKED)	then run south-west and climb the rocks into the Stronghold, then run south to the fruit tree and south-west across the Stronghold to the tree patch
 walks	185	CONSUMABLE
 arrival	TREE_GNOME_VILLAGE
+arrival	ANGLERS_RETREAT
 arrival	ARDOUGNE_MONASTERY
 arrival	ARDOUGNE_FARM
 arrival	CATHERBY
@@ -2074,6 +2075,92 @@ walks	183	CONSUMABLE
 noFallbackGiven
 actions	CHECK_HEALTH DIG_UP COMPOST PLANT
 
+site	ANGLERS_RETREAT	HARDWOOD
+switch	visitAnglersRetreat	Anglers
+stop	ANY	ANGLERS_RETREAT_HARDWOOD
+at	ANGLERS_RETREAT
+accessGate	ANGLERS_RETREAT_ROWBOAT
+via	zone:CORSAIR_SHORE	Run to the rowboat west of Corsair Cove and row to Anglers' Retreat
+walks	19	FREE
+via	all(@SPIRIT_TREE_DEPARTURE,SPIRIT_TREE_NETWORK)	Ride a spirit tree to Feldip Hills from your house, the Grand Exchange or the Battlefield of Khazard, then run east to the rowboat to Anglers' Retreat
+walks	74	FREE
+via	all(@STRONGHOLD_TREE,SPIRIT_TREE_NETWORK,SPIRIT_TREE_STRONGHOLD)	Reach the Gnome Stronghold, then its spirit tree to Feldip Hills, then run east to the rowboat to Anglers' Retreat
+walks	74	FREE
+via	all(zone:TREE_GNOME_VILLAGE,SPIRIT_TREE_NETWORK)	Run to the Tree Gnome Village spirit tree, with Elkoy through the maze, and ride it to Feldip Hills, then run east to the rowboat to Anglers' Retreat
+walks	122	FREE
+via	all(zone:GNOME_STRONGHOLD,SPIRIT_TREE_NETWORK,SPIRIT_TREE_STRONGHOLD)	Run to the Stronghold spirit tree and ride it to Feldip Hills, then run east to the rowboat to Anglers' Retreat
+walks	110	FREE
+via	all(FARMING_CAPE,SPIRIT_TREE_NETWORK,SPIRIT_TREE_GROWN_FARMING_GUILD)	Farming cape to the Farming Guild, then ride its spirit tree to Feldip Hills, then run east to the rowboat to Anglers' Retreat
+walks	99	FREE
+via	all(SKILLS_NECKLACE,SPIRIT_TREE_NETWORK,SPIRIT_TREE_GROWN_FARMING_GUILD)	Skills necklace to the Farming Guild, then ride its spirit tree to Feldip Hills, then run east to the rowboat to Anglers' Retreat
+walks	99	CHARGE
+via	all(RING_OF_WEALTH,SPIRIT_TREE_NETWORK)	Ring of wealth to the Grand Exchange, then run north-east and ride its spirit tree to Feldip Hills, then run east to the rowboat to Anglers' Retreat
+walks	105	CHARGE
+via	all(CONSTRUCTION_CAPE,all(POH_JEWELLERY_BOX_ORNATE,SPIRIT_TREE_NETWORK))	Construction cape to your house, then its jewellery box to the Grand Exchange, then run north-east and ride its spirit tree to Feldip Hills, then run east to the rowboat to Anglers' Retreat
+walks	110	FREE
+to	HOUSE	all(POH_JEWELLERY_BOX_ORNATE,SPIRIT_TREE_NETWORK)	then its jewellery box to the Grand Exchange, then run north-east and ride its spirit tree to Feldip Hills, then run east to the rowboat to Anglers' Retreat
+walks	110	CONSUMABLE
+via	MYTHICAL_CAPE	Mythical cape to the Myths' Guild, leave by the barrier on its north side, then run east to the rowboat to Anglers' Retreat
+walks	121	FREE
+via	all(HUNTER_CAPE_FELDIP,CORSAIR_COVE_ROCKS)	Hunter cape to the Feldip Hunter area, then run south, climb down the rocks to Corsair Cove and run south to the rowboat to Anglers' Retreat
+walks	92	CHARGE
+via	all(FELDIP_SCROLL,CORSAIR_COVE_ROCKS)	Feldip Hills teleport scroll, then run south, climb down the rocks to Corsair Cove and run south to the rowboat to Anglers' Retreat
+walks	100	CONSUMABLE
+via	all(all(@RING,FAIRY_RINGS),CORSAIR_COVE_ROCKS)	Fairy ring AKS, in the Feldip Hunter area, then run south, climb down the rocks to Corsair Cove and run south to the rowboat to Anglers' Retreat
+walks	130	FREE
+via	all(CONSTRUCTION_CAPE,CORSAIR_COVE_SHIP)	Construction cape to the Rimmington house portal, then run west to Cabin Boy Colin's ship to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+walks	113	FREE
+to	HOUSE	all(POH_IN_RIMMINGTON,CORSAIR_COVE_SHIP)	with your house in Rimmington, then run west to Cabin Boy Colin's ship to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+walks	113	CONSUMABLE
+onlyWhenCertain
+to	ARDOUGNE	CORSAIR_COVE_SHIP	then Captain Barnaby's ferry to Rimmington and Cabin Boy Colin's ship to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	30
+walks	118	CONSUMABLE
+via	all(RING_OF_THE_ELEMENTS,CORSAIR_COVE_SHIP)	Ring of the elements to the air altar, then run south-west to Cabin Boy Colin's ship to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+walks	146	CHARGE
+via	all(SAILORS_AMULET,DEEPFIN_POINT_DOCK,CHARTER_SHIP)	Sailors' amulet to Deepfin Point, charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	1600
+walks	69	CHARGE
+via	all(SAILORS_AMULET,CHARTER_SHIP)	Sailors' amulet to the Pandemonium, charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	800
+walks	91	CHARGE
+via	all(SAILING_CAPE,CHARTER_SHIP)	Sailing cape to the Pandemonium, then run north-east to the dock and charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	800
+walks	102	FREE
+to	PORT_KHAZARD	CHARTER_SHIP	then run south-east to the dock and charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	600
+walks	113	CONSUMABLE
+to	CATHERBY	CHARTER_SHIP	then run south to the dock and charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	1000
+walks	113	CONSUMABLE
+to	CAMELOT	CHARTER_SHIP	then run south-east to the dock at Catherby and charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	1000
+walks	158	CONSUMABLE
+via	all(CONSTRUCTION_CAPE,CHARTER_SHIP)	Construction cape to the Brimhaven house portal, then run north to the dock and charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	680
+walks	136	FREE
+to	HOUSE	all(POH_IN_BRIMHAVEN,CHARTER_SHIP)	with your house in Brimhaven, then run north to the dock and charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	680
+walks	135	CONSUMABLE
+onlyWhenCertain
+via	all(BRIMHAVEN_TABLET,CHARTER_SHIP)	Brimhaven teleport tablet, then run north to the dock and charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	680
+walks	135	CONSUMABLE
+to	ARDOUGNE	CHARTER_SHIP	then Captain Barnaby's ferry to Brimhaven, run west to the dock and charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	800
+walks	141	CONSUMABLE
+via	all(AMULET_OF_GLORY,CHARTER_SHIP)	Amulet of glory to Karamja, then run east to the dock at Musa Point and charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	800
+walks	137	CHARGE
+to	HOUSE	all(POH_GLORY,CHARTER_SHIP)	then its mounted glory to Karamja, then run east to the dock at Musa Point and charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	800
+walks	142	CONSUMABLE
+to	HOUSE	all(POH_JEWELLERY_BOX_ORNATE,CHARTER_SHIP)	then its jewellery box to Karamja, then run east to the dock at Musa Point and charter to Corsair Cove, then run west to the rowboat to Anglers' Retreat
+fare	800
+walks	142	CONSUMABLE
+skipIfUnreachable
+actions	CHECK_HEALTH DIG_UP COMPOST PLANT
+
 site	TAI_BWO_WANNAI_CALQUAT	CALQUAT
 switch	visitTaiBwoWannaiCalquat	Tai Bwo Wannai
 stop	ANY	TAI_BWO_WANNAI_CALQUAT
@@ -2534,6 +2621,8 @@ site	TREE_GNOME_VILLAGE_FRUIT	FRUIT_TREE
 switch	visitTreeGnomeVillageFruit	Gnome Village
 stop	ANY	TREE_GNOME_VILLAGE_FRUIT_TREE
 at	TREE_GNOME_VILLAGE
+via	zone:TREE_GNOME_VILLAGE	Run to the fruit tree patch west of the maze, which Elkoy leads you out of
+walks	18	FREE
 via	all(patch:GRAND_TREE_FRUIT_TREE,SPIRIT_TREE_NETWORK,SPIRIT_TREE_STRONGHOLD)	Run west to the Stronghold spirit tree and ride it to the Tree Gnome Village, then ask Elkoy to lead you out of the maze and run north-west
 walks	61	FREE
 via	all(patch:GRAND_TREE_TREE,SPIRIT_TREE_NETWORK,SPIRIT_TREE_STRONGHOLD)	Run north-east to the Stronghold spirit tree and ride it to the Tree Gnome Village, then ask Elkoy to lead you out of the maze and run north-west

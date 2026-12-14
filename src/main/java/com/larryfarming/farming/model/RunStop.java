@@ -204,13 +204,16 @@ public class RunStop {
         @Setter
         private Arrival at;
         private final List<TravelOption> travel = new ArrayList<>();
+        @Setter
         private TerminalBehavior terminal;
+        @Setter
         private List<StopAction> actions;
         @Setter
         private UnlockGate gate;
         /** @see RunStop#fixedCrop */
         @Setter
         private Crop plants;
+        @Setter
         private boolean picked;
         /** @see RunStop#optionalReason */
         @Setter
@@ -246,31 +249,6 @@ public class RunStop {
         /** The stop's name in an error: its first patch's label. */
         private String label() {
             return patches.get(0).getLabel();
-        }
-
-        public Builder skipIfUnreachable() {
-            this.terminal = TerminalBehavior.SKIP_PATCH;
-            return this;
-        }
-
-        public Builder noAlternative() {
-            this.terminal = TerminalBehavior.NO_ALTERNATIVE;
-            return this;
-        }
-
-        public Builder noFallbackGiven() {
-            this.terminal = TerminalBehavior.UNSTATED;
-            return this;
-        }
-
-        public Builder actions(StopAction... actions) {
-            this.actions = List.of(actions);
-            return this;
-        }
-
-        public Builder picked() {
-            this.picked = true;
-            return this;
         }
 
         public Builder everyNthRun(int n) {

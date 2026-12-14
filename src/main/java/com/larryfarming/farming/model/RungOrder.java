@@ -42,16 +42,7 @@ public final class RungOrder {
 
     /** The ladder ranked by the figures given, which may differ from the rungs' own. */
     public static List<TravelOption> rank(List<TravelOption> ladder, Figures figures) {
-        int[] order = order(ladder.size(), figures);
-        List<TravelOption> ranked = new ArrayList<>(order.length);
-        for (int index : order) {
-            ranked.add(ladder.get(index));
-        }
-        return ranked;
-    }
-
-    /** The indices of {@code size} rungs in ranked order. */
-    public static int[] order(int size, Figures figures) {
+        int size = ladder.size();
         int[] walks = new int[size];
         List<Integer> measured = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
@@ -74,15 +65,8 @@ public final class RungOrder {
             ranked.addAll(tied);
             from = to;
         }
-        return withTheRestPlaced(ranked, walks);
-    }
-
-    /**
-     * The measured rungs in rank, with each unmeasured rung after the last-ranked measured
-     * rung listed above it, and the floors at the end.
-     */
-    private static int[] withTheRestPlaced(List<Integer> ranked, int[] walks) {
-        int size = walks.length;
+        // The measured rungs are in rank. Each unmeasured rung goes after the last-ranked
+        // measured rung listed above it, and the floors at the end.
         int[] rankOf = new int[size];
         for (int position = 0; position < ranked.size(); position++) {
             rankOf[ranked.get(position)] = position;
@@ -103,21 +87,17 @@ public final class RungOrder {
                 lastAbove = Math.max(lastAbove, rankOf[i]);
             }
         }
-        int[] order = new int[size];
-        int next = 0;
-        for (int index : after.get(0)) {
-            order[next++] = index;
-        }
+        List<Integer> order = new ArrayList<>(after.get(0));
         for (int position = 0; position < ranked.size(); position++) {
-            order[next++] = ranked.get(position);
-            for (int index : after.get(position + 1)) {
-                order[next++] = index;
-            }
+            order.add(ranked.get(position));
+            order.addAll(after.get(position + 1));
         }
-        for (int index : floors) {
-            order[next++] = index;
+        order.addAll(floors);
+        List<TravelOption> rungs = new ArrayList<>(size);
+        for (int index : order) {
+            rungs.add(ladder.get(index));
         }
-        return order;
+        return rungs;
     }
 
     /** The cost of a route made of two parts: the dearer of the two. */

@@ -3,6 +3,7 @@ package com.larryfarming.farming.detection;
 import com.larryfarming.data.Tables;
 import com.larryfarming.farming.model.Capability;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * How to tell, from game flags alone, which tier of a diary reward item a player has
@@ -43,16 +44,7 @@ public final class DiaryRewards {
 
     /** The best tier of this family the player has earned, or null if none. */
     public static Capability bestEarnedTier(Capability.TierFamily family, Map<Integer, Integer> varbits) {
-        if (varbits == null) {
-            return null;
-        }
-        List<Capability> earned = new ArrayList<>();
-        for (Map.Entry<Capability, Integer> entry : GRANTED_BY.entrySet()) {
-            Integer done = varbits.get(entry.getValue());
-            if (done != null && done != 0) {
-                earned.add(entry.getKey());
-            }
-        }
-        return Capability.bestHeldTier(family, earned);
+        return varbits == null ? null : Capability.bestHeldTier(family, GRANTED_BY.keySet().stream()
+                .filter(reward -> Objects.requireNonNullElse(varbits.get(GRANTED_BY.get(reward)), 0) != 0).collect(Collectors.toList()));
     }
 }

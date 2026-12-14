@@ -87,7 +87,7 @@ class CarryView extends StretchPanel
 	 */
 	private static JPanel square(FarmingCarryItem item, IconProvider icons)
 	{
-		ItemSquare cell = ItemSquare.of(item, icons, item.isOwned());
+		ItemSquare cell = new ItemSquare(item, icons, item.isOwned());
 
 		// The tooltip names the item and the border gives its state. The tooltip adds words
 		// only for what a border cannot show: an item note, or the two states below.
@@ -98,7 +98,8 @@ class CarryView extends StretchPanel
 				cell.setBorder(SettingSquare.ON_BORDER);
 				break;
 			case AT_LEPRECHAUN:
-				// Green like CARRIED: nothing to do before leaving. Taken out on arrival.
+				// Green like CARRIED: nothing to fetch from the bank. Taken out at a patch with a
+				// leprechaun; the stop's card warns where none stands.
 				cell.setBorder(SettingSquare.ON_BORDER);
 				cell.setToolTipText(twoLines(label(item), "With the leprechaun."));
 				break;

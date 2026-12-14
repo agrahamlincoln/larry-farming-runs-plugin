@@ -19,7 +19,7 @@ import java.util.*;
  *
  * <p>Reads base skill levels. Where the gate names a boosted floor
  * ({@link UnlockGate#getBoostedFromLevel()}), it also checks whether the player owns the
- * boosting item; see {@code boostState}.
+ * boosting item; see {@code skillState}.
  *
  * <p>{@link UnlockGate#getRecommendedFromLevel()} remains advisory and plays no part.
  */
@@ -61,7 +61,10 @@ public final class RunAvailability {
      */
     public static UnlockGate gateOf(FarmingRun run, FarmingPreferences prefs) {
         UnlockGate written = run.getUnlock();
-        if (prefs == null || run.getSeedPatchType() == null || !isPlainFarmingGate(written)) {
+        // Only a Farming level and nothing else (no diary, boost or recommendation), so a
+        // level can replace it whole.
+        if (prefs == null || run.getSeedPatchType() == null || written.getSkill() != Skill.FARMING || written.getDiaryArea() != null
+                || written.isBoostable() || written.getRecommendedFromLevel() != 0) {
             return written;
         }
         int cheapest = Integer.MAX_VALUE;
@@ -69,15 +72,6 @@ public final class RunAvailability {
             cheapest = Math.min(cheapest, CropData.forCrop(crop).getFarmingLevel());
         }
         return cheapest == Integer.MAX_VALUE ? written : UnlockGate.skill(Skill.FARMING, cheapest);
-    }
-
-    /**
-     * A Farming level and nothing else: no diary, boost or recommendation, so a level can
-     * replace it whole.
-     */
-    private static boolean isPlainFarmingGate(UnlockGate gate) {
-        return gate.getSkill() == Skill.FARMING && gate.getDiaryArea() == null
-                && !gate.isBoostable() && gate.getRecommendedFromLevel() == 0;
     }
 
     /**
@@ -93,24 +87,14 @@ public final class RunAvailability {
         if (level >= gate.getLevel()) {
             return CapabilityState.HAVE;
         }
-        if (gate.isBoostable() && level >= gate.getBoostedFromLevel()) {
-            return boostState(gate, state);
-        }
-        return CapabilityState.LACK;
-    }
-
-    /**
-     * Whether a player short of the gate could raise themselves over it today.
-     *
-     * <p>Only boosts from an owned item count, such as a garden pie for the Farming Guild
-     * door. An owned boost item gives HAVE; an unseen bank gives UNKNOWN rather than LACK.
-     */
-    private static CapabilityState boostState(UnlockGate gate, PlayerState state) {
+        // Whether a player short of the gate could raise themselves over it today. Only
+        // boosts from an owned item count, such as a garden pie for the Farming Guild door.
+        // An owned boost item gives HAVE; an unseen bank gives UNKNOWN rather than LACK.
         Set<Integer> boosts = BOOSTS_FOR.get(gate.getSkill());
         // A skill with no modelled boost answers on the base level alone. The Lunar herb
         // run's 96 Magic gate is deliberately unboosted: the run casts throughout, so a
         // short boost does not make it the player's. A door needs one boosted step.
-        if (boosts == null) {
+        if (!gate.isBoostable() || level < gate.getBoostedFromLevel() || boosts == null) {
             return CapabilityState.LACK;
         }
         if (ItemCounts.ownsAny(state, boosts)) {

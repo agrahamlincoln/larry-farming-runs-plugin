@@ -153,7 +153,8 @@ public final class SeedBoxChat
 		}
 		int groups = matcher.groupCount();
 		int count = groups == 2 ? Integer.parseInt(matcher.group(1).replace(",", "")) : 1;
-		return moveOf(matcher.group(groups), sign * count);
+		// Empty for a zero quantity, which is not a change.
+		return count == 0 ? Optional.empty() : Optional.of(new SeedBoxMove(matcher.group(groups), sign * count));
 	}
 
 	/**
@@ -187,11 +188,5 @@ public final class SeedBoxChat
 			return Optional.empty();
 		}
 		return match(SEED_BOX_CONTENTS_ENTRY, message, 1);
-	}
-
-	/** Empty for a zero quantity, which is not a change. */
-	private static Optional<SeedBoxMove> moveOf(String itemName, int quantity)
-	{
-		return quantity == 0 ? Optional.empty() : Optional.of(new SeedBoxMove(itemName, quantity));
 	}
 }

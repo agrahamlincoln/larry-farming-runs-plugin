@@ -53,21 +53,16 @@ public final class LoadoutPlanner {
         List<LoadoutSlot> slots = Loadouts.forRun(staffWielded, basketWorn);
         List<SlotAdvice> advice = new ArrayList<>(slots.size());
         for (LoadoutSlot slot : slots) {
-            if (slot.getSlot() == EquipmentSlot.RING) {
-                if (ringTeleports) {
-                    advice.add(withRingNote(planSlot(slot, state)));
-                }
+            boolean ring = slot.getSlot() == EquipmentSlot.RING;
+            if (ring && !ringTeleports) {
                 continue;
             }
-            advice.add(planSlot(slot, state));
+            SlotAdvice planned = planSlot(slot, state);
+            // The ring slot's tip, with "Teleport to the Falador farm with it." added.
+            advice.add(!ring || planned.getTip().isEmpty() ? planned
+                    : planned.withTip(planned.getTip() + " Teleport to the Falador farm with it."));
         }
         return advice;
-    }
-
-    /** The ring slot's tip, with "Teleport to the Falador farm with it." added. */
-    private static SlotAdvice withRingNote(SlotAdvice advice) {
-        String tip = advice.getTip();
-        return tip.isEmpty() ? advice : advice.withTip(tip + " Teleport to the Falador farm with it.");
     }
 
     /**

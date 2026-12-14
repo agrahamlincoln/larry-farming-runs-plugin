@@ -34,7 +34,10 @@ final class TripOrder {
         // belong early.
         boolean[] movesToItsPatch = new boolean[plans.size()];
         for (int i = 0; i < plans.size(); i++) {
-            movesToItsPatch[i] = plans.get(i).getStop().isOptional() && sharesAnArrival(plans, arrivalOf(plans.get(i)));
+            // Whether the run proper already goes to this arrival, so an extra there rides along.
+            Arrival arrival = arrivalOf(plans.get(i));
+            movesToItsPatch[i] = plans.get(i).getStop().isOptional()
+                    && plans.stream().anyMatch(plan -> !plan.getStop().isOptional() && arrivalOf(plan) == arrival);
         }
 
         List<Integer> ordered = new ArrayList<>(plans.size());
@@ -56,11 +59,6 @@ final class TripOrder {
             }
         }
         return ordered;
-    }
-
-    /** Whether the run proper already goes to this arrival, so an extra there rides along. */
-    private static boolean sharesAnArrival(List<StopPlan> plans, Arrival arrival) {
-        return plans.stream().anyMatch(plan -> !plan.getStop().isOptional() && arrivalOf(plan) == arrival);
     }
 
     /**

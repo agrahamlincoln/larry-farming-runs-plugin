@@ -192,14 +192,10 @@ public final class CropData {
     }
 
     /** Computed once: every planting stop asks this on every snapshot rebuild. */
-    private static final Map<PatchType, List<Crop>> BY_PATCH_TYPE = indexByPatchType();
-
-    private static Map<PatchType, List<Crop>> indexByPatchType() {
-        return Collections.unmodifiableMap(ALL.stream()
-                .sorted(Comparator.comparingInt(CropData::getFarmingLevel).reversed())
-                .collect(Collectors.groupingBy(data -> data.patchType, () -> new EnumMap<>(PatchType.class),
-                        Collectors.mapping(data -> data.crop, Collectors.toUnmodifiableList()))));
-    }
+    private static final Map<PatchType, List<Crop>> BY_PATCH_TYPE = Collections.unmodifiableMap(ALL.stream()
+            .sorted(Comparator.comparingInt(CropData::getFarmingLevel).reversed())
+            .collect(Collectors.groupingBy(data -> data.patchType, () -> new EnumMap<>(PatchType.class),
+                    Collectors.mapping(data -> data.crop, Collectors.toUnmodifiableList()))));
 
     /**
      * How many seeds one patch of this kind swallows. Three for an allotment, one for

@@ -11,8 +11,8 @@ import java.util.function.BiConsumer;
 /**
  * The side panel's travel fold: the two longest-run sliders, then one on/off square per
  * travel method, in a fixed order, in shut folds such as "Jewellery: 4 of 14" that count what
- * the player owns. Off means never use it, on any route. A method the player has nothing
- * for draws grey and still switches.
+ * the player owns. Off means never use it, on any route, or for a combination rune, never take
+ * it from the bank. A method the player has nothing for draws grey and still switches.
  *
  * <p>When nothing switched on and owned reaches a fairy ring, while the network itself is
  * open, the header turns amber and says so, readable with the fold shut.

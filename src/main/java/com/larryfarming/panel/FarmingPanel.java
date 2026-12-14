@@ -410,28 +410,21 @@ public class FarmingPanel extends StretchPanel
 	}
 
 	/**
-	 * Shows the settings that order and pace every run. Each sits on a long-lived control
-	 * and is set in place, so calling this on every refresh cannot flicker.
+	 * Words one pacing setting's caption and chips, and hides both when the advice has none.
+	 *
+	 * @return whether the setting is shown
 	 */
-	private void showRunPacing(FarmingAdvice advice)
+	private static boolean showPick(JLabel caption, ChoiceChips chips, FarmingSettingPick pick)
 	{
-		FarmingSettingPick runFirst = advice.getRunFirst();
-		if (runFirst != null)
+		boolean any = pick != null;
+		if (any)
 		{
-			runFirstCaption.setText(runFirst.getLabel());
-			runFirstChips.show(runFirst);
+			caption.setText(pick.getLabel());
+			chips.show(pick);
 		}
-		runFirstCaption.setVisible(runFirst != null);
-		runFirstChips.setVisible(runFirst != null);
-		FarmingSettingPick wait = advice.getWaitForEveryPatch();
-		if (wait != null)
-		{
-			waitCaption.setText(wait.getLabel());
-			waitChips.show(wait);
-		}
-		waitCaption.setVisible(wait != null);
-		waitChips.setVisible(wait != null);
-		planning.setVisible(runFirst != null || wait != null);
+		caption.setVisible(any);
+		chips.setVisible(any);
+		return any;
 	}
 
 	/** A row of chips under a caption in the settings fold, each pick sent as a setting. */
@@ -520,12 +513,17 @@ public class FarmingPanel extends StretchPanel
 		// Underway, every row before the next stop is behind the player: a finished stop (it
 		// turned into a skip when planted) or a bank already passed. Those rows are never
 		// drawn, so the skipped count and the banks switch start where the drawing does.
-		int from = underway ? nextStopIndex(advice) : 0;
+		// The next stop is the first numbered visit, or the list's end when none is left.
+		List<FarmingStopAdvice> stops = advice.getStops();
+		int from = underway ? IntStream.range(0, stops.size()).filter(i -> isNumbered(stops.get(i))).findFirst().orElse(stops.size()) : 0;
 		// Counted from the rows so the fold label matches exactly what the fold hides: every
 		// arrival that is not a VISIT. Must match the fold rule below, so the label never
 		// offers more or fewer rows than clicking reveals.
 		int foldedStops = countFrom(advice, from, stop -> stop.getOutcome() != FarmingStopAdvice.Outcome.VISIT);
-		int foldedPatches = foldedPatches(advice);
+		// The set-aside patch lines inside visited stops. A skipped stop's lines are not
+		// counted: they reveal with their row, which the folded stops already count.
+		int foldedPatches = stops.stream().filter(stop -> stop.getOutcome() == FarmingStopAdvice.Outcome.VISIT)
+			.mapToInt(stop -> setAside(stop).size()).sum();
 
 		boolean drawSkipped = showSkippedBox.isSelected();
 		boolean drawBanks = showBanksBox.isSelected();
@@ -573,8 +571,23 @@ public class FarmingPanel extends StretchPanel
 		showSkippedBox.setVisible(foldedStops > 0 || foldedPatches > 0);
 		showBanksBox.setVisible(visits > 0 && banks > 0);
 		routeHeading.setVisible(showBanksBox.isVisible());
-		placeRunsList(phase);
-		showRunPacing(advice);
+		// The runs list sits on the panel itself on a day with nothing due, where it answers
+		// "when is my next run", and in the settings fold otherwise, where it holds the run
+		// switches.
+		JPanel home = idle ? idleRunsSlot : settingsFold.content();
+		if (runsList.getParent() != home)
+		{
+			// First in the settings fold, ahead of the settings that order the runs. Adding the
+			// list takes it out of its old parent.
+			home.add(runsList, 0);
+			home.revalidate();
+			settingsFold.content().revalidate();
+		}
+		// The settings that order and pace every run. Each sits on a long-lived control and is
+		// set in place, so setting them on every refresh cannot flicker.
+		boolean runFirst = showPick(runFirstCaption, runFirstChips, advice.getRunFirst());
+		boolean wait = showPick(waitCaption, waitChips, advice.getWaitForEveryPatch());
+		planning.setVisible(runFirst || wait);
 		travel.show(advice, icons);
 		house.show(advice);
 		// Mirrors the travel fold's own warning, which it shows only while it has squares.
@@ -605,7 +618,6 @@ public class FarmingPanel extends StretchPanel
 		boolean haveNow = false;
 		int number = 0;
 		boolean divider = false;
-		List<FarmingStopAdvice> stops = advice.getStops();
 		for (int index = 0; index < stops.size(); index++)
 		{
 			FarmingStopAdvice stop = stops.get(index);
@@ -655,9 +667,14 @@ public class FarmingPanel extends StretchPanel
 			// into skips, so the card moves down the route on its own.
 			if (numbered && !haveNow)
 			{
+				// Restyled as the card for the stop the player is heading to.
+				row.setOpaque(true);
+				row.setBackground(PanelColors.CONTAINER_BG);
+				row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 3, 0, 0, COLOR_DUE),
+					BorderFactory.createEmptyBorder(6, 4, 6, 4)));
 				// The card has no box around it, so it takes the border's two pixels back. Not
 				// before layout: sized() would wrap the card against a 2px width.
-				nowContainer.add(sized(asNowCard(row), width > 0 ? width + 2 : 0));
+				nowContainer.add(sized(row, width > 0 ? width + 2 : 0));
 				haveNow = true;
 				continue;
 			}
@@ -724,7 +741,16 @@ public class FarmingPanel extends StretchPanel
 				{
 					continue;
 				}
-				laterContainer.add(laterBand(stop.getPatchName()));
+				// "LATER: BANK AT CATHERBY" on a filled strip, so the band reads apart from the bag.
+				JPanel strip = new JPanel(new BorderLayout());
+				strip.setBackground(PanelColors.CONTAINER_BG);
+				strip.setBorder(BorderFactory.createEmptyBorder(3, 4, 3, 4));
+				strip.add(PanelText.label(sectionLabel("Later: " + stop.getPatchName()), PanelColors.META));
+				JPanel band = PanelText.panel(new BorderLayout());
+				band.setBorder(BorderFactory.createEmptyBorder(8, 0, 2, 0));
+				band.add(strip);
+				band.setMaximumSize(new Dimension(Integer.MAX_VALUE, band.getPreferredSize().height));
+				laterContainer.add(band);
 				// The bank row's own grid, so a band and its row below cannot drift apart.
 				JPanel grid = PanelText.stack();
 				addWithdrawals(grid, stop, icons, false);
@@ -732,21 +758,6 @@ public class FarmingPanel extends StretchPanel
 			}
 		}
 		laterContainer.setVisible(laterContainer.getComponentCount() > 0);
-	}
-
-	/** "LATER: BANK AT CATHERBY" on a filled strip, so the band reads apart from the bag. */
-	private static JPanel laterBand(String bank)
-	{
-		JLabel label = PanelText.label(sectionLabel("Later: " + bank), PanelColors.META);
-		JPanel strip = new JPanel(new BorderLayout());
-		strip.setBackground(PanelColors.CONTAINER_BG);
-		strip.setBorder(BorderFactory.createEmptyBorder(3, 4, 3, 4));
-		strip.add(label);
-		JPanel band = PanelText.panel(new BorderLayout());
-		band.setBorder(BorderFactory.createEmptyBorder(8, 0, 2, 0));
-		band.add(strip);
-		band.setMaximumSize(new Dimension(Integer.MAX_VALUE, band.getPreferredSize().height));
-		return band;
 	}
 
 	/**
@@ -809,34 +820,6 @@ public class FarmingPanel extends StretchPanel
 		{
 			resetCallback.run();
 		}
-	}
-
-	/**
-	 * Puts the runs list on the panel itself on a day with nothing due, where it answers "when
-	 * is my next run", and into the settings fold otherwise, where it holds the run switches.
-	 */
-	private void placeRunsList(Phase phase)
-	{
-		JPanel home = phase == Phase.IDLE ? idleRunsSlot : settingsFold.content();
-		if (runsList.getParent() == home)
-		{
-			return;
-		}
-		// First in the settings fold, ahead of the settings that order the runs. Adding the
-		// list takes it out of its old parent.
-		home.add(runsList, 0);
-		home.revalidate();
-		settingsFold.content().revalidate();
-	}
-
-	/** Restyles a stop row as the card for the stop the player is heading to. */
-	private static JPanel asNowCard(JPanel row)
-	{
-		row.setOpaque(true);
-		row.setBackground(PanelColors.CONTAINER_BG);
-		row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 3, 0, 0, COLOR_DUE),
-			BorderFactory.createEmptyBorder(6, 4, 6, 4)));
-		return row;
 	}
 
 	/**
@@ -925,7 +908,7 @@ public class FarmingPanel extends StretchPanel
 		List<JPanel> squares = new ArrayList<>(items.size());
 		for (FarmingCarryItem item : items)
 		{
-			ItemSquare cell = ItemSquare.of(item, icons, true);
+			ItemSquare cell = new ItemSquare(item, icons, true);
 			cell.setBorder(due ? CarryView.TO_WITHDRAW_BORDER : SettingSquare.PLAIN_BORDER);
 			cell.setToolTipText(CarryView.label(item));
 			squares.add(cell);
@@ -933,28 +916,6 @@ public class FarmingPanel extends StretchPanel
 		InventoryBackdrop grid = SettingGrid.grid(squares, icons);
 		grid.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
 		text.add(grid);
-	}
-
-	/**
-	 * Draws what to put back at this bank, above what to take out. Orange when the bag lacks
-	 * room without it; grey, as a tidy-up, while the bag has room.
-	 */
-	private static void addDeposits(JPanel text, FarmingStopAdvice stop, IconProvider icons)
-	{
-		List<FarmingCarryItem> deposit = stop.getDeposit();
-		if (deposit.isEmpty())
-		{
-			return;
-		}
-		boolean urgent = stop.isDepositUrgent();
-		text.add(PanelText.small("Deposit", urgent ? COLOR_DUE : PanelColors.META));
-		addBankGrid(text, deposit, icons, urgent);
-	}
-
-	/** Every kind of bank row. All get the same margin mark. */
-	private static boolean isBankRow(FarmingStopAdvice stop)
-	{
-		return stop.getKind() == FarmingStopAdvice.Kind.BANK || isUnnumberedBankRow(stop);
 	}
 
 	/**
@@ -1005,26 +966,6 @@ public class FarmingPanel extends StretchPanel
 			row.doLayout();
 		}
 		return row;
-	}
-
-	/**
-	 * Where the next stop sits in the stop list: the first numbered visit, or the list's
-	 * end when none is left.
-	 */
-	private static int nextStopIndex(FarmingAdvice advice)
-	{
-		List<FarmingStopAdvice> stops = advice.getStops();
-		return IntStream.range(0, stops.size()).filter(i -> isNumbered(stops.get(i))).findFirst().orElse(stops.size());
-	}
-
-	/**
-	 * Counts the set-aside patch lines inside visited stops. A skipped stop's lines are not
-	 * counted: they reveal with their row, which the folded stops already count.
-	 */
-	private static int foldedPatches(FarmingAdvice advice)
-	{
-		return advice.getStops().stream().filter(stop -> stop.getOutcome() == FarmingStopAdvice.Outcome.VISIT)
-			.mapToInt(stop -> setAside(stop).size()).sum();
 	}
 
 	/** An empty, long-lived note line, worded in place on each refresh. */
@@ -1123,7 +1064,23 @@ public class FarmingPanel extends StretchPanel
 
 		// Last on a visit, which leads with what the player acts on. On a skip the heading
 		// covers only the most urgent patch, and these lines cover the rest.
-		addSetAside(text, stop, drawSkipped);
+		//
+		// One grey line per patch at this arrival that nobody is working, with its reason in
+		// the hover. Drawn on visited and skipped rows alike, so every patch gets either a
+		// planting line or one of these. Hidden with the skipped stops when the fold is shut.
+		if (drawSkipped)
+		{
+			for (FarmingPatchNote aside : setAside(stop))
+			{
+				JTextArea line = PanelText.small(patchNoteText(aside), PanelColors.SKIPPED);
+				line.setToolTipText(hover(aside.getBecause()));
+				text.add(line);
+				if (aside.getReadyAtEpochSec() > 0)
+				{
+					countdowns.add(() -> line.setText(patchNoteText(aside)));
+				}
+			}
+		}
 
 		PanelText.addFill(row, gbc, 1, text);
 		return row;
@@ -1138,7 +1095,16 @@ public class FarmingPanel extends StretchPanel
 		String detail = stop.getInstruction();
 		if (PanelText.hasText(detail))
 		{
-			text.add(routeLine(stop, detail, icons));
+			// The route line, with the tablet, worn item or spell it is taken on inline on the
+			// first line. The row's margin column belongs to the crop. An item is cropped to
+			// the art: a lone icon needs no shared scale, and a tablet needs every pixel at
+			// this size.
+			ImageIcon travel = icons == null ? null : stop.getTravelItemId() > 0 ? icons.getGearIcon(stop.getTravelItemId(), TRAVEL_ICON)
+				: icons.getSpriteIcon(stop.getTravelSpriteId(), TRAVEL_ICON);
+			JPanel line = PanelText.panel(new GridBagLayout());
+			PanelText.addIconAndFill(line, GridBagConstraints.NORTHWEST, travel, 4,
+				PanelText.small(detail, stop.isUncertain() ? COLOR_UNCERTAIN : PanelColors.ROUTE));
+			text.add(line);
 		}
 		// Before anything to do here: the stop cannot be done without it. Orange, as
 		// everything still needed is.
@@ -1152,7 +1118,15 @@ public class FarmingPanel extends StretchPanel
 			addLine(text, act, COLOR_DUE);
 		}
 
-		addDeposits(text, stop, icons);
+		// What to put back at this bank, above what to take out. Orange when the bag lacks
+		// room without it; grey, as a tidy-up, while the bag has room.
+		List<FarmingCarryItem> deposit = stop.getDeposit();
+		if (!deposit.isEmpty())
+		{
+			boolean urgent = stop.isDepositUrgent();
+			text.add(PanelText.small("Deposit", urgent ? COLOR_DUE : PanelColors.META));
+			addBankGrid(text, deposit, icons, urgent);
+		}
 		// While packing, a later bank's withdrawals stand in its band at the top; drawing
 		// them here too would show the same grid twice.
 		boolean inABand = laterBandsDrawn && (stop.getKind() == FarmingStopAdvice.Kind.BANK
@@ -1178,9 +1152,6 @@ public class FarmingPanel extends StretchPanel
 		// Grey and last of the stop's own lines: it qualifies the work above, and the guess
 		// may be why the player is sent here at all.
 		addLine(text, stop.getAssumption(), PanelColors.META);
-
-		// isOptional is not displayed: optional crops already have a player toggle in
-		// settings, and the flag only drives routing.
 	}
 
 	/**
@@ -1192,29 +1163,6 @@ public class FarmingPanel extends StretchPanel
 	{
 		String joined = Arrays.stream(clauses).filter(PanelText::hasText).collect(Collectors.joining(" — "));
 		return joined.isEmpty() ? null : joined;
-	}
-
-	/**
-	 * One grey line per patch at this arrival that nobody is working, with its reason in
-	 * the hover. Drawn on visited and skipped rows alike, so every patch gets either a
-	 * planting line or one of these. Hidden with the skipped stops when the fold is shut.
-	 */
-	private void addSetAside(JPanel text, FarmingStopAdvice stop, boolean drawSkipped)
-	{
-		if (!drawSkipped)
-		{
-			return;
-		}
-		for (FarmingPatchNote aside : setAside(stop))
-		{
-			JTextArea line = PanelText.small(patchNoteText(aside), PanelColors.SKIPPED);
-			line.setToolTipText(hover(aside.getBecause()));
-			text.add(line);
-			if (aside.getReadyAtEpochSec() > 0)
-			{
-				countdowns.add(() -> line.setText(patchNoteText(aside)));
-			}
-		}
 	}
 
 	/**
@@ -1236,18 +1184,6 @@ public class FarmingPanel extends StretchPanel
 	}
 
 	/**
-	 * The route line, with its teleport icon inline on the first line. The row's margin
-	 * column belongs to the crop.
-	 */
-	private static JPanel routeLine(FarmingStopAdvice stop, String detail, IconProvider icons)
-	{
-		JPanel line = PanelText.panel(new GridBagLayout());
-		PanelText.addIconAndFill(line, GridBagConstraints.NORTHWEST, travelIcon(stop, icons), 4,
-			PanelText.small(detail, stop.isUncertain() ? COLOR_UNCERTAIN : PanelColors.ROUTE));
-		return line;
-	}
-
-	/**
 	 * The planting line, each crop counted in patches as the act lines are: "Plant toadflax",
 	 * "Plant toadflax, limpwurt, watermelon ×2". The crops read lower case mid-sentence, as the
 	 * game writes them.
@@ -1266,7 +1202,8 @@ public class FarmingPanel extends StretchPanel
 	 */
 	private static JComponent marginOf(FarmingStopAdvice stop, boolean visiting, IconProvider icons)
 	{
-		if (isBankRow(stop))
+		// Every kind of bank row gets the same margin mark.
+		if (stop.getKind() == FarmingStopAdvice.Kind.BANK || isUnnumberedBankRow(stop))
 		{
 			return marginLabel(icons == null ? null : icons.getSpriteIcon(SpriteID.Mapfunction.BANK, 16));
 		}
@@ -1289,7 +1226,12 @@ public class FarmingPanel extends StretchPanel
 			{
 				column.add(Box.createRigidArea(new Dimension(0, 2)));
 			}
-			column.add(cropIcon(pictured.get(i), icons));
+			// One planting's crop, named in the hover.
+			FarmingPlantAdvice plant = pictured.get(i);
+			JLabel icon = new JLabel(icons == null ? null : icons.getInventoryIcon(plant.getProduceItemId(), true));
+			icon.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
+			icon.setToolTipText(plant.getName());
+			column.add(icon);
 		}
 		return column;
 	}
@@ -1304,31 +1246,6 @@ public class FarmingPanel extends StretchPanel
 		JLabel icon = new JLabel(sprite);
 		icon.setBorder(BorderFactory.createEmptyBorder(1, 0, 0, 5));
 		return icon;
-	}
-
-	/** One planting's crop in the margin, named in the hover. */
-	private static JLabel cropIcon(FarmingPlantAdvice plant, IconProvider icons)
-	{
-		JLabel icon = new JLabel(icons == null ? null : icons.getInventoryIcon(plant.getProduceItemId(), true));
-		icon.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
-		icon.setToolTipText(plant.getName());
-		return icon;
-	}
-
-	/** The tablet, worn item or spell icon this route is taken on, or null for neither. */
-	private static ImageIcon travelIcon(FarmingStopAdvice stop, IconProvider icons)
-	{
-		if (icons == null)
-		{
-			return null;
-		}
-		if (stop.getTravelItemId() > 0)
-		{
-			// Cropped to the art: a lone icon needs no shared scale, and a tablet needs
-			// every pixel at this size.
-			return icons.getGearIcon(stop.getTravelItemId(), TRAVEL_ICON);
-		}
-		return icons.getSpriteIcon(stop.getTravelSpriteId(), TRAVEL_ICON);
 	}
 
 	/**
@@ -1353,7 +1270,8 @@ public class FarmingPanel extends StretchPanel
 
 	/**
 	 * A skip reason's words, "skipped" when it has none, plus time left where something is
-	 * growing. A standing crop is left in on purpose, so it gets no countdown.
+	 * growing: "growing, ready in 2h 10m", or the label alone when no finish time is known. A
+	 * standing crop is left in on purpose, so it gets no countdown.
 	 */
 	private static String reasonText(FarmingSkipReason reason, long readyAtEpochSec)
 	{
@@ -1361,7 +1279,9 @@ public class FarmingPanel extends StretchPanel
 		{
 			return reason.getLabel();
 		}
-		return withCountdown(reason != null ? reason.getLabel() : "skipped", readyAtEpochSec);
+		String label = reason != null ? reason.getLabel() : "skipped";
+		String left = FarmingDurations.until(readyAtEpochSec, Instant.now().getEpochSecond());
+		return left.isEmpty() ? label : label + ", ready in " + left;
 	}
 
 	/**
@@ -1374,13 +1294,6 @@ public class FarmingPanel extends StretchPanel
 		FarmingSkipReason reason = stop.getSkipReason();
 		String because = stop.getBecause();
 		return (reason == FarmingSkipReason.NO_SEED || reason == FarmingSkipReason.NEEDS_LEVEL) && PanelText.hasText(because);
-	}
-
-	/** "growing, ready in 2h 10m", or the label alone when no finish time is known. */
-	private static String withCountdown(String label, long readyAtEpochSec)
-	{
-		String left = FarmingDurations.until(readyAtEpochSec, Instant.now().getEpochSecond());
-		return left.isEmpty() ? label : label + ", ready in " + left;
 	}
 
 	private static Color headingColour(FarmingStopAdvice stop)

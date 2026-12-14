@@ -11,11 +11,13 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>Switched off, the method is never used, wherever a route would take it: a switched-off
  * quest cape reaches neither a fairy ring nor anywhere else. A ladder then falls to its next
- * rung, and a stop whose only rungs need the method is skipped with the switch named.
+ * rung, and a stop whose only rungs need the method is skipped with the switch named. The
+ * combination runes are the exception, below.
  *
  * <p>Each method covers a group of {@link Capability capabilities}, except those that cover a
  * teleport to a place rather than an item: each place's tablet, and Spellbook Swap. Switching
- * a tablet off leaves the spell to the same place.
+ * a tablet off leaves the spell to the same place. A combination rune's switch covers none
+ * either: it says only whether the bank's may be taken.
  *
  * <p>Networks the player walks onto (spirit trees, gliders, charter ships, minecarts) and
  * the house's own location are not methods: nothing is spent on them.
@@ -57,11 +59,13 @@ public enum TravelMethod {
     QUEST_CAPE,
     SKILL_CAPES,
     CONSTRUCTION_CAPE,
+    MYTHICAL_CAPE,
     // One switch a scroll: a player may spend a kind they have plenty of and keep a scarce one.
     TAI_BWO_SCROLL,
     DIGSITE_SCROLL,
     WATSON_SCROLL,
     LUMBERYARD_SCROLL,
+    FELDIP_SCROLL,
     MOS_LE_HARMLESS_SCROLL,
     /** Spellbook Swap, and so every spell borrowed from another book for one cast. */
     SPELLBOOK_SWAP,
@@ -69,6 +73,14 @@ public enum TravelMethod {
     MINIGAME_TELEPORT,
     /** The standard book's Lumbridge Home Teleport. */
     HOME_TELEPORT,
+    // Combination runes taken from the bank to pay for spells, a switch each as for scrolls.
+    // Off, the ones already packed still pay: the game spends them regardless.
+    MIST_RUNES,
+    DUST_RUNES,
+    MUD_RUNES,
+    SMOKE_RUNES,
+    STEAM_RUNES,
+    LAVA_RUNES,
     // One switch a tablet, as for scrolls. A place's spell still counts with its tablet off.
     CATHERBY_TABLET,
     CAMELOT_TABLET,
@@ -119,8 +131,8 @@ public enum TravelMethod {
     private final Group group;
     /**
      * The capabilities this method covers, the one drawn on its square first unless it has
-     * an icon item. Empty for a method that covers a place's tablet or spell rather than an
-     * item.
+     * an icon item. Empty for a combination rune, and for a method that covers a place's
+     * tablet or spell rather than an item.
      */
     @Getter
     private final List<Capability> capabilities;
@@ -175,6 +187,7 @@ public enum TravelMethod {
         ITEMS("Other items"),
         REWARDS("Capes and diary rewards"),
         SPELLS("Spells and scrolls"),
+        RUNES("Combination runes"),
         TABLETS("Teleport tablets"),
         HOUSE("House");
 

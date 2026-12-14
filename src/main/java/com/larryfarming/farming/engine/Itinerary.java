@@ -149,9 +149,18 @@ public final class Itinerary {
             }
         }
 
-        // Grouping consecutive stops suffices: an arrival has a single seat, so the sort
-        // has already put its stops together.
-        List<List<Integer>> visits = TripOrder.groupByArrival(inSeatOrder(plans), plans);
+        // Stop indices in the order the trip walks them, sorted by the circuit's seats. The
+        // sort is stable, so ties keep each run's own patch order and the trip does not
+        // reshuffle between snapshots. Every Arrival constant has a seat in Arrivals, which
+        // refuses to load otherwise.
+        List<Integer> order = new ArrayList<>(plans.size());
+        for (int i = 0; i < plans.size(); i++) {
+            order.add(i);
+        }
+        order.sort(Comparator.comparingInt(index -> Arrivals.seat(plans.get(index).getStop().getArrival())));
+        // Grouping consecutive stops suffices: an arrival has a single seat, so the sort has
+        // put its stops together.
+        List<List<Integer>> visits = TripOrder.groupByArrival(order, plans);
         return new Trip(plans, cropFor, runFor, bestHomesFirst(visits, plans, state));
     }
 
@@ -163,24 +172,6 @@ public final class Itinerary {
         List<List<Integer>> visits = TripOrder.groupByArrival(TripOrder.inTripOrder(run.getPlans()), run.getPlans());
         return new Trip(run.getPlans(), run.getCropFor(), Collections.nCopies(run.getPlans().size(), run.getRun()),
                 bestHomesFirst(visits, run.getPlans(), state));
-    }
-
-    /**
-     * Stop indices in the order the trip walks them.
-     *
-     * <p>Sorted by the circuit's seats. The sort is stable, so ties keep each run's own patch
-     * order and the trip does not reshuffle between snapshots.
-     *
-     * <p>Every {@link Arrival} constant has a seat in {@link Arrivals}, which refuses to load
-     * otherwise.
-     */
-    private static List<Integer> inSeatOrder(List<StopPlan> plans) {
-        List<Integer> order = new ArrayList<>(plans.size());
-        for (int i = 0; i < plans.size(); i++) {
-            order.add(i);
-        }
-        order.sort(Comparator.comparingInt(index -> Arrivals.seat(plans.get(index).getStop().getArrival())));
-        return order;
     }
 
     /**
@@ -254,7 +245,19 @@ public final class Itinerary {
         for (int seat = 0; seat < seats.size(); seat++) {
             walk[seats.get(seat)] = byRank.get(seat);
         }
-        return withRidersBesideTheirSeats(walk, visits, ridersOf(seats, visits, plans));
+        // Every rider is taken out of its own place and put back beside its seat, on the side
+        // of it the circuit had it.
+        Map<Integer, Integer> riders = ridersOf(seats, visits, plans);
+        List<List<Integer>> placed = new ArrayList<>(visits.size());
+        for (int visit : walk) {
+            if (riders.containsKey(visit)) {
+                continue;
+            }
+            addRiders(placed, visit, visits, riders, true);
+            placed.add(visits.get(visit));
+            addRiders(placed, visit, visits, riders, false);
+        }
+        return placed;
     }
 
     /**
@@ -299,23 +302,6 @@ public final class Itinerary {
             }
         }
         return null;
-    }
-
-    /**
-     * The walk with every rider taken out of its own place and put back beside its seat, on
-     * the side of it the circuit had it.
-     */
-    private static List<List<Integer>> withRidersBesideTheirSeats(int[] walk, List<List<Integer>> visits, Map<Integer, Integer> riders) {
-        List<List<Integer>> placed = new ArrayList<>(visits.size());
-        for (int visit : walk) {
-            if (riders.containsKey(visit)) {
-                continue;
-            }
-            addRiders(placed, visit, visits, riders, true);
-            placed.add(visits.get(visit));
-            addRiders(placed, visit, visits, riders, false);
-        }
-        return placed;
     }
 
     private static void addRiders(List<List<Integer>> placed, int seat,

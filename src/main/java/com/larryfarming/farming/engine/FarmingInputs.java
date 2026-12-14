@@ -81,8 +81,10 @@ public final class FarmingInputs {
      * reads as {@link HouseSight#unseen()}, whose every piece of furniture is absent.
      */
     private final HouseSight house;
-    /** @see #hidesOfferedBanks */
-    @Getter(AccessLevel.NONE)
+    /**
+     * Whether the panel leaves out the banks the route only passes. Their rows are not
+     * drawn, so nothing may be fetched at them. Defaults to false: every bank is shown.
+     */
     private final boolean offeredBanksHidden;
     /**
      * The item ids Larry asked for that have been seen in the bag since the trip was
@@ -179,14 +181,6 @@ public final class FarmingInputs {
         return new CapabilityResolver(book, ledger, nowEpochSec, this::patchAt, house).switchingOff(preferences.travelOff())
                 .declaringHouse(preferences.houseDeclared()).travelling(travelTaken).limitingWalks(preferences.longestWalkTiles())
                 .limitingTreeWalks(preferences.longestTreeWalkTiles());
-    }
-
-    /**
-     * Whether the panel leaves out the banks the route only passes. Their rows are not
-     * drawn, so nothing may be fetched at them. Defaults to false: every bank is shown.
-     */
-    public boolean hidesOfferedBanks() {
-        return offeredBanksHidden;
     }
 
     /**

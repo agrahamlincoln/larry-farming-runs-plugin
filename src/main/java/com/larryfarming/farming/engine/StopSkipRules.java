@@ -54,7 +54,14 @@ final class StopSkipRules {
             // only as a place to be; its verdict comes from the runs list, which reads the
             // contract's own varbits.
             if (stop.isErrand()) {
-                kept.add(inputs.contractIsStillGrowing() ? skipUntilTheErrandIsDue(stop, inputs) : plan);
+                // An errand whose run is not calling for it yet is a skip, not a drop: the
+                // clicked-run path plans whatever was clicked, and clicking "Contract" must
+                // show something. The row borrows the runs list's sentence and clock so the
+                // two agree and the row counts down.
+                String because = inputs.contractDetail();
+                kept.add(!inputs.contractIsStillGrowing() ? plan : StopPlan.skip(stop,
+                        because.isEmpty() ? "nothing to do for the contract yet" : because, FarmingSkipReason.STILL_GROWING,
+                        inputs.contractReadyAtEpochSec()));
                 continue;
             }
             PatchPrediction seen = inputs.patchAt(stop.primaryPatch());
@@ -63,9 +70,17 @@ final class StopSkipRules {
                 Crop crop = FixedCrops.cropFor(stop, inputs.getPreferences(), state);
                 boolean workWaiting = anythingToDoAt(stop, inputs);
                 if (seen != null && FixedCrops.stands(stop, seen.getCrop(), inputs.getPreferences())) {
-                    skip = skipIfStanding(stop, seen);
-                } else if (FarmingCatalogue.everyNthRun(stop, crop) > 1) {
-                    skip = skipIfStillGrowing(stop, seen);
+                    // The standing-crop skip: nothing to do at a patch already holding a live
+                    // one of the crops the stop may grow, one still doing its job.
+                    if (FixedCrops.grows(stop, seen.getCrop())
+                            && (seen.getState() == CropState.GROWING || seen.getState() == CropState.HARVESTABLE)) {
+                        skip = StopPlan.skip(stop, "your " + inSentence(seen.getCrop()) + " is still growing here",
+                                FarmingSkipReason.STANDING_CROP, seen.getDoneEstimateEpochSec());
+                    }
+                } else if (FarmingCatalogue.everyNthRun(stop, crop) > 1 && isStillGrowing(seen) && FixedCrops.grows(stop, seen.getCrop())) {
+                    // The paced skip: nothing to harvest yet at a patch still filling out.
+                    skip = StopPlan.skip(stop, "your " + inSentence(seen.getCrop()) + " is still growing",
+                            FarmingSkipReason.STILL_GROWING, seen.getDoneEstimateEpochSec());
                 }
                 // The standing and pacing rules read only the stop's own crops. Any crop
                 // still growing in every patch blocks the seed, as at a rotation stop, so
@@ -95,16 +110,32 @@ final class StopSkipRules {
                     skip = foldIn(skip, shortfall);
                 }
             } else if (stop.isPlanting()) {
-                skip = skipIfPatchesStillFull(stop, inputs);
-                skip = foldIn(skip, skipIfNoRotationSeed(run, stop, inputs, state));
-            } else if (everyPatchLookedAt(stop, inputs) && !anythingToDoAt(stop, inputs)) {
+                // The rotation's own seed shortfall: patches standing empty and nothing in
+                // stock to fill them. What goes in a herb, allotment or tree patch is chosen
+                // from stock each run, so the question is asked of the rotation (or ladder) as
+                // a whole, matching RunScheduler's count of seedless patches.
+                //
+                // Only when every patch stands empty: a crop in a patch is a reason to go
+                // whether or not a seed follows. A tree already checked counts as empty,
+                // because replanting is the only thing left to do at it. Unobserved patches
+                // never count. No clause: the rotation has no one seed to name.
+                skip = foldIn(skipIfPatchesStillFull(stop, inputs),
+                        RunScheduler.definitelyOutOfSeeds(run, stop, state, inputs.getPreferences()) && everyPatchStandsEmpty(stop, inputs)
+                                ? StopPlan.skip(stop, "", FarmingSkipReason.NO_SEED, 0L) : null);
+            } else if (stop.getPatches().stream().map(inputs::patchAt).allMatch(patch -> patch != null && patch.getCrop() != null)
+                    && !anythingToDoAt(stop, inputs)) {
                 // A stop that puts nothing in the ground, every patch looked at and none
                 // wanting anything, is dropped, not skipped: there is no decision to explain.
                 // Never on a guess: an unseen patch keeps it.
                 continue;
             }
-            if (skip == null && stop.isPlanting()) {
-                skip = skipIfUnseenWithNoKnownSeed(run, stop, inputs, state);
+            // A stop whose every patch is unseen, with no seed Larry knows the player holds
+            // for it. The patch is assumed empty, so planting is the only thing to do there,
+            // and without a known seed the row could name nothing to plant. The scheduler
+            // counts such a patch for nothing, by the same RunScheduler.knowsAseedFor.
+            if (skip == null && stop.isPlanting() && stop.getPatches().stream().allMatch(ref -> inputs.patchAt(ref) == null)
+                    && !RunScheduler.knowsAseedFor(run, stop, state, inputs.getPreferences())) {
+                skip = StopPlan.skip(stop, "", FarmingSkipReason.NO_SEED, 0L);
             }
             kept.add(skip != null ? skip : plan);
         }
@@ -124,18 +155,11 @@ final class StopSkipRules {
     }
 
     /**
-     * Whether every patch at this stop has been seen.
-     */
-    private static boolean everyPatchLookedAt(RunStop stop, FarmingInputs inputs) {
-        return stop.getPatches().stream().map(inputs::patchAt).allMatch(seen -> seen != null && seen.getCrop() != null);
-    }
-
-    /**
      * Stops the allocation could not reach, dropped once it is known which those are.
      *
-     * <p>{@link #skipIfNoRotationSeed} only catches a player with <em>no</em> eligible seed.
-     * One palm sapling and five fruit tree patches passes it, so the stops the sapling
-     * never reached must be dropped here.
+     * <p>The rotation's seed check in {@link #leaveStandingCrops} only catches a player with
+     * <em>no</em> eligible seed. One palm sapling and five fruit tree patches passes it, so
+     * the stops the sapling never reached must be dropped here.
      *
      * <p>Runs after {@link CropAssigner#assignCrops}, the first point where it is known which
      * stops draw a seed. It never reassigns seeds. Same guards as the run-wide check: only
@@ -336,42 +360,6 @@ final class StopSkipRules {
     }
 
     /**
-     * The rotation's own seed shortfall: patches standing empty and nothing in stock to
-     * fill them.
-     *
-     * <p>What goes in a herb, allotment or tree patch is chosen from stock each run, so the
-     * question is asked of the rotation (or ladder) as a whole, matching
-     * {@link RunScheduler}'s count of seedless patches.
-     *
-     * <p>Only when every patch {@link PatchWork#standsEmpty}: a crop in a patch is a reason to
-     * go whether or not a seed follows. A tree already checked counts as empty, because
-     * replanting is the only thing left to do at it. Unobserved patches never count.
-     */
-    private static StopPlan skipIfNoRotationSeed(FarmingRun run, RunStop stop, FarmingInputs inputs, PlayerState state) {
-        if (!RunScheduler.definitelyOutOfSeeds(run, stop, state, inputs.getPreferences()) || !everyPatchStandsEmpty(stop, inputs)) {
-            return null;
-        }
-        // No clause: the rotation has no one seed to name.
-        return StopPlan.skip(stop, "", FarmingSkipReason.NO_SEED, 0L);
-    }
-
-    /**
-     * A stop whose every patch is unseen, with no seed Larry knows the player holds for it.
-     * The patch is assumed empty, so planting is the only thing to do there, and without a
-     * known seed the row could name nothing to plant. The scheduler counts such a patch for
-     * nothing, by the same {@link RunScheduler#knowsAseedFor}.
-     */
-    private static StopPlan skipIfUnseenWithNoKnownSeed(FarmingRun run, RunStop stop, FarmingInputs inputs, PlayerState state) {
-        for (PatchRef ref : stop.getPatches()) {
-            if (inputs.patchAt(ref) != null) {
-                return null;
-            }
-        }
-        return RunScheduler.knowsAseedFor(run, stop, state, inputs.getPreferences()) ? null
-                : StopPlan.skip(stop, "", FarmingSkipReason.NO_SEED, 0L);
-    }
-
-    /**
      * Two reasons for skipping one stop, resolved into the one worth showing.
      *
      * <p>The reason is ranked by {@link FarmingSkipReason}, but the later growth estimate is
@@ -395,42 +383,6 @@ final class StopSkipRules {
             return kept;
         }
         return kept.withReadyAtEpochSec(Math.max(current.getReadyAtEpochSec(), candidate.getReadyAtEpochSec()));
-    }
-
-    /**
-     * The errand skip: an errand whose run is not calling for it yet.
-     *
-     * <p>A skip, not a drop: the clicked-run path plans whatever was clicked, and clicking
-     * "Contract" must show something. The row borrows the runs list's sentence and clock so
-     * the two agree and the row counts down.
-     */
-    private static StopPlan skipUntilTheErrandIsDue(RunStop stop, FarmingInputs inputs) {
-        String because = inputs.contractDetail();
-        return StopPlan.skip(stop, because.isEmpty() ? "nothing to do for the contract yet" : because,
-                FarmingSkipReason.STILL_GROWING, inputs.contractReadyAtEpochSec());
-    }
-
-    /**
-     * The standing-crop skip: nothing to do at a patch already holding a live one of the
-     * crops the stop may grow.
-     *
-     * @param seen the patch as seen, never null
-     */
-    private static StopPlan skipIfStanding(RunStop stop, PatchPrediction seen) {
-        if (!FixedCrops.grows(stop, seen.getCrop()) || !isAlive(seen.getState())) {
-            return null;
-        }
-        return StopPlan.skip(stop, "your " + inSentence(seen.getCrop()) + " is still growing here",
-                FarmingSkipReason.STANDING_CROP, seen.getDoneEstimateEpochSec());
-    }
-
-    /** The paced skip: nothing to harvest yet at a patch still filling out. */
-    private static StopPlan skipIfStillGrowing(RunStop stop, PatchPrediction seen) {
-        if (!isStillGrowing(seen) || !FixedCrops.grows(stop, seen.getCrop())) {
-            return null;
-        }
-        return StopPlan.skip(stop, "your " + inSentence(seen.getCrop()) + " is still growing",
-                FarmingSkipReason.STILL_GROWING, seen.getDoneEstimateEpochSec());
     }
 
     /**
@@ -473,16 +425,11 @@ final class StopSkipRules {
         return StopPlan.skip(stop, "your " + inSentence(primary.getCrop()) + doing, FarmingSkipReason.STILL_GROWING, readyAt);
     }
 
-    /** Whether what is in the patch is still doing its job. */
-    private static boolean isAlive(CropState state) {
-        return state == CropState.GROWING || state == CropState.HARVESTABLE;
-    }
-
     /**
      * Whether the crop here is still growing rather than ready to be harvested.
      *
-     * <p>Narrower than {@link #isAlive}: for an every-second-run stop the harvest is the
-     * reason to go, so HARVESTABLE does not count.
+     * <p>Narrower than the standing-crop skip's test: for an every-second-run stop the
+     * harvest is the reason to go, so HARVESTABLE does not count.
      *
      * <p>The tracker sets HARVESTABLE only from a direct observation (see
      * {@link PatchPrediction}), so the state is read as-is. {@link

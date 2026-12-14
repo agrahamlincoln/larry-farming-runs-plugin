@@ -26,12 +26,8 @@ public final class FarmingCatalogue {
 
     private static final SeedPolicy SEED_POLICY = Seeds.policy();
 
-    private static final Map<RunId, List<FarmingRun>> RUNS_BY_ID = collectRunsById();
-
-    private static Map<RunId, List<FarmingRun>> collectRunsById() {
-        return Collections.unmodifiableMap(RUNS.stream().collect(Collectors.groupingBy(FarmingRun::getId,
-                () -> new EnumMap<>(RunId.class), Collectors.toUnmodifiableList())));
-    }
+    private static final Map<RunId, List<FarmingRun>> RUNS_BY_ID = Collections.unmodifiableMap(RUNS.stream()
+            .collect(Collectors.groupingBy(FarmingRun::getId, () -> new EnumMap<>(RunId.class), Collectors.toUnmodifiableList())));
 
     /**
      * Every variant of each run, in run-id order. The herb run is in the catalogue once per
@@ -53,16 +49,8 @@ public final class FarmingCatalogue {
      * from it to keep one fixed order.
      */
     public static List<RunStop> stopsInRegistryOrder(FarmingRun run) {
-        List<RunStop> stops = new ArrayList<>(run.getStops().size());
-        for (Site site : Site.values()) {
-            if (site.family() == run.getId() && site.books().contains(run.getSpellbook())) {
-                RunStop stop = site.stop(run.getSpellbook());
-                if (run.getStops().contains(stop)) {
-                    stops.add(stop);
-                }
-            }
-        }
-        return List.copyOf(stops);
+        return Site.values().stream().filter(site -> site.family() == run.getId() && site.books().contains(run.getSpellbook()))
+                .map(site -> site.stop(run.getSpellbook())).filter(run.getStops()::contains).collect(Collectors.toUnmodifiableList());
     }
 
     /** A site the player may drop from a run: its key, its name, and one of its stops. */
@@ -81,13 +69,8 @@ public final class FarmingCatalogue {
      * which never moves. Empty for a run with no such sites.
      */
     public static List<SiteSwitch> siteSwitches(RunId run) {
-        List<SiteSwitch> sites = new ArrayList<>();
-        for (Site site : Site.values()) {
-            if (site.switchKey() != null && site.family() == run) {
-                sites.add(new SiteSwitch(site.switchKey(), site.switchLabel(), site.anyStop()));
-            }
-        }
-        return List.copyOf(sites);
+        return Site.values().stream().filter(site -> site.switchKey() != null && site.family() == run)
+                .map(site -> new SiteSwitch(site.switchKey(), site.switchLabel(), site.anyStop())).collect(Collectors.toUnmodifiableList());
     }
 
     /** The keys of {@link #siteSwitches}, in the same order, read without allocating. */
@@ -187,25 +170,6 @@ public final class FarmingCatalogue {
         }
         int ofCrop = CropChoices.everyNthRun(crop);
         return ofCrop > 0 && cropChoices(stop).contains(crop) ? ofCrop : stop.getEveryNthRun();
-    }
-
-    /**
-     * The run for this activity on this spellbook, or null if there is none.
-     *
-     * <p>{@link Spellbook#ANY} means "it does not matter" in both directions: a run
-     * declared for ANY matches whatever is asked for, and asking for ANY takes the
-     * first run with that id.
-     */
-    public static FarmingRun run(RunId id, Spellbook spellbook) {
-        for (FarmingRun run : RUNS) {
-            if (run.getId() != id) {
-                continue;
-            }
-            if (spellbook == Spellbook.ANY || run.getSpellbook() == spellbook || run.getSpellbook() == Spellbook.ANY) {
-                return run;
-            }
-        }
-        return null;
     }
 
     public static SeedPolicy seedPolicy() {

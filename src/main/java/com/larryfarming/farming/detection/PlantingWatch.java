@@ -57,17 +57,14 @@ public final class PlantingWatch {
         if (holdLeft > 0) {
             holdLeft = patchChanges != patchChangesBefore ? 0 : holdLeft - 1;
         }
-        if (carriedBefore != null && !banked && lostASeed(carriedBefore, carried)) {
+        if (carriedBefore != null && !banked
+                && carriedBefore.entrySet().stream().anyMatch(seed -> carried.getOrDefault(seed.getKey(), 0) < seed.getValue())) {
             holdLeft = HOLD_TICKS;
         }
         carriedBefore = carried;
         bankBefore = state.getBank();
         patchChangesBefore = patchChanges;
         return was && !holding();
-    }
-
-    private static boolean lostASeed(Map<Integer, Integer> before, Map<Integer, Integer> after) {
-        return before.entrySet().stream().anyMatch(seed -> after.getOrDefault(seed.getKey(), 0) < seed.getValue());
     }
 
     /**

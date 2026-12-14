@@ -65,7 +65,7 @@ public final class PatchAttributes {
 
     /** This patch's attributes, or null when it has none worth ranking on. */
     public static Entry of(PatchRef patch) {
-        return patch == null ? null : BY_PATCH.get(patch);
+        return BY_PATCH.get(patch);
     }
 
     /**

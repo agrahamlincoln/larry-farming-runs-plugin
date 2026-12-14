@@ -185,10 +185,10 @@ public final class CapabilitySources {
     public static final int[] LOGIN_SCAN_VARBIT_IDS = loginScanVarbitIds();
 
     private static int[] loginScanVarbitIds() {
-        // The table's flags: Ates statues, Sailors' Markers, quetzal landing sites, balloon
-        // stations, the bare-handed planting lesson, the master scroll book's counts, and the
-        // counters of rationed teleports spent today, since a day's allowance can be part
-        // spent before the plugin starts.
+        // The table's flags: Ates statues, Sailors' Markers, the Anglers' Retreat rowboat,
+        // quetzal landing sites, balloon stations, the bare-handed planting lesson, the master
+        // scroll book's counts, and the counters of rationed teleports spent today, since a
+        // day's allowance can be part spent before the plugin starts.
         IntStream flags = TABLE.stream()
                 .filter(row -> Set.of("varbit", "scroll", "daily").contains(row.text(0)))
                 .mapToInt(row -> row.integer(2));
@@ -215,10 +215,13 @@ public final class CapabilitySources {
         String quest;
         QuestStatus reached;
 
-        /** True when the player is seen short of the quest. An unread quest bars nothing. */
+        /**
+         * True when the player is seen short of the quest. An unread quest bars nothing. Not
+         * compared by ordinal, so reordering {@link QuestStatus} cannot change the answer.
+         */
         boolean bars(PlayerState state) {
             QuestStatus status = state.getQuests().get(quest);
-            return status != null && !hasReached(status, reached);
+            return status != null && (reached == QuestStatus.COMPLETED ? status != QuestStatus.COMPLETED : status == QuestStatus.NOT_STARTED);
         }
     }
 
@@ -318,23 +321,25 @@ public final class CapabilitySources {
 
     /**
      * A reading that rises when this teleport is used without leaving the bag: its cooldown's
-     * end moving on, or the master scroll book holding one fewer.
+     * end moving on, the master scroll book holding one fewer, or the day's uses counting up.
      */
     public static long useMark(Capability capability, PlayerState state) {
-        return cooldownEndsAt(capability, state) - storedInBook(capability, state);
+        int usesSpent = USES_SPENT_BY_VARBIT.entrySet().stream().filter(counter -> counter.getValue() == capability)
+                .mapToInt(counter -> state.getVarbits().getOrDefault(counter.getKey(), 0)).sum();
+        return cooldownEndsAt(capability, state) - storedInBook(capability, state) + usesSpent;
     }
 
     /**
-     * What the player packs for this capability: the master scroll book for a scroll it holds
-     * when the player owns none loose, or carries the book and no loose one; otherwise the
-     * capability itself. The counts outlast a lost book, so this relies on the scroll's
-     * detector, which refuses a stored scroll once the bank shows no book.
+     * What the player packs for this capability: the master scroll book for a scroll it holds,
+     * unless a loose one is already carried or the book is not seen and a loose one is owned;
+     * otherwise the capability itself. The counts outlast a lost book, so this relies on the
+     * scroll's detector, which refuses a stored scroll once the bank shows no book.
      */
     public static Capability packedAs(Capability capability, PlayerState state) {
         CarryItems.Carry loose = CarryItems.forCapability(capability);
-        boolean bookInHand = ItemCounts.countCarried(state, CarryItems.forCapability(Capability.MASTER_SCROLL_BOOK).getItemIds()[0]) > 0;
+        boolean bookOwned = ItemCounts.ownsAny(state, CarryItems.forCapability(Capability.MASTER_SCROLL_BOOK).getItemIds()[0]);
         return storedInBook(capability, state) > 0 && Arrays.stream(loose.getItemIds())
-                .noneMatch(id -> bookInHand ? ItemCounts.countCarried(state, id) > 0 : ItemCounts.ownsAny(state, id))
+                .noneMatch(id -> bookOwned ? ItemCounts.countCarried(state, id) > 0 : ItemCounts.ownsAny(state, id))
                 ? Capability.MASTER_SCROLL_BOOK : capability;
     }
 
@@ -870,14 +875,6 @@ public final class CapabilitySources {
             }
             return held.detect(state);
         };
-    }
-
-    /**
-     * Whether quest progress has got at least as far as a given point. Not compared by
-     * ordinal, so reordering {@link QuestStatus} cannot change the answer.
-     */
-    private static boolean hasReached(QuestStatus status, QuestStatus wanted) {
-        return wanted == QuestStatus.COMPLETED ? status == QuestStatus.COMPLETED : status != QuestStatus.NOT_STARTED;
     }
 
     private static Detector quest(String questName, String description) {

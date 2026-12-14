@@ -209,18 +209,6 @@ public final class InventorySim {
         }
 
         /**
-         * What a bank stop here costs in walked tiles, the floor change included, or
-         * {@link TravelOption#UNMEASURED} where the rung has no figure.
-         *
-         * <p>Offering a bank needs the figure, not the grade: {@link Arrival.BankProximity#FAR}
-         * spans banks on the way and banks that are an errand. Choosing where the trip
-         * breaks can work in grades.
-         */
-        public int bankCostInTiles() {
-            return bankTiles == TravelOption.UNMEASURED ? TravelOption.UNMEASURED : Arrival.BankProximity.costInTiles(bankTiles, bankUpstairs);
-        }
-
-        /**
          * Which bank the cheapest walked rung here goes to, or null when none was walked.
          *
          * <p>Non-null only when {@link #isBankMeasured()}: the name comes off the same rung
@@ -606,17 +594,19 @@ public final class InventorySim {
     /**
      * Whether this arrival's bank is worth putting a row in front of the player.
      *
-     * <p>A measured route is judged on its tiles against {@link #OFFERED_WITHIN_TILES},
-     * since the {@code FAR} grade spans banks on the way and banks that are an errand. An
-     * unmeasured bank is offered only when the arrival's constant says it is on the way,
-     * because that constant grades the whole arrival.
+     * <p>A measured route is judged on its walked tiles, the floor change included, against
+     * {@link #OFFERED_WITHIN_TILES}. Offering a bank needs the figure, not the grade: the
+     * {@code FAR} grade spans banks on the way and banks that are an errand, and choosing
+     * where the trip breaks can work in grades. An unmeasured bank is offered only when the
+     * arrival's constant says it is on the way, because that constant grades the whole
+     * arrival.
      *
      * <p>This narrows only what is <em>offered</em>. A forced break still uses
      * {@link #latestBankIn}, which may pick a real detour.
      */
     private static boolean offeredHere(Demand stop) {
-        int walked = stop.bankCostInTiles();
-        return walked == TravelOption.UNMEASURED ? stop.getBank().onTheWay() : walked <= OFFERED_WITHIN_TILES;
+        return stop.isBankMeasured() ? Arrival.BankProximity.costInTiles(stop.bankTiles, stop.bankUpstairs) <= OFFERED_WITHIN_TILES
+                : stop.getBank().onTheWay();
     }
 
     /**

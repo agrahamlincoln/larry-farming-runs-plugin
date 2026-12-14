@@ -80,7 +80,13 @@ public enum Capability {
     CONSTRUCTION_CAPE,
     HUNTER_CAPE,
     FISHING_CAPE,
+    /** The Hunter cape's teleport to the Feldip Hunter area, five a day with the Wilderness one. */
+    HUNTER_CAPE_FELDIP,
+    /** Teleports to the Pandemonium without limit. */
+    SAILING_CAPE,
     QUEST_CAPE,
+    /** Sold inside the Myths' Guild, where it teleports, so its owner may leave by the barrier. */
+    MYTHICAL_CAPE,
 
     // --- Jewellery and charged teleport items -------------------------------
     SKILLS_NECKLACE,
@@ -134,6 +140,7 @@ public enum Capability {
     WATSON_SCROLL,
     MOS_LE_HARMLESS_SCROLL,
     LUMBERYARD_SCROLL,
+    FELDIP_SCROLL,
     /**
      * The master scroll book, holding scrolls of any kind. Packed in place of a scroll the
      * book holds and the bag does not; never a rung on its own.
@@ -281,6 +288,12 @@ public enum Capability {
     DEEPFIN_POINT_DOCK,
     /** The amulet's Red Rock destination, opened the same way. */
     RED_ROCK_DOCK,
+    /** The rowboat between Anglers' Retreat and the shore west of Corsair Cove, once built. */
+    ANGLERS_RETREAT_ROWBOAT,
+    /** Cabin Boy Colin's ship from Rimmington to Corsair Cove. */
+    CORSAIR_COVE_SHIP,
+    /** The 10 Agility rocks from the Feldip Hills down to Corsair Cove. */
+    CORSAIR_COVE_ROCKS,
 
     // --- Player-owned house --------------------------------------------------
     // The house's town is a varbit (2187), readable anywhere. The portals, the spirit tree
@@ -418,8 +431,8 @@ public enum Capability {
     LOCUS_OASIS_PATCH,
 
     /**
-     * The Great Conch, which Troubled Tortugans opens partway through, when the player hands
-     * Floopa the bandage. Neither Varlamore nor the Sailing level for its dock is needed: a
+     * The Great Conch, which Troubled Tortugans opens partway through, when the player sails
+     * Floopa home and lands there. Neither Varlamore nor the Sailing level for its dock is needed: a
      * fairy ring and a charter both reach it.
      */
     GREAT_CONCH_ACCESS,

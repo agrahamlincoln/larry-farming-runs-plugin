@@ -92,10 +92,10 @@ public class FarmingAdvisorInfoBox extends InfoBox {
         for (FarmingRunStatus run : due) {
             appendLine(tooltip, "", run, " — ");
         }
-        FarmingRunStatus next = soonest(current);
-        if (next != null) {
-            appendLine(tooltip, "Next: ", next, " ");
-        }
+        // The pending run that finishes first; of two finishing together, the earlier listed.
+        current.stream().filter(run -> "PENDING".equals(run.getStatus()) && run.getReadyAtEpochSec() > 0)
+                .min(Comparator.comparingLong(FarmingRunStatus::getReadyAtEpochSec))
+                .ifPresent(next -> appendLine(tooltip, "Next: ", next, " "));
         tooltipCache = tooltip.toString();
     }
 
@@ -110,13 +110,6 @@ public class FarmingAdvisorInfoBox extends InfoBox {
     private static List<FarmingRunStatus> due(List<FarmingRunStatus> runs) {
         return runs == null ? List.of()
                 : runs.stream().filter(run -> "DUE".equals(run.getStatus())).collect(Collectors.toList());
-    }
-
-    /** The pending run that finishes first; of two finishing together, the earlier listed. */
-    private static FarmingRunStatus soonest(List<FarmingRunStatus> runs) {
-        return runs == null ? null : runs.stream()
-                .filter(run -> "PENDING".equals(run.getStatus()) && run.getReadyAtEpochSec() > 0)
-                .min(Comparator.comparingLong(FarmingRunStatus::getReadyAtEpochSec)).orElse(null);
     }
 
     /** True when at least one run is due; the plugin shows the box only then. */

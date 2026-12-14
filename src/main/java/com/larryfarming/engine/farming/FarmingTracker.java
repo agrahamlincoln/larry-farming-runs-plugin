@@ -332,7 +332,38 @@ public class FarmingTracker {
         int stage = decoded.getStage();
         int stages = decoded.getStages();
         int tickRate = decoded.tickRateMinutes();
-        long doneEstimate = finishWindowEnd(patch, obs);
+
+        // The finish window, both edges 0 when the patch carries no timer.
+        //
+        // Its far edge is the latest wall-clock second the patch's timer can still be running.
+        // Farm ticks fall on a global grid. Seeing stage N first at T0 puts the next tick in
+        // (T0, T0+rate], so T0 alone fixes this edge, and watching the patch longer cannot push
+        // it back.
+        //
+        // One exception: a sighting taken after the estimate expired, of a value that still
+        // has a tick ahead of it, proves the estimate wrong. Both edges are then re-measured
+        // from that sighting (see sightingPastTheEstimate). Otherwise the near edge would sit
+        // in the past and a crop seen growing would read as LIKELY_READY. This depends on the
+        // stored sighting, not the current second, so it holds while an open interface pauses
+        // the per-tick scan. While the player stands at such a patch the anchor advances a
+        // second per second, so the panel's countdown holds steady.
+        //
+        // Its near edge is the earliest wall-clock second the patch could already have
+        // finished. It is raised to the last sighting, because still seeing stage N at T1
+        // rules out the part of the window already gone by, and clamped to the far edge.
+        long latest = latestDone(obs);
+        long earliest = 0;
+        long doneEstimate = 0;
+        if (latest > 0) {
+            long outlived = sightingPastTheEstimate(patch, obs);
+            if (outlived > 0) {
+                doneEstimate = doneFrom(obs, outlived);
+                earliest = Math.min(earliestFrom(obs, outlived), doneEstimate);
+            } else {
+                doneEstimate = latest;
+                earliest = Math.min(Math.max(earliestFrom(obs, obs.firstSeenAtEpochSec), anchorFor(patch, obs)), latest);
+            }
+        }
 
         if (tickRate > 0) {
             long anchor = anchorFor(patch, obs);
@@ -350,34 +381,8 @@ public class FarmingTracker {
             }
         }
 
-        return new PatchPrediction(decoded.getCrop(), decoded.getState(), stage, stages, finishWindowStart(patch, obs), doneEstimate,
+        return new PatchPrediction(decoded.getCrop(), decoded.getState(), stage, stages, earliest, doneEstimate,
                 obs.observedAtEpochSec, decoded.isFellable(), obs.plantedAtEpochSec);
-    }
-
-    /**
-     * Far edge of one observation's finish window: the latest wall-clock second the
-     * patch's timer can still be running, or 0 when it carries no timer.
-     *
-     * <p>Farm ticks fall on a global grid. Seeing stage N first at T0 puts the next tick in
-     * (T0, T0+rate], so T0 alone fixes this edge, and watching the patch longer cannot push
-     * it back.
-     *
-     * <p>One exception: a sighting taken after the estimate expired, of a value that still
-     * has a tick ahead of it, proves the estimate wrong. The window is then re-measured from
-     * that sighting (see {@link #sightingPastTheEstimate}). This depends on the stored
-     * sighting, not the current second, so it holds while an open interface pauses the
-     * per-tick scan.
-     *
-     * <p>While the player stands at such a patch the anchor advances a second per second,
-     * so the panel's countdown holds steady.
-     */
-    private long finishWindowEnd(FarmingWorldMap.PatchDef patch, Observation obs) {
-        long latest = latestDone(obs);
-        if (latest <= 0) {
-            return 0;
-        }
-        long outlived = sightingPastTheEstimate(patch, obs);
-        return outlived > 0 ? doneFrom(obs, outlived) : latest;
     }
 
     /**
@@ -416,8 +421,8 @@ public class FarmingTracker {
     }
 
     /**
-     * The near edge measured from a given origin, on the arithmetic alone. Callers want
-     * {@link #finishWindowStart}, which also folds in what a later sighting proves.
+     * The near edge measured from a given origin, on the arithmetic alone. {@link #predict}
+     * also folds in what a later sighting proves.
      *
      * <p>With the farming beat pinned down this is the estimate itself. Without it, all
      * that is known is that the next tick falls somewhere in the tick-length window before
@@ -435,29 +440,6 @@ public class FarmingTracker {
             return latest - (tickOffsetResolutionSeconds - 1L);
         }
         return latest - (long) tickRate * 60L + 1L;
-    }
-
-    /**
-     * Near edge of one observation's finish window: the earliest wall-clock second the
-     * patch could already have finished, or 0 when it carries no timer.
-     *
-     * <p>Raised to the last sighting, because still seeing stage N at T1 rules out the
-     * part of the window already gone by. Clamped to the far edge.
-     *
-     * <p>Re-measured from the same origin as {@link #finishWindowEnd}. Otherwise, where a
-     * sighting has outlived the estimate, this edge would sit in the past and a crop seen
-     * growing would read as LIKELY_READY.
-     */
-    private long finishWindowStart(FarmingWorldMap.PatchDef patch, Observation obs) {
-        long latest = latestDone(obs);
-        if (latest <= 0) {
-            return 0;
-        }
-        long outlived = sightingPastTheEstimate(patch, obs);
-        if (outlived > 0) {
-            return Math.min(earliestFrom(obs, outlived), doneFrom(obs, outlived));
-        }
-        return Math.min(Math.max(earliestFrom(obs, obs.firstSeenAtEpochSec), anchorFor(patch, obs)), latest);
     }
 
     /**

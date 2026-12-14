@@ -66,19 +66,12 @@ public final class RunVariants {
      * @param variants every version of one run; never empty
      * @param openBook the book the player is on, which wins ties because a swap it does
      *                 not pay for is advice the player is right to ignore
+     * @param only when not null, the one book every variant is planned on: the book a trip
+     *             is walked on, which decides for every family on it
      * @param resolvers a cache of one resolver per book, since building one is the
      *                  expensive half of answering this and a schedule asks it repeatedly
      */
-    public static Choice best(List<FarmingRun> variants, PlayerState state, Spellbook openBook, FarmingInputs inputs,
-            Map<Spellbook, CapabilityResolver> resolvers) {
-        return bestOn(variants, state, openBook, null, inputs, resolvers);
-    }
-
-    /**
-     * The same, with every variant planned on {@code only} when it is not null: the book a
-     * trip is walked on, which decides for every family on it.
-     */
-    static Choice bestOn(List<FarmingRun> variants, PlayerState state, Spellbook openBook, Spellbook only, FarmingInputs inputs,
+    static Choice best(List<FarmingRun> variants, PlayerState state, Spellbook openBook, Spellbook only, FarmingInputs inputs,
             Map<Spellbook, CapabilityResolver> resolvers) {
         Choice best = null;
         for (FarmingRun run : variants) {

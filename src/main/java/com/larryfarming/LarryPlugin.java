@@ -293,9 +293,7 @@ public class LarryPlugin extends Plugin
 			}
 			loginSnapshotPending = true;
 			loginTickCounter = 0;
-			initializeQuestStates();
-			initializeXpTracking();
-			learnSeedNames();
+			readBaselines();
 		});
 	}
 
@@ -461,14 +459,9 @@ public class LarryPlugin extends Plugin
 			loginSnapshotPending = true;
 			loginTickCounter = 0;
 
-			clientThread.invokeLater(() ->
-			{
-				initializeQuestStates();
-				initializeXpTracking();
-				// Item compositions need the client thread. startUp makes the same call
-				// for a plugin enabled mid-session.
-				learnSeedNames();
-			});
+			// Item compositions need the client thread. startUp makes the same call for a
+			// plugin enabled mid-session.
+			clientThread.invokeLater(this::readBaselines);
 		}
 		else if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.HOPPING)
 		{
@@ -485,12 +478,29 @@ public class LarryPlugin extends Plugin
 		}
 	}
 
-	/** The baseline this class diffs against to spot a quest changing state. */
-	private void initializeQuestStates()
+	/**
+	 * The baselines this class diffs against to spot a quest changing state or a skill gaining
+	 * experience, and the seed names a Check listing is read by. Client thread.
+	 */
+	private void readBaselines()
 	{
 		previousQuestStates.clear();
 		// With no baseline, the poll records every quest's state and reports none.
 		pollQuestStates();
+		initializeXpTracking();
+		learnSeedNames();
+	}
+
+	@SuppressWarnings("deprecation") // Skill.OVERALL — no gameval replacement
+	private void initializeXpTracking()
+	{
+		for (Skill skill : Skill.values())
+		{
+			if (skill != Skill.OVERALL)
+			{
+				previousXp[skill.ordinal()] = client.getSkillExperience(skill);
+			}
+		}
 	}
 
 	/** A quest's state, or null for one that cannot be queried. */
@@ -503,19 +513,6 @@ public class LarryPlugin extends Plugin
 		catch (RuntimeException e)
 		{
 			return null;
-		}
-	}
-
-	@SuppressWarnings("deprecation") // Skill.OVERALL — no gameval replacement
-	private void initializeXpTracking()
-	{
-		for (Skill skill : Skill.values())
-		{
-			if (skill == Skill.OVERALL)
-			{
-				continue;
-			}
-			previousXp[skill.ordinal()] = client.getSkillExperience(skill);
 		}
 	}
 
@@ -590,7 +587,17 @@ public class LarryPlugin extends Plugin
 			PlayerState ps = stateEngine.getPlayerState();
 			for (int varbitId : WATCHED_VARBITS)
 			{
-				readVarbitIntoState(ps, varbitId);
+				// An id this client does not know is skipped: the plugin builds against a
+				// floating RuneLite release, so a newer varbit may be missing from the
+				// running client.
+				try
+				{
+					ps.getVarbits().put(varbitId, client.getVarbitValue(varbitId));
+				}
+				catch (IndexOutOfBoundsException e)
+				{
+					log.debug("Varbit {} does not exist in this client, skipping", varbitId);
+				}
 			}
 
 			// The scan writes the state directly, bypassing the engine's varbit events, so
@@ -675,24 +682,6 @@ public class LarryPlugin extends Plugin
 				return QuestStatus.NOT_STARTED;
 			default:
 				return null;
-		}
-	}
-
-	/**
-	 * Reads and stores one varbit.
-	 *
-	 * <p>An id this client does not know is skipped: the plugin builds against a floating
-	 * RuneLite release, so a newer varbit may be missing from the running client.
-	 */
-	private void readVarbitIntoState(PlayerState ps, int varbitId)
-	{
-		try
-		{
-			ps.getVarbits().put(varbitId, client.getVarbitValue(varbitId));
-		}
-		catch (IndexOutOfBoundsException e)
-		{
-			log.debug("Varbit {} does not exist in this client, skipping", varbitId);
 		}
 	}
 
@@ -1516,46 +1505,33 @@ public class LarryPlugin extends Plugin
 		{
 			if (slot.getId() != -1)
 			{
-				ItemComposition item = resolveCanonicalItem(slot.getId());
+				// The item's canonical form: a noted item's un-noted base, otherwise the item
+				// itself. A composition's id is the id it was asked for, so the result carries
+				// the base id. Noted items have their own ids, and the planner matches items by
+				// exact base id, so every snapshot must collapse notes to their base before
+				// reaching the player state.
+				//
+				// A bank placeholder passes through unresolved. Its id must reach the bank
+				// snapshot unchanged: the seed box and rune pouch are looked for in the bank by
+				// id regardless of quantity, so a resolved placeholder would read as a
+				// container the player still owns.
+				ItemComposition item = itemManager.getItemComposition(slot.getId());
+				if (item.getNote() != -1)
+				{
+					item = itemManager.getItemComposition(item.getLinkedNoteId());
+				}
 				itemStacks.add(new ItemStack(item.getId(), slot.getQuantity(), item.getName()));
-				rememberItemId(item);
+				// The name against its id, so a later chat line naming the item resolves to an
+				// id; see itemIdsByName. Placeholders are skipped: a bank placeholder reports
+				// the real item's name with its own id, which would overwrite a good entry with
+				// an id the player owns none of.
+				if (item.getPlaceholderTemplateId() == -1 && item.getName() != null && !item.getName().isEmpty())
+				{
+					itemIdsByName.put(item.getName().toLowerCase(Locale.ROOT), item.getId());
+				}
 			}
 		}
 		return itemStacks;
-	}
-
-	/**
-	 * Records an item's name against its id, so a later chat line naming it resolves to an
-	 * id. See {@link #itemIdsByName}.
-	 *
-	 * <p>Placeholders are skipped. A bank placeholder reports the real item's name with its
-	 * own id, which would overwrite a good entry with an id the player owns none of.
-	 */
-	private void rememberItemId(ItemComposition item)
-	{
-		if (item.getPlaceholderTemplateId() != -1 || item.getName() == null || item.getName().isEmpty())
-		{
-			return;
-		}
-		itemIdsByName.put(item.getName().toLowerCase(Locale.ROOT), item.getId());
-	}
-
-	/**
-	 * The item's canonical form: a noted item's un-noted base, otherwise the item itself.
-	 * A composition's id is the id it was asked for, so the result carries the base id.
-	 *
-	 * <p>Noted items have their own ids, and the planner matches items by exact base id, so
-	 * every snapshot must collapse notes to their base before reaching the player state.
-	 *
-	 * <p>A bank placeholder passes through unresolved, with quantity 0, which counts as
-	 * nothing. Its id must reach the bank snapshot unchanged: the seed box and rune pouch are
-	 * looked for in the bank by id regardless of quantity, so a resolved placeholder would
-	 * read as a container the player still owns.
-	 */
-	private ItemComposition resolveCanonicalItem(int itemId)
-	{
-		ItemComposition comp = itemManager.getItemComposition(itemId);
-		return comp.getNote() != -1 ? itemManager.getItemComposition(comp.getLinkedNoteId()) : comp;
 	}
 
 	// ---------------------------------------------------------------

@@ -70,9 +70,6 @@ final class StopRowWriter {
         // The hedge belongs to the route this row prints. A sibling's doubt is moot: an
         // arrival is one journey, so reaching it reaches every patch there.
         boolean uncertain = travel.isUncertain();
-        boolean anyWork = false;
-        boolean workedAreExtras = true;
-        boolean everyStopIsAnExtra = true;
         String note = "";
         CompostBins.Row bin = visiting ? CompostBins.rowAt(group, plans, inputs, state) : CompostBins.Row.NONE;
         for (int index : group) {
@@ -84,27 +81,24 @@ final class StopRowWriter {
                     patchesPerCrop.merge(crop, 1, Integer::sum);
                 }
             }
-            // Optional only when everything being worked here is optional. A required patch
-            // left growing contributes no work, so it does not count.
-            if (plan.isVisit()) {
-                anyWork = true;
-                workedAreExtras &= plan.getStop().isOptional();
-            }
-            everyStopIsAnExtra &= plan.getStop().isOptional();
-            String own = noteFor(plan, cropFor.get(index));
-            if (note.isEmpty() && !own.isEmpty()) {
-                note = own;
+            // A quiet aside, worth saying even about a confident visit: for a paced extra
+            // whose patch is unseen, the visit follows the crop's pacing rather than the
+            // patch. Once seen, the paced skip in StopSkipRules decides. Why a stop was
+            // skipped lives in StopPlan.getBecause() instead. What the stop is planting
+            // names the crop being paced.
+            Crop paced = cropFor.get(index).isEmpty() ? FixedCrops.cropFor(plan.getStop(), inputs.getPreferences(), state)
+                    : cropFor.get(index).get(0);
+            int everyNth = FarmingCatalogue.everyNthRun(plan.getStop(), paced);
+            if (note.isEmpty() && plan.isVisit() && everyNth > 1 && inputs.patchAt(plan.getStop().primaryPatch()) == null) {
+                note = "Planted once in " + everyNth + " herb runs.";
             }
         }
         // The allotments harvested into the bin replant with the rest, so a crop is planted in
         // one line. Last, so the row is still pictured by what the farm's other patches plant.
         bin.getFills().forEach(index -> cropFor.get(index).forEach(crop -> patchesPerCrop.merge(crop, 1, Integer::sum)));
-        // With no work, workedAreExtras is vacuously true, so every stop at the place
-        // answers. Not the lead: a seedless limpwurt skip outranks a growing herb.
-        boolean optional = anyWork ? workedAreExtras : everyStopIsAnExtra;
 
         List<FarmingPlantAdvice> plants = new ArrayList<>(patchesPerCrop.size());
-        patchesPerCrop.forEach((crop, patches) -> plants.add(new FarmingPlantAdvice(displayNameOf(crop), crop.getItemId(), patches)));
+        patchesPerCrop.forEach((crop, patches) -> plants.add(new FarmingPlantAdvice(displayNameOf(crop), crop.getItemId(), patches, false)));
 
         Map<PatchRef, Crop> felling = plants.isEmpty() ? Collections.emptyMap() : treesMakingWay();
         Map<PatchRef, Crop> diggingUp = visiting ? plantsComingOut() : Collections.emptyMap();
@@ -117,13 +111,26 @@ final class StopRowWriter {
         // closed at once starts rotting sooner.
         actions.addAll(0, bin.getLines());
         if (visiting) {
-            // Last, because the farmer protects what has gone in. The bag packs the same fee.
-            actions.addAll(payTheFarmer());
+            // Last, because the farmer protects what has gone in. Protection decides the
+            // payment from the same planting the bag reads, so the act and the packed fee
+            // always match.
+            for (int index : group) {
+                StopPlan plan = plans.get(index);
+                if (!plan.isVisit()) {
+                    continue;
+                }
+                Protection.Fee fee = Protection.paymentAt(plan.getStop(), cropFor.get(index).size(), state);
+                if (fee != null) {
+                    actions.add("Pay " + fee.farmer + " " + fee.amount + " " + fee.name.toLowerCase(Locale.ROOT) + " for " + fee.patches
+                            + (fee.patches == 1 ? " patch" : " patches"));
+                }
+            }
         }
         // The errand goes first: Jane names the next contract's crop, and planting the guild
         // patches before hearing her can fill the very patch it wants. The sentence is
         // borrowed from RunScheduler so the two never disagree.
-        if (visiting && anErrandIsBeingRun() && !theWorkLineAlreadySaysIt(waiting, patchesPerCrop.keySet())
+        if (visiting && visitsIn(group, plans).stream().anyMatch(plan -> plan.getStop().isErrand())
+                && !theWorkLineAlreadySaysIt(waiting, patchesPerCrop.keySet())
                 && !inputs.contractDetail().isEmpty() && !inputs.contractDetail().startsWith(RunScheduler.HERB_PATCH_WORK)) {
             actions.add(0, capitalise(inputs.contractDetail()));
         }
@@ -160,15 +167,9 @@ final class StopRowWriter {
                 // detail. From the lead, so heading and sentence describe the same patch.
                 .skipReason(visiting ? null : lead.getSkipReason()).subject(subjectOf(lead))
                 // The lead's clock, matching the rest of the heading.
-                .readyAtEpochSec(lead.getReadyAtEpochSec()).uncertain(uncertain).optional(optional)
-                .optionalReason(optional && lead.getStop().getOptionalReason() != null ? lead.getStop().getOptionalReason() : "")
+                .readyAtEpochSec(lead.getReadyAtEpochSec()).uncertain(uncertain)
                 .plants(plants).setAside(setAside).travelItemId(travelItemOf(travel)).travelSpriteId(travelSpriteOf(travel))
                 .landing(landingOf(travel)).note(note).assumption(visiting ? assumptionAt() : "").build();
-    }
-
-    /** Whether a stop being visited here is an errand rather than patch work. */
-    private boolean anErrandIsBeingRun() {
-        return visitsIn(group, plans).stream().anyMatch(plan -> plan.getStop().isErrand());
     }
 
     /** The stops at this arrival the player is visiting, in the arrival's order. */
@@ -223,9 +224,15 @@ final class StopRowWriter {
             // and "Harvest, replant irit" rather than leaving both to the planting line.
             String phrase;
             if (i == 0 && work.crop != null && unspoken.contains(work.crop)) {
-                phrase = sayItIsAreplacement(work, plants);
-                // Crossed off only for a harvest, which is the only act sayItIsAreplacement
-                // words as a felling, and only for as many trees as it claimed.
+                // The line for an arrival whose reason to exist is the replanting, not the
+                // fruit. Fruit on a tree will still be there next time, so the trip is for the
+                // better tree going in. The line reads as a tree picked clean does, from
+                // sayItMustComeDown: fruit or none, the tree comes down. The planting keeps its
+                // own line unless the same crop goes back in.
+                phrase = work.act != PatchWork.Act.HARVEST ? work.word()
+                        : sayItMustComeDown(Collections.nCopies(work.count, work.crop), gardenerClears(work.crop), plants);
+                // Crossed off only for a harvest, which is the only act worded as a felling,
+                // and only for as many trees as it claimed.
                 if (work.act == PatchWork.Act.HARVEST) {
                     for (int spoken = 0; spoken < work.count; spoken++) {
                         unspoken.remove(work.crop);
@@ -385,39 +392,6 @@ final class StopRowWriter {
 
     /** Said before a belladonna harvest: bare hands cannot pick nightshade. */
     static final String GLOVES_FOR_NIGHTSHADE = "Wear gloves to pick the nightshade";
-
-    /**
-     * The protection payment at this arrival, worded for the row. {@link Protection} decides
-     * it from the same planting the bag reads, so the act and the packed fee always match.
-     */
-    private List<String> payTheFarmer() {
-        List<String> lines = new ArrayList<>(1);
-        for (int index : group) {
-            StopPlan plan = plans.get(index);
-            if (!plan.isVisit()) {
-                continue;
-            }
-            Protection.Fee fee = Protection.paymentAt(plan.getStop(), cropFor.get(index).size(), state);
-            if (fee != null) {
-                lines.add("Pay " + fee.farmer + " " + fee.amount + " " + fee.name.toLowerCase(Locale.ROOT) + " for " + fee.patches
-                        + (fee.patches == 1 ? " patch" : " patches"));
-            }
-        }
-        return lines;
-    }
-
-    /**
-     * The line for an arrival whose reason to exist is the replanting, not the fruit.
-     *
-     * <p>Fruit on a tree will still be there next time, so the trip is for the better tree
-     * going in. The line reads as a tree picked clean does, from {@link #sayItMustComeDown}:
-     * fruit or none, the tree comes down. The planting keeps its own line unless the same
-     * crop goes back in.
-     */
-    private String sayItIsAreplacement(Work work, List<FarmingPlantAdvice> plants) {
-        return work.act != PatchWork.Act.HARVEST ? work.word()
-                : sayItMustComeDown(Collections.nCopies(work.count, work.crop), gardenerClears(work.crop), plants);
-    }
 
     /**
      * The trees at this arrival that a sapling is going in place of, by their patch.
@@ -654,20 +628,16 @@ final class StopRowWriter {
         if (name.equalsIgnoreCase(kind)) {
             return name + " patch";
         }
-        return compassPoint(name) + " " + kind;
+        // "North West" as the game writes a direction: "North-west". Other names unchanged.
+        String[] words = name.split(" ");
+        boolean direction = words.length == 2 && (words[0].equals("North") || words[0].equals("South"))
+                && (words[1].equals("East") || words[1].equals("West"));
+        return (direction ? words[0] + "-" + words[1].toLowerCase(Locale.ROOT) : name) + " " + kind;
     }
 
     /** A patch kind as a player says it: "hardwood tree", "allotment". */
     static String kindOf(PatchType type) {
         return type.name().toLowerCase(Locale.ROOT).replace('_', ' ');
-    }
-
-    /** "North West" as the game writes a direction: "North-west". Other names unchanged. */
-    private static String compassPoint(String name) {
-        String[] words = name.split(" ");
-        boolean direction = words.length == 2 && (words[0].equals("North") || words[0].equals("South"))
-                && (words[1].equals("East") || words[1].equals("West"));
-        return direction ? words[0] + "-" + words[1].toLowerCase(Locale.ROOT) : name;
     }
 
     /**
@@ -713,27 +683,6 @@ final class StopRowWriter {
         List<PatchType> worked = new ArrayList<>();
         visits.forEach(plan -> worked.add(plan.getStop().patchType()));
         return planner.planArrival(lead.getStop(), worked, state, reached, mayStandHere, start);
-    }
-
-    /**
-     * A quiet aside about this stop, worth saying even about a confident visit. Why a stop
-     * was skipped lives in {@link StopPlan#getBecause()} instead.
-     *
-     * <p>Two sources, joined when both apply: the stop's own caveat from the catalogue, and,
-     * for a paced extra whose patch is unseen, a note that the visit follows the crop's
-     * pacing rather than the patch. Once seen, {@link StopSkipRules#skipIfStillGrowing}
-     * decides.
-     *
-     * @param planted what the stop is planting, which names the crop being paced
-     */
-    private String noteFor(StopPlan plan, List<Crop> planted) {
-        RunStop stop = plan.getStop();
-        Crop crop = planted.isEmpty() ? FixedCrops.cropFor(stop, inputs.getPreferences(), state) : planted.get(0);
-        int everyNth = FarmingCatalogue.everyNthRun(stop, crop);
-        if (plan.isVisit() && everyNth > 1 && inputs.patchAt(stop.primaryPatch()) == null) {
-            return "Planted once in " + everyNth + " herb runs.";
-        }
-        return "";
     }
 
     /**

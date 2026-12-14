@@ -139,17 +139,6 @@ public class FarmingStopAdvice {
      */
     boolean uncertain;
 
-    /** True for the extras the default route weaves in rather than parts of the route. */
-    boolean optional;
-
-    /**
-     * Why this one is optional, as the catalogue words it: "Grows more slowly than a herb
-     * run comes round". Empty for a stop that is simply part of the route.
-     *
-     * <p>Kept out of {@link #getBecause()}, which for a visited stop holds the route.
-     */
-    String optionalReason;
-
     /**
      * What to plant at this stop, one entry per crop (see {@link FarmingPlantAdvice}). Empty
      * when nothing goes in the ground here.

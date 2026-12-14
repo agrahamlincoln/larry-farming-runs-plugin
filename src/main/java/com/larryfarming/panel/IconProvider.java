@@ -300,19 +300,9 @@ public class IconProvider
 			return null;
 		}
 		ImageIcon icon = new ImageIcon(sprite);
-		styleWhenLoaded(icon, sprite, style);
-		return icon;
-	}
-
-	/**
-	 * Gives the icon its sprite styled, now or once its pixels arrive.
-	 *
-	 * <p>Resizing and greyscaling read pixels an AsyncBufferedImage does not have yet, so
-	 * styling waits for the load. It restyles the same ImageIcon in place because labels
-	 * already hold this instance. Replacing it would leave a greyed item in full colour.
-	 */
-	private void styleWhenLoaded(ImageIcon icon, BufferedImage sprite, UnaryOperator<BufferedImage> style)
-	{
+		// Resizing and greyscaling read pixels an AsyncBufferedImage does not have yet, so
+		// styling waits for the load. It restyles the same ImageIcon in place because labels
+		// already hold this instance. Replacing it would leave a greyed item in full colour.
 		if (sprite instanceof AsyncBufferedImage)
 		{
 			AsyncBufferedImage async = (AsyncBufferedImage) sprite;
@@ -326,6 +316,7 @@ public class IconProvider
 		{
 			icon.setImage(style.apply(sprite));
 		}
+		return icon;
 	}
 
 	/**

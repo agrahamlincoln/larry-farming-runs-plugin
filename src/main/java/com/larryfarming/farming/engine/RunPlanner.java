@@ -30,21 +30,6 @@ public final class RunPlanner {
     }
 
     /**
-     * The resolver a stop may be asked with.
-     *
-     * <p>Position answers only for the stop the player is heading to. A route that is free
-     * from where they stand now is not free from where they will stand twenty minutes into
-     * the trip, so answering a later stop from position would drop a teleport they need
-     * from the packing list. See {@link CapabilityResolver#blindToPosition()}.
-     *
-     * <p>It also takes the walk limit of the stop's run, read from its patch type: the runs
-     * that grow slowly (trees, Hespori and anima) allow their own.
-     */
-    private CapabilityResolver resolverFor(RunStop stop, boolean mayStandHere) {
-        return (mayStandHere ? resolver : blind).limitedFor(stop.patchType());
-    }
-
-    /**
      * Plans every stop on a run, in the catalogue's order.
      *
      * <p>Stops are planned in sequence because a later rung can depend on an earlier stop
@@ -162,11 +147,26 @@ public final class RunPlanner {
      * @param start what the previous stop already gives this one, or null for nothing
      */
     StopPlan planStop(RunStop stop, PlayerState state, Map<PatchRef, CapabilityState> reached, boolean mayStandHere, Start start) {
-        StopPlan shutOut = shutOut(stop, state);
-        if (shutOut != null) {
-            return shutOut;
+        // A stop the player cannot work whatever route they hold. Checked before the chain:
+        // Weiss is reached by an icy basalt, whose requirement knows nothing of the fire of
+        // nourishment the patch needs, so the chain alone would never report the gate. Only a
+        // certain LACK shuts a stop out, and the reason comes from the gate, not from a rung.
+        if (stop.getAccessGate() != null) {
+            CapabilityVerdict access = resolver.resolve(stop.getAccessGate(), state);
+            if (access.getState() == CapabilityState.LACK) {
+                // The gate's own words, unprefixed: the heading already says "no way in".
+                return new StopPlan(stop, StopPlan.Outcome.UNREACHABLE, null, CapabilityState.LACK, access.getBecause(),
+                        FarmingSkipReason.NO_ROUTE, 0L, Collections.emptySet(), null);
+            }
         }
-        CapabilityResolver asked = resolverFor(stop, mayStandHere);
+        // Position answers only for the stop the player is heading to. A route that is free
+        // from where they stand now is not free from where they will stand twenty minutes into
+        // the trip, so answering a later stop from position would drop a teleport they need
+        // from the packing list. See CapabilityResolver#blindToPosition().
+        //
+        // The resolver also takes the walk limit of the stop's run, read from its patch type:
+        // the runs that grow slowly (trees, Hespori and anima) allow their own.
+        CapabilityResolver asked = (mayStandHere ? resolver : blind).limitedFor(stop.patchType());
         // A player already standing at the patches has made the run, however long it was.
         if (mayStandHere && state != null && stop.isIn(state.getRegionId())) {
             asked = asked.limitingWalks(Integer.MAX_VALUE);
@@ -359,7 +359,11 @@ public final class RunPlanner {
      */
     private TravelOption bestGuess(List<TravelOption> ladder, PlayerState state,
             Map<PatchRef, CapabilityState> reached, CapabilityResolver asked) {
-        Map<PatchRef, CapabilityState> asIfSettled = asIfThoseVisitsHold(reached);
+        // The reached set with every uncertain visit read as though it had happened, to
+        // separate a doubt a rung inherited from one it owns. Absent patches stay absent: a
+        // stop the run is not making is a LACK, not a maybe.
+        Map<PatchRef, CapabilityState> asIfSettled = new LinkedHashMap<>(reached);
+        asIfSettled.replaceAll((patch, held) -> held == CapabilityState.UNKNOWN ? CapabilityState.HAVE : held);
         TravelOption independent = null;
         for (TravelOption option : ladder) {
             if (option.isCertainOnly()) {
@@ -377,42 +381,6 @@ public final class RunPlanner {
             }
         }
         return independent;
-    }
-
-    /**
-     * The reached set with every uncertain visit read as though it had happened, used to
-     * separate a doubt a rung inherited from one it owns. Absent patches stay absent: a
-     * stop the run is not making is a {@code LACK}, not a maybe.
-     */
-    private static Map<PatchRef, CapabilityState> asIfThoseVisitsHold(Map<PatchRef, CapabilityState> reached) {
-        if (reached == null || reached.isEmpty()) {
-            return reached;
-        }
-        Map<PatchRef, CapabilityState> settled = new LinkedHashMap<>(reached);
-        settled.replaceAll((patch, held) -> held == CapabilityState.UNKNOWN ? CapabilityState.HAVE : held);
-        return settled;
-    }
-
-    /**
-     * A stop the player cannot work whatever route they hold, or null when the place is
-     * open to them or we cannot tell.
-     *
-     * <p>Checked before the chain. Weiss is reached by an icy basalt, whose requirement
-     * knows nothing of the fire of nourishment the patch needs, so the chain alone would
-     * never report the gate. Only a certain {@code LACK} shuts a stop out, and the reason
-     * comes from the gate rather than from a rung.
-     */
-    private StopPlan shutOut(RunStop stop, PlayerState state) {
-        if (stop.getAccessGate() == null) {
-            return null;
-        }
-        CapabilityVerdict access = resolver.resolve(stop.getAccessGate(), state);
-        if (access.getState() != CapabilityState.LACK) {
-            return null;
-        }
-        // The gate's own words, unprefixed: the heading already says "no way in".
-        return new StopPlan(stop, StopPlan.Outcome.UNREACHABLE, null, CapabilityState.LACK, access.getBecause(),
-                FarmingSkipReason.NO_ROUTE, 0L, Collections.emptySet(), null);
     }
 
     /**
@@ -453,14 +421,20 @@ public final class RunPlanner {
      * player whether that stop will happen.
      */
     private static String sayWhatItLeansOn(String because, TravelOption option, Map<PatchRef, CapabilityState> reached) {
-        if (reached == null || because == null) {
+        if (because == null) {
             return because;
         }
         for (PatchRef patch : option.getRequires().leafPatches()) {
             if (reached.get(patch) != CapabilityState.UNKNOWN) {
                 continue;
             }
-            String name = nameOf(patch);
+            // The patch as the player would say it: "Falador tree", "Gnome Stronghold fruit
+            // tree". PatchRef.getLabel() prints the enum spelling ("Falador TREE"), and
+            // StopRowWriter.patchLabel drops the location, which this sentence needs.
+            // Hespori is a name, so it keeps its capital.
+            FarmingWorldMap.PatchDef def = patch.resolve();
+            String name = def == null ? patch.getLabel() : def.getLocation() + " "
+                    + (def.getType() == PatchType.HESPORI ? "Hespori" : StopRowWriter.kindOf(def.getType()));
             // Don't name the patch twice when the rung already does ("Run north-west from
             // the Falador tree patch").
             // A rung written as sentences gets a sentence; a bare clause gets a clause.
@@ -470,22 +444,6 @@ public final class RunPlanner {
             return because.contains(name) ? because + ", if you stopped there" : because + ", if you stopped at the " + name + " patch";
         }
         return because;
-    }
-
-    /**
-     * A patch as the player would say it: "Falador tree", "Gnome Stronghold fruit tree".
-     * {@code PatchRef.getLabel()} prints the enum spelling ("Falador TREE"), and
-     * {@code StopRowWriter.patchLabel} drops the location, which this sentence needs.
-     */
-    private static String nameOf(PatchRef patch) {
-        FarmingWorldMap.PatchDef def = patch.resolve();
-        if (def == null) {
-            return patch.getLabel();
-        }
-        // Hespori is a name, so it keeps its capital.
-        String kind = def.getType() == PatchType.HESPORI ? "Hespori"
-                : StopRowWriter.kindOf(def.getType());
-        return def.getLocation() + " " + kind;
     }
 
     /**

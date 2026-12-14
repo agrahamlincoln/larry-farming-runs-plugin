@@ -146,12 +146,8 @@ public class FarmingPlannerPersistence {
         if (!house.isScanned()) {
             put(KEY_HOUSE, null);
         } else {
-            List<String> names = new ArrayList<>();
-            for (HouseFeature feature : house.getBuilt()) {
-                names.add(feature.name());
-            }
-            names.add(SCANNER_ENTRY + house.getScanner());
-            put(KEY_HOUSE, house.getScannedAtEpochSec() + ":" + String.join(",", names));
+            put(KEY_HOUSE, house.getScannedAtEpochSec() + ":" + house.getBuilt().stream().map(feature -> feature.name() + ",")
+                    .collect(Collectors.joining()) + SCANNER_ENTRY + house.getScanner());
         }
         if (!house.isNexusRead() && house.getAttuned().isEmpty()) {
             put(KEY_HOUSE_NEXUS, null);

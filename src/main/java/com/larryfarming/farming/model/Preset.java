@@ -54,16 +54,6 @@ public final class Preset {
     private final int goodSeedsPerRun;
 
     /**
-     * Whether the Farming Guild herb patch is kept out of herb runs. Its yield bonus goes to
-     * contracts instead, which pay in seed packs.
-     *
-     * <p>Needs no level gate. The patch stands in the guild's west wing, which opens at 65
-     * Farming (62 with a boost), and every herb contract also needs 65, boostable. So no
-     * player reaches the patch before the contracts can use it.
-     */
-    private final boolean guildHerbPatchReserved;
-
-    /**
      * Whether a ticked magic goes only to the Falador tree patch once the elite Falador
      * diary protects it, while every other tree patch takes the ticked trees below magic.
      * Before the diary a ticked magic is planted at every tree patch.
@@ -96,7 +86,6 @@ public final class Preset {
         herbsKeptForContracts = setOf(row.of("herbsKeptForContracts"), Crop.class);
         herbCutoff = row.of("herbCutoff").constant(Crop.class, 1);
         goodSeedsPerRun = row.of("goodSeedsPerRun").integer(1);
-        guildHerbPatchReserved = row.of("guildHerbPatchReserved").flag(1, YES);
         magicAtFaladorWithEliteDiary = row.of("magicAtFaladorWithEliteDiary").flag(1, YES);
         treesOn = setOf(row.of("treesOn"), Crop.class);
         switchedOn = setOf(row.of("switchedOn"), Crop.class);

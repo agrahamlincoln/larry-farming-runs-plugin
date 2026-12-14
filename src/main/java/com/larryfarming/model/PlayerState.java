@@ -19,18 +19,19 @@ import lombok.Setter;
  */
 public class PlayerState {
     @Getter
-    private final Map<Skill, SkillState> skills;
+    private final Map<Skill, SkillState> skills = new EnumMap<>(Skill.class);
+    /** Concurrent: the panel reads quest completion on the EDT while the client thread writes it. */
     @Getter
-    private final Map<String, QuestStatus> quests;
+    private final Map<String, QuestStatus> quests = new ConcurrentHashMap<>();
     @Getter
-    private List<ItemStack> inventory;
+    private List<ItemStack> inventory = new ArrayList<>();
     @Getter
-    private final Map<EquipmentSlot, ItemStack> equipment;
+    private final Map<EquipmentSlot, ItemStack> equipment = new EnumMap<>(EquipmentSlot.class);
     /** Quest stage counters, by quest name, for quests whose stage gates a route. */
     @Getter
-    private final Map<String, Integer> questProgress;
+    private final Map<String, Integer> questProgress = new ConcurrentHashMap<>();
     @Getter
-    private List<ItemStack> bank;
+    private List<ItemStack> bank = new ArrayList<>();
     @Getter
     @Setter
     private Instant bankLastSeen;
@@ -78,15 +79,6 @@ public class PlayerState {
     private transient Integer regionId;
 
     public PlayerState() {
-        this.skills = new EnumMap<>(Skill.class);
-        // Concurrent: the panel reads quest completion on the EDT while the client thread
-        // writes it.
-        this.quests = new ConcurrentHashMap<>();
-        this.inventory = new ArrayList<>();
-        this.equipment = new EnumMap<>(EquipmentSlot.class);
-        this.questProgress = new ConcurrentHashMap<>();
-        this.bank = new ArrayList<>();
-
         // Hitpoints starts at 10 / 1,154 XP; every other skill at 1 / 0.
         for (Skill skill : Skill.values()) {
             skills.put(skill, skill == Skill.HITPOINTS ? new SkillState(10, 1154) : new SkillState(1, 0));

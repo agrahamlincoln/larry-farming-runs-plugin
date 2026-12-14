@@ -70,10 +70,14 @@ final class RunPlanning {
         // Read once so the quota and the allocation below rank patches the same way.
         int[] walk = CropAssigner.walkPositions(plans, tripBook);
 
-        // Counts only patches worth a good seed, which enforces the reserved band: the
-        // contract's guild patch is its own whole family, so assignCrops would otherwise
-        // give it the top seat and the player's best herb.
-        int rotationPatches = countRotationPatches(plans, state, inputs);
+        List<PatchRef> rotation = visitedRotation(plans);
+        // The patches this run's rotation has to fill: the ones being planted today that do
+        // not name their own crop, counted over visited stops, in patches. Counts only
+        // patches worth a good seed, which enforces the reserved band: the contract's guild
+        // patch is its own whole family, so assignCrops would otherwise give it the top seat
+        // and the player's best herb.
+        int rotationPatches = (int) rotation.stream().filter(ref -> !CropAssigner.heldForTheNextContract(ref, state)
+                && CropAssigner.contractedInto(ref, state, inputs) == null).count();
         // Taken before the rotation draws, so the guild's seed is not also offered to a
         // herb patch. A trip takes it earlier still, in takeTheContractsSeedFirst.
         if (!contractSeedTaken) {
@@ -86,15 +90,29 @@ final class RunPlanning {
         // A player who puts the best seeds everywhere has no quota: every patch worth a good
         // seed takes one. The reserved guild patch still is not, so it keeps the filler.
         int quota = FarmingCatalogue.seedPolicy().getGoodSeedsPerRun();
-        int goodPatches = Math.min(countGoodHomes(plans), inputs.getPreferences().plantsBestSeedsEverywhere() ? rotationPatches
+        // The good end is sized against the rotation patches a good seed may go in, every one
+        // not reserved for contracts, and not against the whole rotation. The Farming Guild
+        // herb patch is the contract's entire family, so PatchPriority's ranking alone would
+        // still put it first within that family. None means the contract, which draws from
+        // the filler end.
+        int goodHomes = (int) rotation.stream().filter(ref -> !PatchPriority.isReservedForContracts(ref)).count();
+        int goodPatches = Math.min(goodHomes, inputs.getPreferences().plantsBestSeedsEverywhere() ? rotationPatches
                 : quota - CropAssigner.goodSeatsSpent(plans, state, inputs, quota, walk));
         // A run naming its own seeds (every tree run) gets a ranked ladder, not the herb
         // rotation. Only the rotation draws from the shared stock: a tree run's ladder
         // covers one patch type, so two tree families never compete for a sapling. A patch
         // a diary claims takes its crop in assignCrops, outside the ladder.
+        //
+        // The ladder is sized to the patches being planted today, each needing seeds, less
+        // those a diary claims. Patches, not stops: a stop is a visit, and Fossil Island is
+        // three hardwood patches reached by one journey.
         SeedPlan seeds = run.getSeedPatchType() == null ? SeedSelector.select(inputs.getPreferences(), goodPatches,
                         rotationPatches - goodPatches, rotationStock) : SeedSelector.forPreference(inputs.getPreferences(),
-                        run.getSeedPatchType(), state, countPlanting(plans) - countDiaryClaims(plans, state, inputs),
+                        run.getSeedPatchType(), state,
+                        plans.stream().filter(plan -> plan.isVisit() && plan.getStop().isPlanting())
+                                .mapToInt(plan -> plan.getStop().getPatches().size()).sum()
+                                - (int) rotation.stream().filter(patch -> DiaryPlantings.claimedBy(patch, state,
+                                        inputs.getPreferences()) != null).count(),
                         DiaryPlantings.withheld(state, inputs.getPreferences()));
 
         // Dealt in walk order, or a seed box lands seeds elsewhere. plantedIn records the
@@ -102,26 +120,17 @@ final class RunPlanning {
         // the trees in the other two patches to come down.
         Map<PatchRef, Crop> plantedIn = new HashMap<>();
         List<List<Crop>> cropFor = CropAssigner.assignCrops(plans, seeds, state, inputs, walk, plantedIn);
-        List<StopPlan> settled = replanWhatLeanedOnAstopThatLeft(
-                StopSkipRules.dropStopsTheSeedsRanOutBefore(plans, cropFor, inputs), planner, state);
-        return new RunPlan(run, settled, cropsWithoutTheStopsThatLeft(settled, cropFor), plantedIn);
-    }
-
-    /**
-     * Routes re-decided against the run the player is actually walking, for rungs that lean
-     * on another stop.
-     *
-     * <p>{@link RunPlanner#plan} answers "have we been there" from every stop it routed, but
-     * stops have since been dropped for what is in their ground. A rung riding the Grand
-     * Tree's spirit tree is wrong once that still-growing patch is no longer a stop.
-     *
-     * <p>Only visits that {@link #wantsReplanning} are re-asked; a stop skipped for its
-     * ground stays skipped. Walked in order with the reached set rebuilt as it goes, so a
-     * rung is never satisfied by a later stop. One pass, not to a fixed point: no chain in
-     * the catalogue is three deep.
-     */
-    private static List<StopPlan> replanWhatLeanedOnAstopThatLeft(List<StopPlan> plans, RunPlanner planner, PlayerState state) {
-        List<StopPlan> settled = new ArrayList<>(plans);
+        // Routes re-decided against the run the player is actually walking, for rungs that
+        // lean on another stop. RunPlanner#plan answers "have we been there" from every stop
+        // it routed, but stops have since been dropped for what is in their ground. A rung
+        // riding the Grand Tree's spirit tree is wrong once that still-growing patch is no
+        // longer a stop.
+        //
+        // Only visits that wantsReplanning are re-asked; a stop skipped for its ground stays
+        // skipped. Walked in order with the reached set rebuilt as it goes, so a rung is never
+        // satisfied by a later stop. One pass, not to a fixed point: no chain in the
+        // catalogue is three deep.
+        List<StopPlan> settled = new ArrayList<>(StopSkipRules.dropStopsTheSeedsRanOutBefore(plans, cropFor, inputs));
         Map<PatchRef, CapabilityState> reached = new LinkedHashMap<>();
         RunPlanner.Allowance allowance = new RunPlanner.Allowance();
         for (int index = 0; index < settled.size(); index++) {
@@ -129,7 +138,7 @@ final class RunPlanning {
             allowance.spendOn(settled.get(index));
             RunPlanner.stood(reached, settled.get(index));
         }
-        return settled;
+        return new RunPlan(run, settled, cropsWithoutTheStopsThatLeft(settled, cropFor), plantedIn);
     }
 
     /**
@@ -272,28 +281,6 @@ final class RunPlanning {
         return cooldowns;
     }
 
-    /**
-     * Patches being planted today, each needing seeds.
-     *
-     * <p>Patches, not stops: a stop is a <em>visit</em>, and Fossil Island is three hardwood
-     * patches reached by one journey.
-     */
-    private static int countPlanting(List<StopPlan> plans) {
-        int count = 0;
-        for (StopPlan plan : plans) {
-            if (plan.isVisit() && plan.getStop().isPlanting()) {
-                count += plan.getStop().getPatches().size();
-            }
-        }
-        return count;
-    }
-
-    /** Patches being planted today that a diary claims, out of {@link #countPlanting}. */
-    private static int countDiaryClaims(List<StopPlan> plans, PlayerState state, FarmingInputs inputs) {
-        return (int) visitedRotation(plans).stream().filter(patch -> DiaryPlantings.claimedBy(patch, state,
-                        inputs.getPreferences()) != null).count();
-    }
-
     /** The patches of the visited stops that plant from a seed list, not one fixed crop. */
     private static List<PatchRef> visitedRotation(List<StopPlan> plans) {
         List<PatchRef> patches = new ArrayList<>();
@@ -303,18 +290,6 @@ final class RunPlanning {
             }
         }
         return patches;
-    }
-
-    /**
-     * Patches this run's rotation has to fill: the ones being planted today that do not
-     * name their own crop.
-     *
-     * <p>Counted over visited stops, in patches, as {@link #countPlanting} is. Contract
-     * patches are excluded.
-     */
-    private static int countRotationPatches(List<StopPlan> plans, PlayerState state, FarmingInputs inputs) {
-        return (int) visitedRotation(plans).stream().filter(ref -> !CropAssigner.heldForTheNextContract(ref, state)
-                        && CropAssigner.contractedInto(ref, state, inputs) == null).count();
     }
 
     /**
@@ -382,17 +357,5 @@ final class RunPlanning {
             }
         }
         return patches;
-    }
-
-    /**
-     * Rotation patches a good seed may go in: every one not reserved for contracts.
-     *
-     * <p>The good end is sized against this, not the whole rotation. The Farming Guild herb
-     * patch is the contract's entire family, so {@link PatchPriority}'s ranking alone would
-     * still put it first within that family. Zero here means the contract, which draws from
-     * the filler end.
-     */
-    private static int countGoodHomes(List<StopPlan> plans) {
-        return (int) visitedRotation(plans).stream().filter(ref -> !PatchPriority.isReservedForContracts(ref)).count();
     }
 }

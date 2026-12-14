@@ -30,25 +30,19 @@ final class SettingGrid
 		List<SettingSquare> squares = new ArrayList<>(choices.size());
 		for (FarmingSettingChoice choice : choices)
 		{
-			squares.add(toggle(choice, icons, send));
+			SettingSquare square = square(choice, icons);
+			if (!choice.isLocked())
+			{
+				PanelText.onLeftClick(square, () ->
+				{
+					boolean on = !square.isOn();
+					square.setOn(on);
+					send.accept(choice.getKey(), String.valueOf(on));
+				});
+			}
+			squares.add(square);
 		}
 		return grid(squares, icons);
-	}
-
-	/** One tick square, flipping itself on a click and sending its new state. */
-	private static SettingSquare toggle(FarmingSettingChoice choice, IconProvider icons, BiConsumer<String, String> send)
-	{
-		SettingSquare square = square(choice, icons);
-		if (!choice.isLocked())
-		{
-			PanelText.onLeftClick(square, () ->
-			{
-				boolean on = !square.isOn();
-				square.setOn(on);
-				send.accept(choice.getKey(), String.valueOf(on));
-			});
-		}
-		return square;
 	}
 
 	/**

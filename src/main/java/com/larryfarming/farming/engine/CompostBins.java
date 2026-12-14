@@ -199,7 +199,8 @@ final class CompostBins {
         // The bucket holds one kind at a time: what it holds now, then what the bins put in it.
         Crop into = compost.getBucketKind();
         for (Farm farm : order) {
-            if (!worked(farm, inputs.getPreferences(), quiet)) {
+            // Larry works a farm's bin only while some allotment there composts.
+            if (farm.getAllotments().values().stream().noneMatch(site -> composts(site, inputs.getPreferences(), quiet))) {
                 continue;
             }
             PatchPrediction seen = inputs.patchAt(farm.getBin());
@@ -449,11 +450,6 @@ final class CompostBins {
             doses += (i + 1) * (carried ? ItemCounts.countCarried(state, POTIONS[i]) : ItemCounts.countOwned(state, POTIONS[i]));
         }
         return doses;
-    }
-
-    /** Whether Larry works this farm's bin: some allotment there {@link #composts}. */
-    private static boolean worked(Farm farm, FarmingPreferences prefs, Set<String> quiet) {
-        return farm.getAllotments().values().stream().anyMatch(site -> composts(site, prefs, quiet));
     }
 
     /**

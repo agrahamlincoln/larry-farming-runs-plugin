@@ -33,14 +33,18 @@ GHOMMALS_HILT_1	Ghommal's hilt	25926 25928 25930 25932 25934 25936 27550 27551 2
 GHOMMALS_HILT_3	Ghommal's hilt 3	25930 25932 25934 25936 27550 27551 27552 27553	CA_OFFHAND_HARD CA_OFFHAND_ELITE CA_OFFHAND_MASTER CA_OFFHAND_GRANDMASTER INFERNAL_DEFENDER_GHOMMAL_5 INFERNAL_DEFENDER_GHOMMAL_5_TROUVER INFERNAL_DEFENDER_GHOMMAL_6 INFERNAL_DEFENDER_GHOMMAL_6_TROUVER	-
 
 # Skill capes, in both the plain and trimmed forms. The max cape, in its inventory and worn
-# forms, gives the Farming Guild, Fishing Guild, Hunter Guild, house and house portal
-# teleports, so it counts for those four capes. Its variants (infernal, Ardougne and the
-# rest) keep none of them (wiki "Max cape", Teleportation options and Variants).
+# forms, gives the Farming Guild, Fishing Guild, Hunter Guild, Feldip Hunter area,
+# Pandemonium, house and house portal teleports, so it counts for those capes. Its variants
+# (infernal, Ardougne and the rest) keep none of them (wiki "Max cape", Teleportation options and Variants).
 FARMING_CAPE	Farming cape	9810 9811 13280 13342	SKILLCAPE_FARMING SKILLCAPE_FARMING_TRIMMED SKILLCAPE_MAX SKILLCAPE_MAX_WORN	-
 CONSTRUCTION_CAPE	Construction cape	9789 9790 13280 13342	SKILLCAPE_CONSTRUCTION SKILLCAPE_CONSTRUCTION_TRIMMED SKILLCAPE_MAX SKILLCAPE_MAX_WORN	-
 FISHING_CAPE	Fishing cape	9798 9799 13280 13342	SKILLCAPE_FISHING SKILLCAPE_FISHING_TRIMMED SKILLCAPE_MAX SKILLCAPE_MAX_WORN	-
 HUNTER_CAPE	Hunter cape	9948 9949 13280 13342	SKILLCAPE_HUNTING SKILLCAPE_HUNTING_TRIMMED SKILLCAPE_MAX SKILLCAPE_MAX_WORN	-
+HUNTER_CAPE_FELDIP	Hunter cape	9948 9949 13280 13342	SKILLCAPE_HUNTING SKILLCAPE_HUNTING_TRIMMED SKILLCAPE_MAX SKILLCAPE_MAX_WORN	-
+SAILING_CAPE	Sailing cape	31288 31290 13280 13342	SKILLCAPE_SAILING SKILLCAPE_SAILING_TRIMMED SKILLCAPE_MAX SKILLCAPE_MAX_WORN	-
 QUEST_CAPE	Quest point cape	9813 13068	SKILLCAPE_QP SKILLCAPE_QP_TRIMMED	-
+# The Mythical max cape keeps the guild teleport.
+MYTHICAL_CAPE	Mythical cape	22114 24855	MYTHICAL_CAPE SKILLCAPE_MAX_MYTHICAL	-
 DIARY_CAPE	Achievement diary cape	19476 13069	SKILLCAPE_AD SKILLCAPE_AD_TRIMMED	-
 
 # Basalts, both from Making Friends with My Arm.
@@ -103,6 +107,7 @@ DIGSITE_SCROLL	Digsite teleport	12403	TELEPORTSCROLL_DIGSITE	used up
 WATSON_SCROLL	Watson teleport	23387	TELEPORTSCROLL_WATSON	used up
 MOS_LE_HARMLESS_SCROLL	Mos le'harmless teleport	12411	TELEPORTSCROLL_MOSLES	used up
 LUMBERYARD_SCROLL	Lumberyard teleport	12642	TELEPORTSCROLL_LUMBERYARD	used up
+FELDIP_SCROLL	Feldip Hills teleport	12404	TELEPORTSCROLL_FELDIP	used up
 # Packed in place of the scrolls it holds; reading the last one leaves the book empty, not gone.
 MASTER_SCROLL_BOOK	Master scroll book	21389	BOOKOFSCROLLS_CHARGED	-
 SEED_OF_GROWTH	Seed of growth	34813	ANL_SEED_OF_GROWTH	used up

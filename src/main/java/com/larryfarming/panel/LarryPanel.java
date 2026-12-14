@@ -54,7 +54,17 @@ public class LarryPanel extends PluginPanel
 		setBackground(ColorScheme.DARK_GRAY_COLOR);
 
 		farmingPanel.setAlignmentX(LEFT_ALIGNMENT);
-		JScrollPane scroll = new JScrollPane(wrapForScrolling(farmingPanel));
+		// Packed to the top of the scroll pane at a fixed width, so wrapping text knows where
+		// to break and short content does not stretch to fill the viewport.
+		JPanel fixedWidth = new FixedWidthPanel();
+		fixedWidth.setLayout(new BoxLayout(fixedWidth, BoxLayout.Y_AXIS));
+		fixedWidth.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		fixedWidth.add(farmingPanel);
+
+		JPanel northWrapper = new ScrollAnchoredPanel();
+		northWrapper.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		northWrapper.add(fixedWidth, BorderLayout.NORTH);
+		JScrollPane scroll = new JScrollPane(northWrapper);
 		scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
 		scroll.setBorder(BorderFactory.createEmptyBorder());
 		scroll.getVerticalScrollBar().setUnitIncrement(16);
@@ -155,23 +165,6 @@ public class LarryPanel extends PluginPanel
 	{
 		shown = advice;
 		farmingPanel.display(advice, iconProvider);
-	}
-
-	/**
-	 * Packs a panel to the top of its scroll pane at a fixed width, so wrapping text
-	 * knows where to break and short content does not stretch to fill the viewport.
-	 */
-	private static JPanel wrapForScrolling(JPanel content)
-	{
-		JPanel fixedWidth = new FixedWidthPanel();
-		fixedWidth.setLayout(new BoxLayout(fixedWidth, BoxLayout.Y_AXIS));
-		fixedWidth.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		fixedWidth.add(content);
-
-		JPanel northWrapper = new ScrollAnchoredPanel();
-		northWrapper.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		northWrapper.add(fixedWidth, BorderLayout.NORTH);
-		return northWrapper;
 	}
 
 	/**

@@ -34,23 +34,21 @@ public final class FarmingAdviceBuilder {
     public static FarmingAdvice forPlayer(PlayerState state, FarmingInputs inputs, long nowEpochSec) {
         // Built on the client thread on every tick that brings a change, so the plan
         // remembers what it has counted rather than walking the bank for each question.
-        return state.recalling(() -> plan(state, inputs, nowEpochSec));
-    }
-
-    private static FarmingAdvice plan(PlayerState state, FarmingInputs inputs, long nowEpochSec) {
-        // The caller's clock overrides the inputs' clock, so one second is in play. Inputs
-        // built without a clock would otherwise never say what any stop was for.
-        FarmingInputs given = (inputs != null ? inputs : FarmingInputs.none()).withNowEpochSec(nowEpochSec).seeing(state);
-        FarmingAdvice advice = advise(state, given, nowEpochSec);
-        // The bins are first judged on all the ash, before the trip's Fertile Soil casts are
-        // counted. When the two together want more than the player owns, the casts keep their
-        // ash and the trip is planned again with the bins sharing the rest. Each build decides
-        // this from scratch, so the plan never swings between the two answers.
-        int fertileAsh = advice != null ? advice.getFertileAsh() : 0;
-        if (CompostBins.outrunTheAsh(given, state, fertileAsh)) {
-            return advise(state, given.withFertileAsh(fertileAsh).seeing(state), nowEpochSec);
-        }
-        return advice;
+        return state.recalling(() -> {
+            // The caller's clock overrides the inputs' clock, so one second is in play. Inputs
+            // built without a clock would otherwise never say what any stop was for.
+            FarmingInputs given = (inputs != null ? inputs : FarmingInputs.none()).withNowEpochSec(nowEpochSec).seeing(state);
+            FarmingAdvice advice = advise(state, given, nowEpochSec);
+            // The bins are first judged on all the ash, before the trip's Fertile Soil casts are
+            // counted. When the two together want more than the player owns, the casts keep their
+            // ash and the trip is planned again with the bins sharing the rest. Each build decides
+            // this from scratch, so the plan never swings between the two answers.
+            int fertileAsh = advice != null ? advice.getFertileAsh() : 0;
+            if (CompostBins.outrunTheAsh(given, state, fertileAsh)) {
+                return advise(state, given.withFertileAsh(fertileAsh).seeing(state), nowEpochSec);
+            }
+            return advice;
+        });
     }
 
     /** The advice for these inputs, already seen for this player. */
@@ -108,26 +106,18 @@ public final class FarmingAdviceBuilder {
         }
         FarmingPreferences prefs = inputs.getPreferences();
         FarmingHouse house = RunSettings.house(prefs, state, inputs.getHouse());
+        // Asked on the book the run is planned for, since spells are approaches to a fairy ring
+        // too: Varrock on the standard book, Salve graveyard and the library on Arceuus.
+        CapabilityResolver asked = inputs.resolverOn(Spellbook.valueOf(advice.getCarryFor()));
         return advice.toBuilder().upgrades(GoalPlanner.after(advice.getUpgrades(), state, inputs, runs, reached))
                 .lookOnce(LookOnce.sentence(state, house)).runs(runs).runOrder(RUN_ORDER)
                 .switchedOff(RunSettings.switchedOff(prefs)).runSettings(RunSettings.forRuns(prefs, state, inputs::patchAt, inputs.getCompost(),
                         inputs.quietPicks(state)))
                 .runFirst(RunSettings.runFirst(prefs)).waitForEveryPatch(RunSettings.waitForEveryPatch(prefs))
                 .travelGroups(RunSettings.travelGroups(prefs, state, inputs.getHouse())).longestRuns(RunSettings.longestRuns(prefs)).house(house)
-                .fairyRingBlocked(fairyRingBlocked(advice, state, inputs)).build();
-    }
-
-    /**
-     * Whether nothing the player uses reaches a fairy ring, while the network itself is
-     * open to them. Asked on the book the run is planned for, since spells are approaches
-     * too: Varrock on the standard book, Salve graveyard and the library on Arceuus.
-     */
-    private static boolean fairyRingBlocked(FarmingAdvice advice, PlayerState state, FarmingInputs inputs) {
-        Spellbook book = Spellbook.valueOf(advice.getCarryFor());
-        CapabilityResolver asked = inputs.resolverOn(book);
-        return asked.evaluate(FarmingCatalogue.toAfairyRing(), state, Map.of()) == CapabilityState.LACK
-                && asked.resolve(Capability.FAIRY_RINGS, state).getState()
-                        != CapabilityState.LACK;
+                // Nothing the player uses reaches a ring, while the network itself is open to them.
+                .fairyRingBlocked(asked.evaluate(FarmingCatalogue.toAfairyRing(), state, Map.of()) == CapabilityState.LACK
+                        && asked.resolve(Capability.FAIRY_RINGS, state).getState() != CapabilityState.LACK).build();
     }
 
     /**
@@ -337,9 +327,11 @@ public final class FarmingAdviceBuilder {
         List<StopPlan> tripPlans = new ArrayList<>(trip.getPlans());
         for (List<Integer> visit : trip.getVisits()) {
             RunPlanning.routeAroundClaims(visit, tripPlans, cropFor, claimed, claiming, state, reached, start);
-            // Standing in the first arrival made, its visits need no route to read and no
-            // teleport to pack, so the row leads with its work.
-            boolean here = mayStandHere && StopRowWriter.isJourney(visit, tripPlans) && standsIn(visit, tripPlans, state);
+            // When the player stands in the first arrival made (in the map region of a patch it
+            // visits), its visits need no route to read and no teleport to pack, so the row
+            // leads with its work.
+            boolean here = mayStandHere && StopRowWriter.isJourney(visit, tripPlans) && state != null
+                    && StopRowWriter.visitsIn(visit, tripPlans).stream().anyMatch(plan -> plan.getStop().isIn(state.getRegionId()));
             if (here) {
                 visit.forEach(index -> tripPlans.set(index, standingAt(tripPlans.get(index))));
             }
@@ -387,19 +379,43 @@ public final class FarmingAdviceBuilder {
         // One answer for the loadout and the bag simulation. The packing list names the
         // basket either way.
         CarryPlanner.BasketPlace basket = CarryPlanner.basketPlace(plans, cropFor, state, inputs);
-        InventorySim.Plan bag = InventorySim.plan(InventoryDemands.forTrip(made, plans, cropFor, inputs, state, resolver),
+        // The packing list first, in the order the stops are walked: the purse picks the trip's
+        // runes as it pays, and the bank rows name the same ones.
+        List<Integer> walk = made.stream().flatMap(List::stream).collect(Collectors.toList());
+        RunePurse purse = new RunePurse(state, resolver.runesToFetch());
+        List<FarmingCarryItem> carry = CarryPlanner.plan(StopPlan.pick(plans, walk), StopPlan.pick(cropFor, walk), state, resolver, inputs, purse);
+        InventorySim.Plan bag = InventorySim.plan(InventoryDemands.forTrip(made, plans, cropFor, inputs, state, resolver, purse),
                 InventoryDemands.fixturesFor(state, resolver, plans, inputs, basket == CarryPlanner.BasketPlace.BAG));
+        // Whether a visited stop teleports by the Explorer's ring. The planner offers such a rung
+        // only while the ring has a teleport left today, so this also says one is left.
+        boolean byExplorersRing = plans.stream().filter(StopPlan::isVisit).flatMap(plan -> plan.getNeeds().stream())
+                .anyMatch(need -> need.getTierFamily() == Capability.TierFamily.EXPLORERS_RING);
         List<SlotAdvice> loadout = LoadoutPlanner.plan(state, CarryPlanner.staffWielded(plans, state, resolver),
-                teleportsByExplorersRing(plans), basket == CarryPlanner.BasketPlace.BACK);
+                byExplorersRing, basket == CarryPlanner.BasketPlace.BACK);
         WithdrawalPlanner.Withdrawals withdrawals = WithdrawalPlanner.forBankStops(bag, made,
-                plans, cropFor, state, resolver, inputs, underway);
-        List<FarmingCarryItem> carry = CarryPlanner.plan(plans, cropFor, state, resolver, inputs);
+                plans, cropFor, state, resolver, inputs, underway, purse);
         int fertileAsh = FertileSoil.inUse(inputs.getPreferences(), state, resolver.getBook())
                 ? FertileSoil.castsFor(plans, cropFor) * FertileSoil.ASH_PER_CAST : 0;
+        // The rows get their card notes: the tools to leave with the leprechaun at the last
+        // stop that uses each, and what the next stop needs that the bag lacks and the packing
+        // list does not fetch.
+        for (Map.Entry<Integer, List<FarmingCarryItem>> leave : LeprechaunPlanner.leaveAt(made,
+                plans, cropFor, carry, underway, state).entrySet()) {
+            int row = rowOf.get(leave.getKey());
+            stops.set(row, stops.get(row).toBuilder().leprechaun(LeprechaunPlanner.sentence(leave.getValue())).build());
+        }
+        if (!made.isEmpty()) {
+            List<StopPlan> here = StopPlan.pick(plans, made.get(0));
+            String missing = MissingItems.at(here, StopPlan.pick(cropFor, made.get(0)), LeprechaunPlanner.hasLeprechaun(made.get(0), plans),
+                    underway, bankBefore(bag, here), state, resolver, inputs);
+            if (!missing.isEmpty()) {
+                int row = rowOf.get(0);
+                stops.set(row, stops.get(row).toBuilder().warning(missing).build());
+            }
+        }
         return FarmingAdvice.builder().runName(runName).tripRuns(tripRuns).fertileAsh(fertileAsh)
                 // A leg's ends index {@code made}, whose entries index {@code plans}.
-                .stops(BankStopSplicer.withBankStops(withCardNotes(stops, bag, made, rowOf,
-                        plans, cropFor, carry, underway, state, resolver, inputs), bag, rowOf, withdrawals, underway))
+                .stops(BankStopSplicer.withBankStops(stops, bag, rowOf, withdrawals, underway))
                 .carryNow(underway ? List.of() : nowHalf(withdrawals.getFirstStretch(), carry)).underway(underway)
                 .upgrades(LoadoutPlanner.upgrades(loadout)).carry(carry).herbNote(untickedHerbNote(state, inputs, plans))
                 .respawnAction(respawnAction(respawnFor, state, resolver)).carryFor(planFor.name())
@@ -471,11 +487,6 @@ public final class FarmingAdviceBuilder {
     /** Run ids as the snapshot speaks them, immutable, in the given (circuit) order. */
     private static List<String> namesOf(Collection<RunId> runs) {
         return runs.stream().map(RunId::name).collect(Collectors.toUnmodifiableList());
-    }
-
-    /** Whether the player stands in the map region of a patch this arrival visits. */
-    private static boolean standsIn(List<Integer> visit, List<StopPlan> plans, PlayerState state) {
-        return state != null && StopRowWriter.visitsIn(visit, plans).stream().anyMatch(plan -> plan.getStop().isIn(state.getRegionId()));
     }
 
     /** A visit made from where the player stands: no route, no teleport, nothing it leans on. */
@@ -557,12 +568,12 @@ public final class FarmingAdviceBuilder {
         Spellbook openBook = openBookOf(state);
         Spellbook swapTo = bookAskedFor(due, openBook);
         if (swapTo == openBook || due.stream().noneMatch(choice -> choice.getPlanFor() != swapTo
-                && strands(choice, RunVariants.bestOn(List.of(choice.getRun()), state, openBook, swapTo, inputs, resolvers)))) {
+                && strands(choice, RunVariants.best(List.of(choice.getRun()), state, openBook, swapTo, inputs, resolvers)))) {
             return due;
         }
         List<RunVariants.Choice> unswapped = new ArrayList<>(due.size());
         for (RunVariants.Choice choice : due) {
-            RunVariants.Choice again = choice.getPlanFor() == openBook ? choice : RunVariants.bestOn(
+            RunVariants.Choice again = choice.getPlanFor() == openBook ? choice : RunVariants.best(
                     FarmingCatalogue.runsById().get(choice.getRun().getId()), state, openBook, openBook, inputs, resolvers);
             if (strands(choice, again)) {
                 return due;
@@ -590,11 +601,12 @@ public final class FarmingAdviceBuilder {
      * are switched off in the herb run's grid, or empty. The grid stays the rule, so the run
      * says why the seeds in the inventory are passed over instead of quietly planting them.
      *
-     * <p>Empty when no visit plants a herb patch: with no herb planting on screen the seeds
-     * are not being passed over.
+     * <p>Empty when no visit plants a herb patch the rotation fills: with no herb planting on
+     * screen the seeds are not being passed over.
      */
     private static String untickedHerbNote(PlayerState state, FarmingInputs inputs, List<StopPlan> plans) {
-        if (!plantsTheHerbRotation(plans)) {
+        if (plans.stream().noneMatch(plan -> plan.isVisit() && plan.getStop().isPlanting() && !plan.getStop().isFixedCrop()
+                && plan.getStop().patchType() == PatchType.HERB)) {
             return "";
         }
         List<Crop> unticked = SeedSelector.carriedButUnticked(inputs.getPreferences(), state);
@@ -604,12 +616,6 @@ public final class FarmingAdviceBuilder {
         List<String> names = unticked.stream().map(CropNames::inSentence).collect(Collectors.toList());
         return "You carry " + LookOnce.joined(names, "and") + " seeds. Turn them on under "
                 + RunId.HERB.getDisplayName() + " to plant them.";
-    }
-
-    /** Whether any visit plants a herb patch the rotation fills. */
-    private static boolean plantsTheHerbRotation(List<StopPlan> plans) {
-        return plans.stream().anyMatch(plan -> plan.isVisit() && plan.getStop().isPlanting() && !plan.getStop().isFixedCrop()
-                && plan.getStop().patchType() == PatchType.HERB);
     }
 
     // --- Spellbook -----------------------------------------------------------
@@ -638,9 +644,9 @@ public final class FarmingAdviceBuilder {
             }
             // A book this run has no version of (Standard, for the herb run). The best
             // variant is still planned on the named book.
-            return RunVariants.best(variants, state, preview, inputs, resolvers).withPlanFor(preview);
+            return RunVariants.best(variants, state, preview, null, inputs, resolvers).withPlanFor(preview);
         }
-        return RunVariants.best(variants, state, openBookOf(state), inputs, resolvers);
+        return RunVariants.best(variants, state, openBookOf(state), null, inputs, resolvers);
     }
 
     /** The book the player has open, as the vocabulary the teleport model speaks. */
@@ -655,34 +661,6 @@ public final class FarmingAdviceBuilder {
                 // Ancients included: the runs use none of its spells.
                 return Spellbook.STANDARD;
         }
-    }
-
-    /**
-     * The rows with their card notes: the tools to leave with the leprechaun at the last
-     * stop that uses each, and, partway round, what the next stop needs that the bag lacks.
-     *
-     * @param rowOf where each arrival in {@code made} sits in {@code stops}
-     */
-    private static List<FarmingStopAdvice> withCardNotes(List<FarmingStopAdvice> stops,
-            InventorySim.Plan bag, List<List<Integer>> made, List<Integer> rowOf,
-            List<StopPlan> plans, List<List<Crop>> cropFor, List<FarmingCarryItem> carry,
-            boolean underway, PlayerState state, CapabilityResolver resolver, FarmingInputs inputs) {
-        List<FarmingStopAdvice> rows = new ArrayList<>(stops);
-        for (Map.Entry<Integer, List<FarmingCarryItem>> leave : LeprechaunPlanner.leaveAt(made,
-                plans, cropFor, carry, underway, state).entrySet()) {
-            int row = rowOf.get(leave.getKey());
-            rows.set(row, rows.get(row).toBuilder().leprechaun(LeprechaunPlanner.sentence(leave.getValue())).build());
-        }
-        if (underway && !made.isEmpty()) {
-            List<StopPlan> here = StopPlan.pick(plans, made.get(0));
-            String missing = MissingItems.at(here, StopPlan.pick(cropFor, made.get(0)), LeprechaunPlanner.hasLeprechaun(made.get(0), plans),
-                    bankBefore(bag, here), state, resolver, inputs);
-            if (!missing.isEmpty()) {
-                int row = rowOf.get(0);
-                rows.set(row, rows.get(row).toBuilder().warning(missing).build());
-            }
-        }
-        return rows;
     }
 
     /**
@@ -732,15 +710,6 @@ public final class FarmingAdviceBuilder {
         // Anything the whole list does not name keeps its own order at the end.
         now.addAll(stretch.values());
         return now;
-    }
-
-    /**
-     * Whether a visited stop teleports by the Explorer's ring. The planner offers such a rung
-     * only while the ring has a teleport left today, so this also says one is left.
-     */
-    private static boolean teleportsByExplorersRing(List<StopPlan> plans) {
-        return plans.stream().filter(StopPlan::isVisit).flatMap(plan -> plan.getNeeds().stream())
-                .anyMatch(need -> need.getTierFamily() == Capability.TierFamily.EXPLORERS_RING);
     }
 
     /**

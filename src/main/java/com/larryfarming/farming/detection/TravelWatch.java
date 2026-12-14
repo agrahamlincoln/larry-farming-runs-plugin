@@ -16,14 +16,15 @@ import java.util.stream.Collectors;
  * player lands. Without this watch, the next plan would see them gone and send the player to
  * the bank for more, all the way from the landing to the patch.
  *
- * <p><b>Spent, then landed.</b> A tick whose losses match one teleport's whole cost, and fit
- * no other spell or tablet, marks it spent at once, so the bank row never flashes the runes
- * back while the player is in the air. The player must then land: a jump to a region that
- * does not border the last one within {@link #LANDING_TICKS}. Runes or a ring that leave
- * without one went somewhere else, and the mark is dropped.
+ * <p><b>Spent, then landed.</b> A tick whose losses match one teleport's whole cost marks
+ * it spent at once, so the bank row never flashes the runes back while the player is in the
+ * air. Losses that fit several count only when they pay in full for the spell the plan asked
+ * for. The player must then land: a jump to a region that does not border the last one within
+ * {@link #LANDING_TICKS}. Runes or a ring that leave without one went somewhere else, and the
+ * mark is dropped.
  *
  * <p><b>Paid until the stop is worked.</b> Once landed, the teleport stays paid while the
- * plan's next patch is the one it was cast for, or that patch's route lands where the cast
+ * plan's next stop is the one it was cast for, or that stop's route lands where the cast
  * did while the player is still in or beside the region it landed in. A player who has
  * walked off to a patch is no longer where the cast put them, so the next stop prices its
  * own way there. A route can go on from the landing by a glider or a fairy ring, which a
@@ -48,9 +49,13 @@ public final class TravelWatch {
 
     private static final Set<Rune> ELEMENTAL = EnumSet.of(Rune.AIR, Rune.WATER, Rune.EARTH, Rune.FIRE);
 
-    /** Teleports used without leaving the bag: a minigame or home teleport, a scroll read from the book. */
+    /**
+     * Teleports used without leaving the bag: a minigame or home teleport, a scroll read from
+     * the book, and those the game counts by the day, whose last use still pays for its stop.
+     */
     private static final List<Capability> IN_PLACE = Arrays.stream(Capability.values())
-            .filter(capability -> CapabilitySources.hasCooldown(capability) || CapabilitySources.isStoredInBook(capability))
+            .filter(capability -> CapabilitySources.hasCooldown(capability) || CapabilitySources.isStoredInBook(capability)
+                    || CapabilitySources.USES_SPENT_BY_VARBIT.containsValue(capability))
             .collect(Collectors.toList());
 
     private Map<Integer, Integer> carriedBefore;
@@ -60,7 +65,7 @@ public final class TravelWatch {
     private Integer regionBefore;
 
     private TravelTaken spent = TravelTaken.NONE;
-    /** The patch the teleport pays for: the next patch when it was spent, or a later one whose route lands where the cast did. */
+    /** The arrival the teleport pays for: the next one when it was spent, or a later one whose route lands where the cast did. */
     private String spentFor;
     private int ticksSinceSpent;
     private boolean landed;
@@ -76,7 +81,7 @@ public final class TravelWatch {
         return spent;
     }
 
-    /** The patch the teleport was spent for, or null with none spent. */
+    /** The arrival the teleport was spent for, or null with none spent. */
     public String takenFor() {
         return spentFor;
     }
@@ -93,7 +98,7 @@ public final class TravelWatch {
     /**
      * One game tick.
      *
-     * @param heading the patch the plan sends the player to next, or null for none
+     * @param heading the arrival the plan sends the player to next, or null for none
      * @param landing where that stop's route lands, or null for a route taken on an item.
      *     A teleport spent for one stop stays paid for the next while this is its place and
      *     the player is in or beside the region it landed in: the Falador park tree and the
@@ -119,9 +124,9 @@ public final class TravelWatch {
                 forget();
             }
         }
-        TravelTaken now = carriedBefore != null && !banked ? spentBetween(carriedBefore, carried) : TravelTaken.NONE;
-        // These take nothing from the bag: a cooldown starting, or the book holding one scroll
-        // fewer, is the cast. Scrolls taken out of the book land in the bag instead.
+        TravelTaken now = carriedBefore != null && !banked ? spentBetween(carriedBefore, carried, landing) : TravelTaken.NONE;
+        // These take nothing from the bag: a cooldown starting, the book holding one scroll
+        // fewer, or a day's use counted, is the cast. Scrolls taken out of the book land in the bag instead.
         long[] uses = IN_PLACE.stream().mapToLong(capability -> CapabilitySources.useMark(capability, state)).toArray();
         for (int i = 0; usesBefore != null && i < uses.length; i++) {
             if (uses[i] > usesBefore[i] && !cameIntoTheBag(IN_PLACE.get(i), carried)) {
@@ -139,6 +144,11 @@ public final class TravelWatch {
         // landing beside the stop's patches was the cast for it.
         if (landed && spent.getItems().stream().anyMatch(CapabilitySources::hasCooldown)
                 && patchRegions.stream().noneMatch(patch -> bordering(patch, landedIn))) {
+            forget();
+        }
+        // The Hunter cape's Feldip and Wilderness teleports share one daily count, and only the
+        // first is on a route. The Wilderness starts at y 3520, the 55th row of regions.
+        if (landed && spent.used(Capability.HUNTER_CAPE_FELDIP) && (landedIn & 0xFF) >= 55) {
             forget();
         }
 
@@ -170,8 +180,8 @@ public final class TravelWatch {
      * landed in.
      */
     private boolean stillPaidFor(String heading, Destination landing, Integer region) {
-        // Before the landing, no next patch says nothing: the plan may not be rebuilt yet.
-        // After it, no next patch means the trip is done, and a mark left over would pay for
+        // Before the landing, no next stop says nothing: the plan may not be rebuilt yet.
+        // After it, no next stop means the trip is done, and a mark left over would pay for
         // the first stop of the next one.
         boolean movedOn = heading == null ? landed : !heading.equals(spentFor);
         if (movedOn && landed && landing != null && spent.reached(landing) && region != null
@@ -194,12 +204,16 @@ public final class TravelWatch {
      * The teleport whose whole cost these losses are, or {@link TravelTaken#NONE}.
      *
      * <p>A spell matches when every rune lost is one it takes, in exactly its amount, and
-     * every rune but the elementals was lost: a staff or tome pays those. A tablet matches
-     * on one tablet gone. A travel item matches when one of its forms is gone and none
-     * came in its place: a ring crumbling on its last charge, not a ring of dueling (8)
-     * becoming a (7), which the plan still counts as a ring.
+     * every rune but the elementals was lost: a staff or tome pays those. A combination rune
+     * lost pays for both its runes. A tablet matches on one tablet gone. A travel item matches
+     * when one of its forms is gone and none came in its place: a ring crumbling on its last
+     * charge, not a ring of dueling (8) becoming a (7), which the plan still counts as a ring.
+     *
+     * @param landing where the next stop's route lands, or null. Three dust, a steam and a law
+     *     rune are the whole cost of Varrock and of Falador alike, so a cast paid in full that
+     *     fits several spells is taken for the one the plan asked for
      */
-    static TravelTaken spentBetween(Map<Integer, Integer> before, Map<Integer, Integer> after) {
+    static TravelTaken spentBetween(Map<Integer, Integer> before, Map<Integer, Integer> after, Destination landing) {
         Map<Rune, Integer> runesLost = new HashMap<>();
         for (Rune rune : Rune.values()) {
             int lost = lost(before, after, rune.getItemId());
@@ -209,11 +223,13 @@ public final class TravelWatch {
         }
         Set<Destination> places = EnumSet.noneOf(Destination.class);
         Set<String> means = new HashSet<>();
+        boolean asPlanned = false;
         for (Destination destination : Destination.values()) {
             for (TeleportMeans way : Teleports.to(destination)) {
-                if (way.isSpell() ? paidFor(way.getRunes(), runesLost) : way.isTablet() && lost(before, after, way.getItemId()) == 1) {
+                if (way.isSpell() ? paidFor(way.getCasts().get(0), runesLost, false) : way.isTablet() && lost(before, after, way.getItemId()) == 1) {
                     places.add(destination);
                     means.add(way.getDisplayName());
+                    asPlanned |= destination == landing && way.isSpell() && paidFor(way.getCasts().get(0), runesLost, true);
                 }
             }
         }
@@ -222,6 +238,9 @@ public final class TravelWatch {
         // is no telling which, and a wrong guess drops a teleport the player still needs.
         if (means.size() == 1) {
             return TravelTaken.to(places);
+        }
+        if (asPlanned) {
+            return TravelTaken.to(Set.of(landing));
         }
         if (!means.isEmpty()) {
             return TravelTaken.NONE;
@@ -236,9 +255,20 @@ public final class TravelWatch {
         return TravelTaken.NONE;
     }
 
-    private static boolean paidFor(Map<Rune, Integer> cost, Map<Rune, Integer> lost) {
-        return !lost.isEmpty() && lost.entrySet().stream().allMatch(rune -> rune.getValue().equals(cost.get(rune.getKey())))
-                && cost.keySet().stream().allMatch(rune -> ELEMENTAL.contains(rune) || lost.containsKey(rune));
+    /**
+     * Whether these losses are one cast of this cost.
+     *
+     * @param inFull true to refuse a cost a staff would have to help pay
+     */
+    private static boolean paidFor(Map<Rune, Integer> cost, Map<Rune, Integer> lost, boolean inFull) {
+        if (lost.isEmpty()) {
+            return false;
+        }
+        Map<Rune, Integer> used = new EnumMap<>(Rune.class);
+        Set<Rune> unpaid = RunePurse.payOne(cost, lost, used).keySet();
+        // A staff pays all of an element or none of it.
+        return used.equals(lost) && unpaid.stream().allMatch(rune -> !inFull && ELEMENTAL.contains(rune)
+                && lost.keySet().stream().noneMatch(gone -> gone.getCountsAs().contains(rune)));
     }
 
     private static boolean usedUp(int[] forms, Map<Integer, Integer> before, Map<Integer, Integer> after) {
@@ -284,19 +314,12 @@ public final class TravelWatch {
     private static final int[] WATCHED = watched();
 
     private static int[] watched() {
-        Set<Integer> ids = new TreeSet<>();
+        Set<Integer> ids = new TreeSet<>(Teleports.tabletIds());
         for (Rune rune : Rune.values()) {
             ids.add(rune.getItemId());
         }
-        ids.addAll(Teleports.tabletIds());
-        for (Capability capability : Capability.values()) {
-            CarryItems.Carry carry = CarryItems.forCapability(capability);
-            if (carry != null) {
-                for (int id : carry.getItemIds()) {
-                    ids.add(id);
-                }
-            }
-        }
+        Arrays.stream(Capability.values()).map(CarryItems::forCapability).filter(Objects::nonNull)
+                .forEach(carry -> Arrays.stream(carry.getItemIds()).forEach(ids::add));
         return ids.stream().mapToInt(Integer::intValue).toArray();
     }
 }

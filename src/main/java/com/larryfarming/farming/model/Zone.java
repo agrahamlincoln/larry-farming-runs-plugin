@@ -1,6 +1,7 @@
 package com.larryfarming.farming.model;
 
 import java.util.*;
+import java.util.stream.Collectors;
 import lombok.Getter;
 
 /**
@@ -53,7 +54,27 @@ public enum Zone {
      * registration. It covers x 2368–2431, y 3456–3519, north-west of the tree, and no rung
      * conditioned on this zone starts there.
      */
-    GNOME_STRONGHOLD("the Tree Gnome Stronghold", 9781, 9782, 9525);
+    GNOME_STRONGHOLD("the Tree Gnome Stronghold", 9781, 9782, 9525),
+
+    /**
+     * The Tree Gnome Village and its maze, for the rungs that ride the village's spirit tree or
+     * walk out to its fruit tree.
+     *
+     * <p>The fruit tree patch {@code 2490,3180} falls in 9777; Elkoy outside the maze
+     * {@code 2504,3191}, Elkoy inside it {@code 2515,3159} and the spirit tree
+     * {@code 2542,3170} in 10033.
+     */
+    TREE_GNOME_VILLAGE("the Tree Gnome Village", 9777, 10033),
+
+    /**
+     * The shore by Corsair Cove and Anglers' Retreat across the water, for a player already on
+     * the last leg to the retreat.
+     *
+     * <p>The Feldip Hills spirit tree {@code 2488,2850} falls in 9772, the shore's rowboat
+     * {@code 2543,2844} in 10028, the charter's landing {@code 2589,2851} in 10284 and the
+     * retreat's patch {@code 2471,2703} in 9770.
+     */
+    CORSAIR_SHORE("the shore by Corsair Cove", 9772, 10028, 10284, 9770);
 
     /**
      * Player-facing, written to sit mid-sentence with its article: "you are already at the
@@ -68,11 +89,7 @@ public enum Zone {
             throw new IllegalArgumentException(displayName + ": a zone is somewhere");
         }
         this.displayName = displayName;
-        Set<Integer> ids = new LinkedHashSet<>(regionIds.length * 2);
-        for (int regionId : regionIds) {
-            ids.add(regionId);
-        }
-        this.regionIds = Collections.unmodifiableSet(ids);
+        this.regionIds = Arrays.stream(regionIds).boxed().collect(Collectors.toUnmodifiableSet());
     }
 
     /**

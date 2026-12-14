@@ -299,7 +299,7 @@ public final class FarmingPreferences {
         return longestTreeRunSeconds * 10 / 3;
     }
 
-    /** Whether this travel method may be used. Every method is on by default. */
+    /** Whether this travel method may be used. Every one but the combination runes is on by default. */
     public boolean uses(TravelMethod method) {
         return !travelOff.contains(method);
     }

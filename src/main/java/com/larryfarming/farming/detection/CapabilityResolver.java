@@ -8,6 +8,7 @@ import com.larryfarming.farming.engine.DailyTeleportLedger;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import java.util.*;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -62,6 +63,7 @@ public final class CapabilityResolver {
     private final Set<TravelMethod> switchedOff;
 
     /** House items the player has declared built. See {@link #declaringHouse}. */
+    @With(AccessLevel.PRIVATE)
     private final Set<Capability> houseDeclared;
 
     /**
@@ -89,6 +91,7 @@ public final class CapabilityResolver {
      * sight, the house and its declarations, so every copy keeping those four shares them.
      * A copy that changes any of the four takes a fresh one, as {@link #declaringHouse} does.
      */
+    @With(AccessLevel.PRIVATE)
     private final Known known;
 
     /** Ownership verdicts, kept for the plan that worked them out. */
@@ -150,8 +153,7 @@ public final class CapabilityResolver {
         Set<Capability> wanted = declared == null || declared.isEmpty() ? Set.of()
                 : Collections.unmodifiableSet(EnumSet.copyOf(declared));
         // A declaration changes what is owned, so the copy keeps verdicts of its own.
-        return wanted.equals(houseDeclared) ? this : new CapabilityResolver(onBook, dailyLedger, nowEpochSec, sight, house, readsPosition,
-                switchedOff, wanted, taken, longestWalk, longestTreeWalk, claimed, new Known());
+        return wanted.equals(houseDeclared) ? this : withHouseDeclared(wanted).withKnown(new Known());
     }
 
     /**
@@ -164,12 +166,12 @@ public final class CapabilityResolver {
 
     /** The same resolver, offering no route that walks further than this many tiles. */
     public CapabilityResolver limitingWalks(int tiles) {
-        return tiles == longestWalk ? this : withLongestWalk(tiles);
+        return withLongestWalk(tiles);
     }
 
     /** The same resolver, with this limit kept for the runs that grow slowly. See {@link #limitedFor}. */
     public CapabilityResolver limitingTreeWalks(int tiles) {
-        return tiles == longestTreeWalk ? this : withLongestTreeWalk(tiles);
+        return withLongestTreeWalk(tiles);
     }
 
     /** The same resolver, limiting walks to the loosest limit among the runs these patches are on. */
@@ -229,7 +231,7 @@ public final class CapabilityResolver {
         if (readsPosition && taken.reached(destination)) {
             return teleported(destination);
         }
-        return TeleportPlanner.best(destination, state, onBook, readsPosition, tabletsOff(destination));
+        return TeleportPlanner.best(destination, state, onBook, readsPosition, tabletsOff(destination), runesToFetch());
     }
 
     /**
@@ -267,6 +269,13 @@ public final class CapabilityResolver {
         return null;
     }
 
+    /** The combination runes the player lets Larry take from the bank. Each one's switch draws that rune. */
+    public Set<Rune> runesToFetch() {
+        Set<Rune> runes = EnumSet.copyOf(RunePurse.FETCHABLE);
+        runes.removeIf(rune -> switchedOff.stream().anyMatch(method -> method.getIconItemId() == rune.getItemId()));
+        return runes;
+    }
+
     /** {@link TeleportPlanner#bySwap}, unless the player has switched the swap off. */
     private TeleportPlanner.Choice bySwap(Destination destination, PlayerState state) {
         if (switchedOff.contains(TravelMethod.SPELLBOOK_SWAP)) {
@@ -275,7 +284,7 @@ public final class CapabilityResolver {
         if (readsPosition && taken.reached(destination)) {
             return teleported(destination);
         }
-        return TeleportPlanner.bySwap(destination, state, onBook, readsPosition);
+        return TeleportPlanner.bySwap(destination, state, onBook, readsPosition, runesToFetch());
     }
 
     /**
@@ -623,7 +632,7 @@ public final class CapabilityResolver {
             return !switchedOff.contains(TravelMethod.SPELLBOOK_SWAP) && TeleportPlanner.isOpenBySwap(destination, state, onBook)
                     ? Gap.TELEPORT : Gap.UNLOCK;
         }
-        if (TeleportPlanner.wantsOnlyRunes(destination, state, onBook)) {
+        if (TeleportPlanner.wantsOnlyRunes(destination, state, onBook, runesToFetch())) {
             return Gap.RESTOCK;
         }
         return TeleportPlanner.isOpenToGet(destination, state, onBook, tablets) ? Gap.TELEPORT : Gap.UNLOCK;
@@ -680,12 +689,10 @@ public final class CapabilityResolver {
                 }
                 return;
             case ANY: {
-                List<Requirement> open = new ArrayList<>();
-                for (Requirement way : requirement.getParts()) {
-                    if (!asksForALack(way, state)) {
-                        open.add(way);
-                    }
-                }
+                // Open unless the way is an "and" that asks, directly, for a capability the player lacks.
+                List<Requirement> open = requirement.getParts().stream().filter(way -> way.getKind() != Requirement.Kind.ALL
+                        || way.getParts().stream().noneMatch(part -> part.getKind() == Requirement.Kind.CAPABILITY
+                                && resolve(part.getCapability(), state).getState() == CapabilityState.LACK)).collect(Collectors.toList());
                 for (Requirement way : open.isEmpty() ? requirement.getParts() : open) {
                     collectExplained(way, state, places, capabilities);
                 }
@@ -694,11 +701,5 @@ public final class CapabilityResolver {
             default:
                 return;
         }
-    }
-
-    /** Whether this "and" asks, directly, for a capability the player lacks. */
-    private boolean asksForALack(Requirement way, PlayerState state) {
-        return way.getKind() == Requirement.Kind.ALL && way.getParts().stream().anyMatch(part ->
-                part.getKind() == Requirement.Kind.CAPABILITY && resolve(part.getCapability(), state).getState() == CapabilityState.LACK);
     }
 }

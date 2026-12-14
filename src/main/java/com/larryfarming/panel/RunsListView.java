@@ -99,7 +99,8 @@ class RunsListView extends JPanel
 	void rebuild(FarmingAdvice advice, IconProvider icons, int width)
 	{
 		dropRows();
-		Map<String, FarmingRunSettings> settingsFor = settingsByRun(advice);
+		Map<String, FarmingRunSettings> settingsFor = PanelText.listOf(advice.getRunSettings()).stream()
+			.collect(Collectors.toMap(FarmingRunSettings::getRunId, settings -> settings, (first, last) -> last));
 		List<FarmingRunStatus> off = PanelText.listOf(advice.getSwitchedOff());
 		List<FarmingRunStatus> rows = rowsOf(advice.getRuns(), off, advice.getRunOrder());
 		for (FarmingRunStatus run : rows)
@@ -195,8 +196,11 @@ class RunsListView extends JPanel
 	private JPanel buildRunRow(FarmingRunStatus run, FarmingAdvice advice, IconProvider icons,
 		FarmingRunSettings settings, boolean switchedOff, JPanel opened)
 	{
-		// Membership of the trip: a trip covers several families.
-		boolean onTrip = !switchedOff && coversRun(advice, run.getRunId());
+		// Membership of the trip: a trip covers several families, and a missing trip list
+		// covers nothing. The null-id check comes first because the trip list is immutable and
+		// its contains(null) throws.
+		List<String> trip = advice.getTripRuns();
+		boolean onTrip = !switchedOff && run.getRunId() != null && trip != null && trip.contains(run.getRunId());
 		boolean due = !switchedOff && STATUS_DUE.equals(run.getStatus());
 		// Grey means not possible: locked behind an unlock, or no route to any stop. A run
 		// merely not due yet keeps its colours.
@@ -222,9 +226,12 @@ class RunsListView extends JPanel
 		}
 
 		JPanel text = PanelText.stack();
+		// White (on the trip now) outranks amber (due). A due family the trip left out stays
+		// amber. Grey only for a run that cannot be done. Waiting, unseen or growing is not that.
 		JLabel name = PanelText.label(run.getRunName(),
 			onTrip || due ? FontManager.getRunescapeBoldFont() : FontManager.getRunescapeSmallFont(),
-			switchedOff ? COLOR_OFF : runColour(run.getStatus(), onTrip));
+			switchedOff ? COLOR_OFF : onTrip ? Color.WHITE : due ? FarmingPanel.COLOR_DUE
+				: impossible ? PanelColors.SKIPPED : PanelColors.ROUTE);
 		text.add(name);
 
 		// Always added, even when empty, so showDetails can fill it in place later. Its
@@ -476,46 +483,6 @@ class RunsListView extends JPanel
 			block.add(SettingRow.of("Stocked", control));
 		}
 		return block;
-	}
-
-	/**
-	 * @param onTrip whether the trip on screen has stops for this family. White (on the
-	 *     trip now) outranks amber (due). A due family the trip left out stays amber.
-	 */
-	private static Color runColour(String status, boolean onTrip)
-	{
-		if (onTrip)
-		{
-			return Color.WHITE;
-		}
-		if (STATUS_DUE.equals(status))
-		{
-			return FarmingPanel.COLOR_DUE;
-		}
-		// Grey only for a run that cannot be done. Waiting, unseen or growing is not that.
-		return STATUS_LOCKED.equals(status) ? PanelColors.SKIPPED : PanelColors.ROUTE;
-	}
-
-	/**
-	 * Whether today's trip has a stop for this family. A missing trip list covers nothing.
-	 *
-	 * <p>The null-id check comes first because the trip list is immutable and its
-	 * {@code contains(null)} throws.
-	 */
-	private static boolean coversRun(FarmingAdvice advice, String runId)
-	{
-		List<String> onTrip = advice.getTripRuns();
-		return runId != null && onTrip != null && onTrip.contains(runId);
-	}
-
-	private static Map<String, FarmingRunSettings> settingsByRun(FarmingAdvice advice)
-	{
-		Map<String, FarmingRunSettings> byRun = new HashMap<>();
-		for (FarmingRunSettings settings : PanelText.listOf(advice.getRunSettings()))
-		{
-			byRun.put(settings.getRunId(), settings);
-		}
-		return byRun;
 	}
 
 	/**

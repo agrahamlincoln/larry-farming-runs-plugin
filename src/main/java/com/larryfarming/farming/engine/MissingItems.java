@@ -2,6 +2,7 @@ package com.larryfarming.farming.engine;
 
 import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.farming.detection.CapabilityResolver;
+import com.larryfarming.farming.detection.RunePurse;
 import com.larryfarming.farming.model.Bank;
 import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.FarmingCarryItem;
@@ -10,8 +11,10 @@ import java.util.stream.Collectors;
 import net.runelite.api.gameval.ItemID;
 
 /**
- * Partway round, the warning on the next stop's card when the bag lacks something the stop
- * cannot be done without. It also catches a player who walked past the bank that held it.
+ * The warning on the next stop's card when the bag lacks something the stop cannot be done
+ * without. Partway round, it also catches a player who walked past the bank that held it.
+ * Before setting off, the packing list names what the bank holds, so the card warns only of
+ * a tool stored with the leprechaun when none stands at the stop.
  */
 final class MissingItems {
 
@@ -41,35 +44,38 @@ final class MissingItems {
      * <p>Only what the stop itself uses: the way there is left out, since a player standing
      * at the stop has spent the tablet that brought them. Only what is owned: an item owned
      * nowhere is already greyed on the packing list, and no bank holds it. A tool stored with
-     * the leprechaun counts as missing only where no leprechaun stands.
+     * the leprechaun counts as missing only where no leprechaun stands, and then the player
+     * collects it from another leprechaun, not a bank.
      *
      * <p>A seed line's carried count includes saplings, so a carried seed of a tree crop
      * reads as some in the bag.
      *
      * @param here        the next arrival's stops, its plantings index for index
      * @param leprechaun  whether a tool leprechaun stands at that arrival
+     * @param underway    whether the player has set off, so a banked item is left behind
      * @param bank        the bank to name, or null to name none
      */
-    static String at(List<StopPlan> here, List<List<Crop>> plantedHere, boolean leprechaun,
+    static String at(List<StopPlan> here, List<List<Crop>> plantedHere, boolean leprechaun, boolean underway,
             Bank bank, PlayerState state, CapabilityResolver resolver, FarmingInputs inputs) {
         List<StopPlan> standingThere = here.stream().map(CarryPlanner::withoutTravel).collect(Collectors.toList());
         List<FarmingCarryItem> missing = new ArrayList<>();
         List<FarmingCarryItem> tooFew = new ArrayList<>();
-        for (FarmingCarryItem line : CarryPlanner.plan(standingThere, plantedHere, state, resolver, inputs)) {
-            boolean needed = line.getKind() == FarmingCarryItem.Kind.SEED || NEEDED.contains(line.getItemId());
-            boolean away = line.getAvailability() == FarmingCarryItem.Availability.BANKED || (!leprechaun
-                            && line.getAvailability() == FarmingCarryItem.Availability.AT_LEPRECHAUN);
-            if (!needed || !away) {
+        List<FarmingCarryItem> stored = new ArrayList<>();
+        for (FarmingCarryItem line : CarryPlanner.plan(standingThere, plantedHere, state, resolver, inputs,
+                new RunePurse(state, resolver.runesToFetch()))) {
+            if (line.getKind() != FarmingCarryItem.Kind.SEED && !NEEDED.contains(line.getItemId())) {
                 continue;
             }
-            if (line.getCarriedCount() > 0) {
-                tooFew.add(line);
-            } else {
-                missing.add(line);
+            if (line.getAvailability() == FarmingCarryItem.Availability.AT_LEPRECHAUN && !leprechaun) {
+                stored.add(line);
+            } else if (line.getAvailability() == FarmingCarryItem.Availability.BANKED && underway) {
+                (line.getCarriedCount() > 0 ? tooFew : missing).add(line);
             }
         }
+        String collect = stored.isEmpty() ? "" : "No leprechaun here. Collect your " + LoadoutPlanner.inSentence(stored, "and")
+                + " from another patch first.";
         if (missing.isEmpty() && tooFew.isEmpty()) {
-            return "";
+            return collect;
         }
         StringBuilder said = new StringBuilder();
         if (!missing.isEmpty()) {
@@ -82,6 +88,6 @@ final class MissingItems {
         if (bank != null) {
             said.append(' ').append(bank.getRowTitle()).append(" first.");
         }
-        return said.toString();
+        return (said + " " + collect).trim();
     }
 }

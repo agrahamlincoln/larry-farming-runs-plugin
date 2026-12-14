@@ -57,6 +57,8 @@ public enum Arrival {
     /** Tree and fruit tree both: every arrival here falls between the two patches. */
     GNOME_STRONGHOLD,
     TREE_GNOME_VILLAGE,
+    /** An island south of Feldip Hills, reached by a rowboat the player builds. */
+    ANGLERS_RETREAT,
     /**
      * Seventy tiles to the nearest bank: ninety-eight tiles of detour by fairy ring, a
      * hundred and forty-two by the cloak.

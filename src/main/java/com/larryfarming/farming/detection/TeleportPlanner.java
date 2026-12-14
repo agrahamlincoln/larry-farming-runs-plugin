@@ -54,9 +54,10 @@ public final class TeleportPlanner {
      *               {@link CapabilityResolver} passes the standard book until the login read
      *               of the spellbook varbit, so a refused tablet answers LACK in that window
      *               even for a player on the Arceuus book.
+     * @param runesToFetch the combination runes that may come out of the bank
      */
     public static Choice best(Destination destination, PlayerState state, Spellbook onBook,
-            boolean readsPosition, TravelMethod tabletsOff) {
+            boolean readsPosition, TravelMethod tabletsOff, Set<Rune> runesToFetch) {
         boolean tablets = tabletsOff == null;
         Choice settled = settledWithoutMeans(destination, state, readsPosition);
         if (settled != null) {
@@ -68,7 +69,7 @@ public final class TeleportPlanner {
             if (!means.isSpell() || means.getSpellbook() != onBook) {
                 continue;
             }
-            Choice cast = castable(means, state);
+            Choice cast = castable(means, state, runesToFetch);
             if (cast.getState() == CapabilityState.HAVE) {
                 return cast;
             }
@@ -98,7 +99,7 @@ public final class TeleportPlanner {
         }
         // Checked before the unseen bank: with the tablet refused and no spell on this
         // book, nothing the bank could hold would change the answer.
-        if (!tablets && !hasSpellOn(destination, onBook)) {
+        if (!tablets && Teleports.to(destination).stream().noneMatch(means -> means.isSpell() && means.getSpellbook() == onBook)) {
             return new Choice(null, CapabilityState.LACK, "you switched off tablets to " + destination.getDisplayName());
         }
         // An unseen bank cannot prove the player is out of tablets or runes, so answer
@@ -106,7 +107,7 @@ public final class TeleportPlanner {
         if (state.getBankLastSeen() == null) {
             return new Choice(null, CapabilityState.UNKNOWN, "open your bank to check your teleports to " + destination.getDisplayName());
         }
-        return new Choice(null, CapabilityState.LACK, shortfall(destination, state, onBook, tabletsOff));
+        return new Choice(null, CapabilityState.LACK, shortfall(destination, state, onBook, tabletsOff, runesToFetch));
     }
 
     /**
@@ -130,23 +131,20 @@ public final class TeleportPlanner {
         return ItemCounts.ownsAny(state, tablet.getItemId());
     }
 
-    private static boolean hasSpellOn(Destination destination, Spellbook onBook) {
-        return Teleports.to(destination).stream().anyMatch(means -> means.isSpell() && means.getSpellbook() == onBook);
-    }
-
     /**
      * The best way to reach this place by Spellbook Swap and its spell from another book,
      * for a rung written with {@code TravelOption.swapTo}.
      *
      * <p>Both casts must be open to the player: the swap's 96 Magic and Dream Mentor, and the
      * second spell's own level and quest. Levels are true levels, as everywhere here. The
-     * runes are both casts' together; banked runes count. With the bank unseen, a shortfall
+     * runes must cover both casts, each paid on its own; banked plain runes count, and the
+     * banked combination runes the player allows. With the bank unseen, a shortfall
      * reads UNKNOWN as it does in {@link #best}, but the means stays named so the bag still
      * lists every rune.
      *
      * @param onBook the book the swap is cast from, which must be the swap's own
      */
-    public static Choice bySwap(Destination destination, PlayerState state, Spellbook onBook, boolean readsPosition) {
+    public static Choice bySwap(Destination destination, PlayerState state, Spellbook onBook, boolean readsPosition, Set<Rune> runesToFetch) {
         Choice settled = settledWithoutMeans(destination, state, readsPosition);
         if (settled != null) {
             return settled;
@@ -166,27 +164,27 @@ public final class TeleportPlanner {
         if (locked != null) {
             return new Choice(swap, locked.getState(), locked.getBecause());
         }
-        Rune missing = shortOf(swap, state);
+        Rune missing = shortOf(swap, state, runesToFetch);
         if (missing == null) {
             return new Choice(swap, CapabilityState.HAVE, "you can cast " + swap.getDisplayName());
         }
         return state.getBankLastSeen() == null ? new Choice(swap, CapabilityState.UNKNOWN,
                         "open your bank to check your runes for " + swap.getDisplayName())
-                : new Choice(swap, CapabilityState.LACK, shortReason(missing, swap));
+                : new Choice(swap, CapabilityState.LACK, shortReason(missing, swap, state));
     }
 
     /**
      * Whether this spell can be cast, runes included. Banked runes count, since this is read
      * before setting off.
      */
-    private static Choice castable(TeleportMeans means, PlayerState state) {
+    private static Choice castable(TeleportMeans means, PlayerState state, Set<Rune> runesToFetch) {
         Choice locked = locked(means, state);
         if (locked != null) {
             return locked;
         }
-        Rune missing = shortOf(means, state);
+        Rune missing = shortOf(means, state, runesToFetch);
         if (missing != null) {
-            return new Choice(means, CapabilityState.LACK, shortReason(missing, means));
+            return new Choice(means, CapabilityState.LACK, shortReason(missing, means, state));
         }
         return new Choice(means, CapabilityState.HAVE, "you can cast " + means.getDisplayName());
     }
@@ -201,24 +199,18 @@ public final class TeleportPlanner {
         return barred == null ? null : new Choice(means, barred.getState(), barred.getBecause());
     }
 
-    /** The first rune the player owns too few of for one cast, or null when none is short. */
-    private static Rune shortOf(TeleportMeans means, PlayerState state) {
-        for (Map.Entry<Rune, Integer> cost : means.getRunes().entrySet()) {
-            Rune rune = cost.getKey();
-            if (ItemCounts.countOwned(state, rune.getItemId()) < cost.getValue()) {
-                return rune;
-            }
-        }
-        return null;
+    /** The first rune the player owns too few of to go this way once, or null when none is short. */
+    private static Rune shortOf(TeleportMeans means, PlayerState state, Set<Rune> runesToFetch) {
+        return new RunePurse(state, runesToFetch).shortOf(means.getCasts());
     }
 
     /**
      * Whether a spell on the open book reaches this place and only runes keep the player from
      * casting it: its level and quest are met. False with no state to read.
      */
-    public static boolean wantsOnlyRunes(Destination destination, PlayerState state, Spellbook onBook) {
+    public static boolean wantsOnlyRunes(Destination destination, PlayerState state, Spellbook onBook, Set<Rune> runesToFetch) {
         return state != null && Teleports.to(destination).stream().anyMatch(means -> means.isSpell()
-                && means.getSpellbook() == onBook && locked(means, state) == null && shortOf(means, state) != null);
+                && means.getSpellbook() == onBook && locked(means, state) == null && shortOf(means, state, runesToFetch) != null);
     }
 
     /**
@@ -254,15 +246,18 @@ public final class TeleportPlanner {
         return status != null && status != QuestStatus.COMPLETED;
     }
 
-    private static String shortReason(Rune rune, TeleportMeans means) {
-        return "you are short of " + rune.getDisplayName().toLowerCase() + "s for " + means.getDisplayName();
+    /** Names the rune missing, and the Travel switches when they alone keep the bank's runes from paying. */
+    private static String shortReason(Rune rune, TeleportMeans means, PlayerState state) {
+        return "you are short of " + rune.getDisplayName().toLowerCase() + "s for " + means.getDisplayName()
+                + (shortOf(means, state, RunePurse.FETCHABLE) == null ? " (combination runes that would pay are switched off in Travel)" : "");
     }
 
     /**
      * Why nothing works, one reason per means. An off-book spell is reported as being on
      * another spellbook, never as a missing requirement the player may already have.
      */
-    private static String shortfall(Destination destination, PlayerState state, Spellbook onBook, TravelMethod tabletsOff) {
+    private static String shortfall(Destination destination, PlayerState state, Spellbook onBook, TravelMethod tabletsOff,
+            Set<Rune> runesToFetch) {
         // A set: one switch can refuse several tablets, and its reason reads once.
         Set<String> reasons = new LinkedHashSet<>();
         for (TeleportMeans means : Teleports.to(destination)) {
@@ -274,7 +269,7 @@ public final class TeleportPlanner {
             } else if (means.getSpellbook() != onBook) {
                 reasons.add(means.getDisplayName() + " is on the " + means.getSpellbook().getDisplayName() + " spellbook");
             } else {
-                reasons.add(castable(means, state).getBecause());
+                reasons.add(castable(means, state, runesToFetch).getBecause());
             }
         }
         if (reasons.isEmpty()) {

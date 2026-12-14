@@ -74,12 +74,6 @@ public enum Bank {
     GNOME_STRONGHOLD_SOUTH("Gnome Stronghold south"),
 
     /**
-     * Gnome Stronghold north, on the second level of the Grand Tree. Reached only by the royal
-     * seed pod, which lands inside the Grand Tree a level below it.
-     */
-    GNOME_STRONGHOLD_NORTH("Gnome Stronghold north"),
-
-    /**
      * Civitas illa Fortis west, for the two Ortus Farm rungs that land away from the Hunter
      * Guild: the Civitas teleport and fairy ring AJP. Identified in game.
      */

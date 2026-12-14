@@ -42,9 +42,9 @@ import net.runelite.client.util.QuantityFormatter;
  *
  * <p>The table's patch counts and seconds only rank goals. A goal's sentence names the place,
  * never those counts or seconds. A goal drops out once the player holds something its unless
- * column names, and once their own run already reaches every patch it opens. A goal that
- * shortens a walk stays, and says it opens the place to a player whose run reaches none of
- * its patches.
+ * column names, and once every patch it opens is one their own run already reaches or is at a
+ * site they switched off. A goal that shortens a walk stays, and says it opens the place to a
+ * player whose run reaches none of its patches.
  *
  * <p>The list stays silent on what Larry cannot settle: a goal whose reward is unread, such
  * as a house never visited, or one switched off in the settings, never shows.
@@ -237,8 +237,9 @@ public final class GoalPlanner {
      * @param runs the runs list, so a goal paying off only on a run the player does not do
      *     (switched off, still locked, or held for its Farming level) never ranks
      * @param reached the labels of the patches each run's plan visits, as the runs list
-     *     planned it: a goal opening only those has nothing to give, and a goal shortening a
-     *     walk to a place with none of them opens it instead
+     *     planned it, and of those at sites the player switched off: a goal opening only
+     *     those has nothing to give, and a goal shortening a walk to a place with none of
+     *     them opens it instead
      */
     public static List<FarmingUpgrade> after(List<FarmingUpgrade> gear, PlayerState state, FarmingInputs inputs, List<FarmingRunStatus> runs,
             Map<RunId, Set<String>> reached) {

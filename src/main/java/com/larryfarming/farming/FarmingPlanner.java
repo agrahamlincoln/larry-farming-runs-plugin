@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 
 /**
  * Plans the farm runs for the account the {@link StateEngine} holds, and publishes the advice
@@ -70,8 +71,7 @@ public class FarmingPlanner implements EngineListener {
      * patch, Ardougne cloak farm patch), so a route used up today is not offered again. See
      * {@link DailyTeleportLedger} for the counting rules.
      */
-    @Getter
-    private final DailyTeleportLedger dailyTeleportLedger = new DailyTeleportLedger();
+    final DailyTeleportLedger dailyTeleportLedger = new DailyTeleportLedger();
 
     /** The teleport spent on the way to the next stop, which that stop then reads as paid. */
     private final TravelWatch travelWatch = new TravelWatch();
@@ -96,8 +96,7 @@ public class FarmingPlanner implements EngineListener {
     private Crop contractCrop;
 
     /** What the player's own house was last seen to hold. Saved on every change. */
-    @Getter
-    private HouseSight house = HouseSight.unseen();
+    HouseSight house = HouseSight.unseen();
 
     /** The best compost step the account has reached, or null before one is saved. Saved on every change. */
     private Crop compostStep;
@@ -456,7 +455,7 @@ public class FarmingPlanner implements EngineListener {
      */
     public void watchTravel() {
         PlayerState state = engine.getPlayerState();
-        FarmingStopAdvice heading = headingStop(advice);
+        FarmingStopAdvice heading = visits(advice).findFirst().orElse(null);
         Set<Integer> patchRegions = heading == null ? Set.of() : FarmingCatalogue.regionsAt(Arrival.valueOf(heading.getArrival()));
         if (state == null || !travelWatch.tick(state, nameOf(heading), landingOf(heading), patchRegions)) {
             return;
@@ -488,31 +487,19 @@ public class FarmingPlanner implements EngineListener {
         }
     }
 
+    /** What the travel watch knows a stop by: its arrival, since Falador's farm and park patches share a name. */
     private static String nameOf(FarmingStopAdvice stop) {
-        return stop == null ? null : stop.getPatchName();
+        return stop == null ? null : stop.getArrival();
     }
 
     private static Destination landingOf(FarmingStopAdvice stop) {
         return stop == null || stop.getLanding() == null ? null : Destination.valueOf(stop.getLanding());
     }
 
-    /** The stop this advice sends the player to next, or null for none. */
-    private static FarmingStopAdvice headingStop(FarmingAdvice advice) {
-        List<FarmingStopAdvice> visits = visits(advice);
-        return visits.isEmpty() ? null : visits.get(0);
-    }
-
-    /** The patch stops this advice sends the player to, in its order. */
-    private static List<FarmingStopAdvice> visits(FarmingAdvice advice) {
-        List<FarmingStopAdvice> visits = new ArrayList<>();
-        if (advice != null && advice.getStops() != null) {
-            for (FarmingStopAdvice stop : advice.getStops()) {
-                if (stop.getKind() == FarmingStopAdvice.Kind.PATCH && stop.getOutcome() == FarmingStopAdvice.Outcome.VISIT) {
-                    visits.add(stop);
-                }
-            }
-        }
-        return visits;
+    /** The patch stops this advice sends the player to, in its order. The first is the stop they head for next. */
+    private static Stream<FarmingStopAdvice> visits(FarmingAdvice advice) {
+        return advice == null || advice.getStops() == null ? Stream.empty() : advice.getStops().stream()
+                .filter(stop -> stop.getKind() == FarmingStopAdvice.Kind.PATCH && stop.getOutcome() == FarmingStopAdvice.Outcome.VISIT);
     }
 
     /** {@link #flushIfDirty()} against a stated second rather than the clock. */
@@ -571,7 +558,7 @@ public class FarmingPlanner implements EngineListener {
         // The watch judged its teleport against the stop on screen. A plan that moves on to
         // another stop is judged again now, so the new stop never shows the old one's
         // teleport as paid. This runs before the trip record, which reads the final plan.
-        FarmingStopAdvice heading = headingStop(next);
+        FarmingStopAdvice heading = visits(next).findFirst().orElse(null);
         if (travelWatch.retarget(state, nameOf(heading), landingOf(heading))) {
             log.debug("Teleport no longer paid for: the next stop is {}", nameOf(heading));
             inputs = inputs(nowEpochSec).withCompost(compost);
@@ -618,7 +605,7 @@ public class FarmingPlanner implements EngineListener {
                 .withPackedThisTrip(tripRecord.getPacked())
                 .withTravelTaken(travelWatch.taken())
                 .withTripStartedAt(tracker.tripStartedAt(nowSec))
-                .withAhead(visits(advice).stream().map(FarmingStopAdvice::getArrival).collect(Collectors.toList()));
+                .withAhead(visits(advice).map(FarmingStopAdvice::getArrival).collect(Collectors.toList()));
     }
 
     /**

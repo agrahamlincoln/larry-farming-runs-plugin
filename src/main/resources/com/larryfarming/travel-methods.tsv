@@ -2,7 +2,7 @@
 # switches it (true while it may be used), the fold its square sits in on the side
 # panel, its name for a player, how a sentence names it ("you switched off the slayer
 # ring"), and the capabilities it covers. A method that covers a place's tablet or spell
-# rather than an item covers none.
+# rather than an item covers none, and neither does a combination rune.
 #
 # Its square draws the icon item when one is given, with RuneLite's ItemID constant in the
 # column after, and otherwise its first capability's item. A tablet stands for the tablets
@@ -42,16 +42,26 @@ RADAS_BLESSING	useRadasBlessing	REWARDS	Rada's blessing	Rada's blessing	RADAS_BL
 MORYTANIA_LEGS	useMorytaniaLegs	REWARDS	Morytania legs 4	Morytania legs 4	MORYTANIA_LEGS_4	-	-	-
 DIARY_CAPE	useDiaryCape	REWARDS	Achievement diary cape	the Achievement diary cape	DIARY_CAPE	-	-	-
 QUEST_CAPE	useQuestCape	REWARDS	Quest point cape	the Quest point cape	QUEST_CAPE	-	-	-
-SKILL_CAPES	useSkillCapes	REWARDS	Skill capes	skill capes	FARMING_CAPE FISHING_CAPE HUNTER_CAPE	-	-	-
+SKILL_CAPES	useSkillCapes	REWARDS	Skill capes	skill capes	FARMING_CAPE FISHING_CAPE HUNTER_CAPE HUNTER_CAPE_FELDIP SAILING_CAPE	-	-	-
 CONSTRUCTION_CAPE	useConstructionCape	REWARDS	Construction cape	the Construction cape	CONSTRUCTION_CAPE	-	-	-
+MYTHICAL_CAPE	useMythicalCape	REWARDS	Mythical cape	the Mythical cape	MYTHICAL_CAPE	-	-	-
 TAI_BWO_SCROLL	useTaiBwoWannaiScroll	SPELLS	Tai Bwo Wannai teleport scroll	the Tai Bwo Wannai teleport scroll	TAI_BWO_SCROLL	-	-	-
 DIGSITE_SCROLL	useDigsiteScroll	SPELLS	Digsite teleport scroll	the Digsite teleport scroll	DIGSITE_SCROLL	-	-	-
 WATSON_SCROLL	useWatsonScroll	SPELLS	Watson teleport scroll	the Watson teleport scroll	WATSON_SCROLL	-	-	-
 LUMBERYARD_SCROLL	useLumberyardScroll	SPELLS	Lumberyard teleport scroll	the Lumberyard teleport scroll	LUMBERYARD_SCROLL	-	-	-
+FELDIP_SCROLL	useFeldipHillsScroll	SPELLS	Feldip Hills teleport scroll	the Feldip Hills teleport scroll	FELDIP_SCROLL	-	-	-
 MOS_LE_HARMLESS_SCROLL	useMosLeHarmlessScroll	SPELLS	Mos le'harmless teleport scroll	the Mos le'harmless teleport scroll	MOS_LE_HARMLESS_SCROLL	-	-	-
 SPELLBOOK_SWAP	useSpellbookSwap	SPELLS	Spellbook Swap	Spellbook Swap	-	-	-	-
 MINIGAME_TELEPORT	useMinigameTeleport	SPELLS	Minigame Teleport	the Minigame Teleport	MINIGAME_TELEPORT	-	-	-
 HOME_TELEPORT	useHomeTeleport	SPELLS	Lumbridge Home Teleport	the Lumbridge Home Teleport	LUMBRIDGE_HOME_TELEPORT	-	-	-
+# One switch a combination rune, matched to the rune by its item. Off leaves the bank's alone;
+# runes already packed still pay, since the game spends them whatever the switch says.
+MIST_RUNES	fetchMistRunes	RUNES	Take mist runes from the bank	mist runes	-	4695	MISTRUNE	-
+DUST_RUNES	fetchDustRunes	RUNES	Take dust runes from the bank	dust runes	-	4696	DUSTRUNE	-
+MUD_RUNES	fetchMudRunes	RUNES	Take mud runes from the bank	mud runes	-	4698	MUDRUNE	-
+SMOKE_RUNES	fetchSmokeRunes	RUNES	Take smoke runes from the bank	smoke runes	-	4697	SMOKERUNE	-
+STEAM_RUNES	fetchSteamRunes	RUNES	Take steam runes from the bank	steam runes	-	4694	STEAMRUNE	-
+LAVA_RUNES	fetchLavaRunes	RUNES	Take lava runes from the bank	lava runes	-	4699	LAVARUNE	-
 # One switch a tablet, matched to the place by its item. While a tablet's own switch is
 # unsaved it follows useTeleportTablets, the shared switch for every tablet.
 CATHERBY_TABLET	useCatherbyTablet	TABLETS	Catherby teleport tablet	Catherby teleport tablets	-	24961	LUNAR_TABLET_CATHERBY_TELEPORT	-

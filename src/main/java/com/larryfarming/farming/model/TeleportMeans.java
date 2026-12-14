@@ -32,8 +32,8 @@ public final class TeleportMeans {
     private final int magicLevel;
     /** The quest behind the spell or tablet, or null when there is none. */
     private final String questName;
-    /** What one cast costs. Empty for a tablet. */
-    private final Map<Rune, Integer> runes;
+    /** What each cast costs, in the order they are made: one for a spell, two for a swap, none for a tablet. */
+    private final List<Map<Rune, Integer>> casts;
     /** The tablet's item ID, or 0 for a spell. */
     private final int itemId;
     /** The spell's icon in the game's spellbook, or 0 for a tablet. */
@@ -54,7 +54,7 @@ public final class TeleportMeans {
             throw new IllegalArgumentException(displayName + ": a teleport spell costs runes");
         }
         return new TeleportMeans(Kind.SPELL, displayName, spellbook, magicLevel, questName,
-                Collections.unmodifiableMap(new EnumMap<>(runes)), 0, spriteId, null);
+                List.of(Collections.unmodifiableMap(new EnumMap<>(runes))), 0, spriteId, null);
     }
 
     /**
@@ -64,7 +64,7 @@ public final class TeleportMeans {
      * @param questName the quest the tablet refuses to work without, or null for none
      */
     public static TeleportMeans tablet(String displayName, int itemId, String questName) {
-        return new TeleportMeans(Kind.TABLET, displayName, Spellbook.ANY, 0, questName, Collections.emptyMap(), itemId, 0, null);
+        return new TeleportMeans(Kind.TABLET, displayName, Spellbook.ANY, 0, questName, List.of(), itemId, 0, null);
     }
 
     /**
@@ -72,9 +72,9 @@ public final class TeleportMeans {
      * spell, then {@code spell} from that book.
      *
      * <p>Reads as the swap for its book, level, quest and icon, since the player casts it
-     * first and from the book they are on. The runes are both casts' together, so the bag
-     * packs them as one line each. {@link #getSwappedSpell()} keeps the second spell's own
-     * level and quest.
+     * first and from the book they are on. The two casts' costs stay apart, since one
+     * combination rune cannot pay towards both. {@link #getSwappedSpell()} keeps the second
+     * spell's own level and quest.
      */
     public static TeleportMeans afterSwap(TeleportMeans swap, TeleportMeans spell) {
         if (!swap.isSpell() || !spell.isSpell() || swap.isSwap() || spell.isSwap()) {
@@ -83,11 +83,8 @@ public final class TeleportMeans {
         if (swap.getSpellbook() == spell.getSpellbook()) {
             throw new IllegalArgumentException(spell.getDisplayName() + " is on the book the swap is cast from");
         }
-        Map<Rune, Integer> both = new EnumMap<>(Rune.class);
-        both.putAll(swap.getRunes());
-        spell.getRunes().forEach((rune, count) -> both.merge(rune, count, Integer::sum));
         return new TeleportMeans(Kind.SPELL, swap.getDisplayName() + ", then " + spell.getDisplayName(),
-                swap.getSpellbook(), swap.getMagicLevel(), swap.getQuestName(), Collections.unmodifiableMap(both), 0,
+                swap.getSpellbook(), swap.getMagicLevel(), swap.getQuestName(), List.of(swap.casts.get(0), spell.casts.get(0)), 0,
                 swap.getSpriteId(), spell);
     }
 

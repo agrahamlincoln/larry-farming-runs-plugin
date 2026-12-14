@@ -24,7 +24,7 @@ final class LeprechaunPlanner {
     }
 
     /** Farming places the wiki lists no tool leprechaun at. */
-    private static final Set<Arrival> NO_LEPRECHAUN = EnumSet.of(Arrival.ORTUS_FARM, Arrival.GREAT_CONCH);
+    private static final Set<Arrival> NO_LEPRECHAUN = EnumSet.of(Arrival.ORTUS_FARM, Arrival.GREAT_CONCH, Arrival.ANGLERS_RETREAT);
 
     /**
      * Used only to plant, so free once the last planting is done: the dibber and loose
@@ -45,7 +45,10 @@ final class LeprechaunPlanner {
             List<StopPlan> plans, List<List<Crop>> cropFor, List<FarmingCarryItem> carry, boolean underway, PlayerState state) {
         Map<Integer, List<FarmingCarryItem>> leave = new HashMap<>();
         for (FarmingCarryItem line : carry) {
-            if (!ItemCounts.leprechaunStores(line.getItemId()) || !broughtAlong(line, underway)) {
+            // In the bag now, or, before setting off, about to be.
+            boolean broughtAlong = line.getAvailability() == FarmingCarryItem.Availability.CARRIED
+                    || (!underway && line.getAvailability() == FarmingCarryItem.Availability.BANKED);
+            if (!ItemCounts.leprechaunStores(line.getItemId()) || !broughtAlong) {
                 continue;
             }
             // The leprechaun holds one bucket, so a second is not taken.
@@ -59,12 +62,6 @@ final class LeprechaunPlanner {
             leave.computeIfAbsent(last, at -> new ArrayList<>()).add(line);
         }
         return leave;
-    }
-
-    /** In the bag now, or, before setting off, about to be. */
-    private static boolean broughtAlong(FarmingCarryItem line, boolean underway) {
-        return line.getAvailability() == FarmingCarryItem.Availability.CARRIED
-                || (!underway && line.getAvailability() == FarmingCarryItem.Availability.BANKED);
     }
 
     /**

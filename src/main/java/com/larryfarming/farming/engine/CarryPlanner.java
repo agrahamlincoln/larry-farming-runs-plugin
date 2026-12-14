@@ -79,14 +79,15 @@ public final class CarryPlanner {
      * are tallied across every run's stops into one line per crop.
      *
      * @param plans   the stops as planned, so only routes actually being taken are packed
-     *                for; in any order
+     *                for; in the order they are walked, which decides the runes
      * @param cropFor what goes in the ground at each stop, index-aligned with {@code plans}.
      *                The seed lines, the fees, the casts and the axe all read it
      * @param inputs what has been seen at each patch: decides whether a patch holds a tree to
      *               fell and whether it is diseased. An unseen patch keeps the axe on the list
+     * @param purse pays for the casts, carrying what earlier stretches of a longer trip spent
      */
-    public static List<FarmingCarryItem> plan(List<StopPlan> plans,
-            List<List<Crop>> cropFor, PlayerState state, CapabilityResolver resolver, FarmingInputs inputs) {
+    static List<FarmingCarryItem> plan(List<StopPlan> plans, List<List<Crop>> cropFor, PlayerState state,
+            CapabilityResolver resolver, FarmingInputs inputs, RunePurse purse) {
         List<FarmingCarryItem> carry = new ArrayList<>();
 
         carry.add(tool(ItemID.SPADE, "Spade", state));
@@ -113,10 +114,35 @@ public final class CarryPlanner {
             carry.add(tool(ItemID.BUCKET_ULTRACOMPOST, "Ultracompost", state));
         }
 
-        int clearingCoins = addTreeTools(carry, plans, cropFor, state, inputs);
+        // The axe for any tree being chopped, the log basket for runs that produce logs, and
+        // the gardener's coins for any tree gardenerClears names. A grown tree must come out
+        // before the patch takes the next sapling, so the axe is required and listed even when
+        // unowned. The basket is optional, so it is listed only when owned. Fruit trees yield
+        // fruit, which a log basket will not hold.
+        TreeWork work = treeWorkIn(plans, cropFor, state, inputs);
+        if (work.axe) {
+            carry.add(tool(bestOwned(state, AXES, PLAIN_AXE), "Axe", state, AXES));
+        }
+        if (work.logs) {
+            FarmingCarryItem basket = tool(LOG_BASKETS[0], "Log basket", state, LOG_BASKETS);
+            if (basket.isOwned()) {
+                carry.add(basket);
+            }
+        }
         addFairyRingGear(carry, plans, state, resolver);
-        addMagicSecateurs(carry, state);
-        int curePlantCasts = addCureTools(carry, plans, state, inputs);
+        // Magic secateurs, when the player owns a pair. They raise yield from the inventory as
+        // well as the hand, so they are something to pack like any tool, worn or not.
+        if (ItemCounts.ownsAny(state, Loadouts.MAGIC_SECATEURS)) {
+            carry.add(tool(Loadouts.MAGIC_SECATEURS, "Magic secateurs", state).withNote("More herbs, allotment crops and berries."));
+        }
+        Map<StopPlan, List<Map<Rune, Integer>>> patchCasts = addCureTools(carry, plans, state, inputs, purse);
+        for (int i = 0; fertile && i < plans.size(); i++) {
+            if (FertileSoil.composts(plans.get(i))) {
+                // Not capped: the player chose the spell, so a shortfall shows as runes to fetch.
+                patchCasts.computeIfAbsent(plans.get(i), plan -> new ArrayList<>())
+                        .addAll(Collections.nCopies(cropFor.get(i).size(), Teleports.runesFor(Capability.FERTILE_SOIL)));
+            }
+        }
         addDivingGear(carry, plans, state);
         addProtectionPayments(carry, plans, cropFor, state);
         // What is actually going in the ground, not what the rotation dealt out: a seat can
@@ -124,10 +150,17 @@ public final class CarryPlanner {
         // hand matches or beats it, as the replant setting asks.
         List<SeedAllocation.Tally> planting = SeedPlan.goingInTheGround(plans, cropFor);
         addSeedBox(carry, planting, state);
-        addSeeds(carry, planting, state);
+        // One line per crop, with how many patches take it, across every run on the trip. The
+        // tally is the same one the panel's seed line prints.
+        for (SeedAllocation.Tally tally : planting) {
+            CropData data = CropData.forCrop(tally.getCrop());
+            if (data != null) {
+                carry.add(seedLine(data, tally.getCount(), state));
+            }
+        }
         addFixedSeeds(carry, plans, cropFor, state, inputs);
-        addTravel(carry, plans, state, curePlantCasts, fertileCasts);
-        addCoins(carry, plans, state, clearingCoins);
+        addTravel(carry, plans, state, patchCasts, purse);
+        addCoins(carry, plans, state, work.coins);
         addCompostUpgrades(carry, bins, fertileCasts * FertileSoil.ASH_PER_CAST, state);
         carry.addAll(emptyBuckets(bins, state));
 
@@ -147,10 +180,10 @@ public final class CarryPlanner {
      * has to come out of an earlier bank. {@link #withoutTravel} strips the same things from
      * the stop, so the two halves add up to {@link #plan}.
      */
-    static List<FarmingCarryItem> travelFor(List<StopPlan> plans, PlayerState state, CapabilityResolver resolver) {
+    static List<FarmingCarryItem> travelFor(List<StopPlan> plans, PlayerState state, CapabilityResolver resolver, RunePurse purse) {
         List<FarmingCarryItem> carry = new ArrayList<>();
         addFairyRingGear(carry, plans, state, resolver);
-        addTravel(carry, plans, state, 0, 0);
+        addTravel(carry, plans, state, Map.of(), purse);
         addCoins(carry, plans, state, 0);
         return carry;
     }
@@ -174,12 +207,12 @@ public final class CarryPlanner {
 
     /**
      * Whether a {@link #travelFor} line is used up on the way: a stack of tablets, one
-     * broken per arrival, or runes, withdrawn to the cast. Coins carry a count too, but a
-     * fare leaves the stack in the bag.
+     * broken per arrival, or runes, withdrawn to the cast. A bigger stack already carried keeps
+     * its slot. Coins carry a count too, but a fare leaves the stack in the bag.
      */
     static boolean spentOnTheWay(FarmingCarryItem line) {
         return line.getKind() == FarmingCarryItem.Kind.RUNES || line.getKind() == FarmingCarryItem.Kind.TRAVEL && line.getQuantity() > 0
-                        && line.getItemId() != ItemID.COINS;
+                        && line.getCarriedCount() <= line.getQuantity() && line.getItemId() != ItemID.COINS;
     }
 
     /**
@@ -231,7 +264,7 @@ public final class CarryPlanner {
      * network and The Forsaken Tower waives it for good. An unobserved quest still packs
      * the fare.
      *
-     * @param clearingCoins the gardeners' fees to clear trees, from {@link #addTreeTools}
+     * @param clearingCoins the gardeners' fees to clear trees, from {@link #treeWorkIn}
      */
     private static void addCoins(List<FarmingCarryItem> carry, List<StopPlan> plans, PlayerState state, int clearingCoins) {
         int rides = 0;
@@ -250,7 +283,9 @@ public final class CarryPlanner {
                 continue;
             }
             int fare = plan.getRoute().getFareCoins();
-            if (!isCharter(plan)) {
+            // Only a charter captain's fares take the discounts. A route that also pays a ferry
+            // states one fare, high enough that the discounts still leave the ferry's.
+            if (!plan.getNeeds().contains(Capability.CHARTER_SHIP)) {
                 fares += fare;
                 wornFares += fare;
                 continue;
@@ -284,11 +319,6 @@ public final class CarryPlanner {
             carry.add(item(FarmingCarryItem.Kind.TRAVEL, RING_OF_CHAROS_ACTIVATED,
                     "Ring of charos(a)", 0, 1, state).withNote("Halves charter fares when worn."));
         }
-    }
-
-    /** Whether this route pays a charter captain, the only fares the discounts apply to. */
-    private static boolean isCharter(StopPlan plan) {
-        return plan.getNeeds().contains(Capability.CHARTER_SHIP);
     }
 
     /**
@@ -373,31 +403,6 @@ public final class CarryPlanner {
         private int coins;
     }
 
-    /**
-     * The axe for any tree being chopped, the log basket for runs that produce logs, and
-     * the gardener's coins for any tree {@link #gardenerClears} names.
-     *
-     * <p>A grown tree must come out before the patch takes the next sapling, so the axe is
-     * required and listed even when unowned. The basket is optional, so it is listed only
-     * when owned. Fruit trees yield fruit, which a log basket will not hold.
-     *
-     * @return the coins the clearing costs, for the one coins line
-     */
-    private static int addTreeTools(List<FarmingCarryItem> carry, List<StopPlan> plans,
-            List<List<Crop>> cropFor, PlayerState state, FarmingInputs inputs) {
-        TreeWork work = treeWorkIn(plans, cropFor, state, inputs);
-        if (work.axe) {
-            carry.add(tool(bestOwned(state, AXES, PLAIN_AXE), "Axe", state, AXES));
-        }
-        if (work.logs) {
-            FarmingCarryItem basket = tool(LOG_BASKETS[0], "Log basket", state, LOG_BASKETS);
-            if (basket.isOwned()) {
-                carry.add(basket);
-            }
-        }
-        return work.coins;
-    }
-
     /** Where the log basket rides on a trip. */
     enum BasketPlace {
         /** Left in the bank: no logs come off, or the player owns no basket. */
@@ -456,12 +461,10 @@ public final class CarryPlanner {
         TreeWork work = new TreeWork();
         for (int index = 0; index < plans.size(); index++) {
             StopPlan plan = plans.get(index);
-            if (!plan.isVisit()) {
-                continue;
-            }
             // The axe follows the planting, not the patch: a tree left standing is not
-            // cleared, so it needs no axe.
-            if (nothingIsPlantedAt(cropFor, index)) {
+            // cleared, so it needs no axe. A stop that puts nothing in the ground has nothing
+            // to clear first; a short cropFor keeps the axe.
+            if (!plan.isVisit() || index < cropFor.size() && cropFor.get(index).isEmpty()) {
                 continue;
             }
             // Asked per patch, because one stop can cover several patches (the three Fossil
@@ -520,13 +523,15 @@ public final class CarryPlanner {
      * Breathing gear, for a trip with any underwater stop.
      *
      * <p>Asked of the patch, not the planting (unlike the axe): visiting the patch at all
-     * needs it.
+     * needs it. Asked of every patch a visited stop covers, seaweed or coral, not of the
+     * stop's own patch type.
      *
      * <p>No inventory slot is charged and no {@code InventorySim.Fixture} exists for it,
      * because all of it is worn on the dive.
      */
     private static void addDivingGear(List<FarmingCarryItem> carry, List<StopPlan> plans, PlayerState state) {
-        if (!anyDiveAmong(plans)) {
+        if (plans.stream().filter(StopPlan::isVisit).flatMap(plan -> plan.getStop().getPatches().stream())
+                .noneMatch(ref -> ref.type() == PatchType.SEAWEED || ref.type() == PatchType.CORAL)) {
             return;
         }
         if (ItemCounts.ownsAny(state, MEDALLION_OF_THE_DEEP)) {
@@ -583,23 +588,6 @@ public final class CarryPlanner {
     }
 
     /**
-     * Whether any visited stop on this trip covers an underwater patch, seaweed or coral.
-     * Asked of every patch the stop covers, not of its own patch type.
-     */
-    private static boolean anyDiveAmong(List<StopPlan> plans) {
-        return plans.stream().filter(StopPlan::isVisit).flatMap(plan -> plan.getStop().getPatches().stream())
-                .anyMatch(ref -> ref.type() == PatchType.SEAWEED || ref.type() == PatchType.CORAL);
-    }
-
-    /**
-     * Whether this stop puts nothing in the ground, so nothing there needs clearing first.
-     * A short {@code cropFor} answers false, keeping the axe.
-     */
-    private static boolean nothingIsPlantedAt(List<List<Crop>> cropFor, int index) {
-        return index < cropFor.size() && cropFor.get(index).isEmpty();
-    }
-
-    /**
      * What it takes to cure the patches seen diseased.
      *
      * <p>Drawn only for disease actually seen, unlike the axe's pack-by-default. A cure is
@@ -612,16 +600,17 @@ public final class CarryPlanner {
      * and owns the runes is packed runes instead of plant cure. The spell cures any patch
      * type, including ones the tables above do not place.
      *
-     * @return how many casts the trip needs, for {@code addTravel} to price in runes; zero
-     *         when the items were named instead or nothing is sick. The caller prices them
-     *         so the cure runes merge with a Lunar run's teleport runes into one line each
+     * @return the cost of each cast, by the stop it is made at, for {@code addTravel} to pay
+     *         with the teleports; empty when the items were named instead or nothing is sick
      */
-    private static int addCureTools(List<FarmingCarryItem> carry, List<StopPlan> plans, PlayerState state, FarmingInputs inputs) {
+    private static Map<StopPlan, List<Map<Rune, Integer>>> addCureTools(List<FarmingCarryItem> carry, List<StopPlan> plans, PlayerState state,
+            FarmingInputs inputs, RunePurse purse) {
         boolean prune = false;
         // Counted once per patch: two runs on one trip can name the same patch.
         Set<PatchRef> counted = new HashSet<>();
         int cures = 0;
-        int sick = 0;
+        // By identity: two stops can plan alike.
+        Map<StopPlan, List<Map<Rune, Integer>>> casts = new IdentityHashMap<>();
         for (StopPlan plan : plans) {
             if (!plan.isVisit()) {
                 continue;
@@ -637,49 +626,35 @@ public final class CarryPlanner {
                     continue;
                 }
                 // Counted before the plant-cure table: a cast cures any other patch type.
-                sick++;
+                casts.computeIfAbsent(plan, sick -> new ArrayList<>()).add(CURE_PLANT_RUNES);
                 if (CURED_WITH_PLANT_CURE.contains(type)) {
                     cures++;
                 }
             }
         }
         // Magic secateurs prune as well as any pair, and a player who owns them already
-        // brings them: the packing list names them (see addMagicSecateurs).
+        // brings them: the packing list names them (see plan).
         // The plain pair shares one leprechaun slot with magic secateurs, which ItemCounts
         // tells apart with the type varbit.
         if (prune && !ItemCounts.ownsAny(state, Loadouts.MAGIC_SECATEURS)) {
             carry.add(tool(ItemID.SECATEURS, "Secateurs", state));
         }
-        if (sick > 0 && canCastCurePlant(state) && hasRunesToCure(state, sick)) {
-            return sick;
+        // Without the runes the bag names the items instead: a gardener sells plant cure
+        // beside the patch, where missing runes leave the player unable to cure at all.
+        //
+        // Being on the Lunar spellbook implies Lunar Diplomacy is done. The book comes from
+        // the varbit, not the resolver, which carries the book the run is written for. Uses
+        // the real Magic level, so a boost or an unread level falls back to the bottle.
+        if (FarmingAdviceBuilder.openBookOf(state) == Spellbook.LUNAR && state.getSkillLevel(Skill.MAGIC) >= CURE_PLANT_MAGIC_LEVEL
+                && purse.shortOf(casts.values().stream().flatMap(List::stream).collect(Collectors.toList())) == null) {
+            return casts;
         }
+        casts.clear();
         // Consumed per patch cured, so this line carries a count.
         if (cures > 0) {
             carry.add(item(FarmingCarryItem.Kind.TOOL, ItemID.PLANT_CURE, "Plant cure", cures, cures, state));
         }
-        return 0;
-    }
-
-    /**
-     * Whether the player owns the runes for every cast, the bank included.
-     *
-     * <p>Without the runes the bag names the items instead: a gardener sells plant cure
-     * beside the patch, where missing runes leave the player unable to cure at all.
-     */
-    private static boolean hasRunesToCure(PlayerState state, int casts) {
-        return CURE_PLANT_RUNES.entrySet().stream()
-                .allMatch(rune -> ItemCounts.countOwned(state, rune.getKey().getItemId()) >= casts * rune.getValue());
-    }
-
-    /**
-     * Whether this player can cure a patch with a spell rather than a bottle.
-     *
-     * <p>Being on the Lunar spellbook implies Lunar Diplomacy is done. The book comes from
-     * the varbit, not the resolver, which carries the book the <em>run</em> is written for.
-     * Uses the real Magic level, so a boost or an unread level falls back to the bottle.
-     */
-    private static boolean canCastCurePlant(PlayerState state) {
-        return FarmingAdviceBuilder.openBookOf(state) == Spellbook.LUNAR && state.getSkillLevel(Skill.MAGIC) >= CURE_PLANT_MAGIC_LEVEL;
+        return casts;
     }
 
     /**
@@ -727,8 +702,15 @@ public final class CarryPlanner {
      * @param fertileAsh the ash Fertile Soil casts take
      */
     private static void addCompostUpgrades(List<FarmingCarryItem> carry, CompostBins.Needs bins, int fertileAsh, PlayerState state) {
-        if (bins.getDoses() > 0) {
-            carry.add(potion(bins.getDoses(), state).withNote("One dose turns a finished bin of compost into supercompost."));
+        int doses = bins.getDoses();
+        if (doses > 0) {
+            // Counted in doses: one slot holds up to four. The sprite is the full vial. The
+            // leprechaun cannot store potions, so there is no AT_LEPRECHAUN branch.
+            int carried = CompostBins.doses(state, true);
+            Availability availability = carried >= doses ? Availability.CARRIED
+                    : CompostBins.doses(state, false) >= doses ? Availability.BANKED : Availability.MISSING;
+            carry.add(new FarmingCarryItem(FarmingCarryItem.Kind.TOOL, ItemID.SUPERCOMPOST_POTION_4, "Compost potion", doses,
+                    availability, "", "", carried).withNote("One dose turns a finished bin of compost into supercompost."));
         }
         // The bins empty only on ash the player owns, so with bins to upgrade the bag takes
         // what is owned and Fertile Soil's last casts give supercompost.
@@ -797,18 +779,6 @@ public final class CarryPlanner {
     }
 
     /**
-     * The compost potion line, counted in doses: one slot holds up to four doses. The
-     * sprite is the full vial. The leprechaun cannot store potions, so there is no
-     * {@code AT_LEPRECHAUN} branch.
-     */
-    private static FarmingCarryItem potion(int doses, PlayerState state) {
-        int carried = CompostBins.doses(state, true);
-        Availability availability = carried >= doses ? Availability.CARRIED
-                : CompostBins.doses(state, false) >= doses ? Availability.BANKED : Availability.MISSING;
-        return new FarmingCarryItem(FarmingCarryItem.Kind.TOOL, ItemID.SUPERCOMPOST_POTION_4, "Compost potion", doses, availability, "", "", carried);
-    }
-
-    /**
      * The first of these the player owns, or {@code none} when they own none, including
      * before the bank has been seen.
      */
@@ -850,16 +820,6 @@ public final class CarryPlanner {
     }
 
     /**
-     * Magic secateurs, when the player owns a pair. They raise yield from the inventory as
-     * well as the hand, so they are something to pack like any tool, worn or not.
-     */
-    private static void addMagicSecateurs(List<FarmingCarryItem> carry, PlayerState state) {
-        if (ItemCounts.ownsAny(state, Loadouts.MAGIC_SECATEURS)) {
-            carry.add(tool(Loadouts.MAGIC_SECATEURS, "Magic secateurs", state).withNote("More herbs, allotment crops and berries."));
-        }
-    }
-
-    /**
      * The seed box, on a trip with seeds to put in it, listed only when owned. A trip that
      * plants only trees leaves it behind: see {@link CropData#boxesAsAseed}.
      *
@@ -894,19 +854,6 @@ public final class CarryPlanner {
         // A trip planting more kinds than the box holds, with nothing idle in it, has nothing
         // to empty: the planner already sends the overflow to later banks.
         carry.add(!idle.isEmpty() && kinds.size() > SeedBox.KINDS_HELD ? box.withNote("Empty out the " + String.join(", ", idle) + ".") : box);
-    }
-
-    /**
-     * One line per crop, with how many patches take it, across every run on the trip. The
-     * tally is the same one the panel's seed line prints.
-     */
-    private static void addSeeds(List<FarmingCarryItem> carry, List<SeedAllocation.Tally> planting, PlayerState state) {
-        for (SeedAllocation.Tally tally : planting) {
-            CropData data = CropData.forCrop(tally.getCrop());
-            if (data != null) {
-                carry.add(seedLine(data, tally.getCount(), state));
-            }
-        }
     }
 
     /**
@@ -985,65 +932,73 @@ public final class CarryPlanner {
      * pouch gets no line of its own. A Spellbook Swap rung packs the swap's runes and the
      * second spell's together. Reads each route's chosen needs, so an "or" contributes
      * only the branch being taken.
+     *
+     * @param patchCasts what the spells cast at each stop's patches cost
+     * @param purse      picks the runes that pay for every cast
      */
     private static void addTravel(List<FarmingCarryItem> carry, List<StopPlan> plans,
-            PlayerState state, int curePlantCasts, int fertileCasts) {
+            PlayerState state, Map<StopPlan, List<Map<Rune, Integer>>> patchCasts, RunePurse purse) {
         List<TravelLine> travelLines = new ArrayList<>();
         Map<Integer, Integer> tabletsNeeded = new LinkedHashMap<>();
         Map<Integer, String> tabletNames = new LinkedHashMap<>();
-        Map<Rune, Integer> runesNeeded = new EnumMap<>(Rune.class);
-        // Cure Plant runes merge here with the teleport runes, so each rune gets one line.
-        if (curePlantCasts > 0) {
-            CURE_PLANT_RUNES.forEach((rune, n) -> runesNeeded.merge(rune, curePlantCasts * n, Integer::sum));
-        }
+        // In the order they are made, each stop's teleport before the spells cast at its patches.
+        List<Map<Rune, Integer>> casts = new ArrayList<>();
         // Places already paid for, so several stops at one of them cost one trip.
         Set<Arrival> arrivedAt = EnumSet.noneOf(Arrival.class);
 
         for (StopPlan plan : plans) {
-            if (!plan.isVisit() || plan.getRoute() == null) {
+            if (!plan.isVisit()) {
                 continue;
             }
             // Teleports are counted per arrival, not per stop: Catherby's three patches cost
             // one teleport. Arrival is the same key the itinerary groups visits on.
-            boolean firstTimeHere = arrivedAt.add(plan.getStop().getArrival());
+            boolean firstTimeHere = plan.getRoute() != null && arrivedAt.add(plan.getStop().getArrival());
 
             for (Capability capability : plan.getNeeds()) {
                 CarryItems.Carry carryItem = CarryItems.forCapability(CapabilitySources.packedAs(capability, state));
                 if (carryItem != null) {
-                    addTravelItem(travelLines, carryItem, state);
-                    continue;
+                    TravelLine line = addTravelItem(travelLines, carryItem, state);
+                    // A tablet, scroll or basalt is gone with the teleport, so each arrival takes
+                    // one. Charged jewellery, which comes in many forms, goes only on its last charge.
+                    if (firstTimeHere && carryItem.isUsedUp() && carryItem.getItemIds().length == 1
+                            && plan.getRoute().getCost() == TravelOption.Cost.CONSUMABLE) {
+                        line.spent++;
+                    }
+                } else if (firstTimeHere) {
+                    // A spell capability with no item, such as the respawn teleport: runes,
+                    // one cast per arrival.
+                    casts.add(Teleports.runesFor(capability));
                 }
-                // A spell capability with no item, such as the respawn teleport: runes,
-                // one cast per arrival.
-                if (!firstTimeHere) {
-                    continue;
-                }
-                Teleports.runesFor(capability).forEach((rune, n) -> runesNeeded.merge(rune, n, Integer::sum));
             }
 
             TeleportMeans means = plan.getTeleport();
-            if (means == null || !firstTimeHere) {
-                continue;
+            if (means != null && firstTimeHere) {
+                if (means.isTablet()) {
+                    tabletsNeeded.merge(means.getItemId(), 1, Integer::sum);
+                    tabletNames.putIfAbsent(means.getItemId(), means.getDisplayName());
+                }
+                casts.addAll(means.getCasts());
             }
-            if (means.isTablet()) {
-                tabletsNeeded.merge(means.getItemId(), 1, Integer::sum);
-                tabletNames.putIfAbsent(means.getItemId(), means.getDisplayName());
-            } else {
-                means.getRunes().forEach((rune, n) -> runesNeeded.merge(rune, n, Integer::sum));
-            }
-        }
-
-        // Fertile Soil's runes, one cast a composted patch, in place of carried compost. Not
-        // capped: the player chose the spell, so a shortfall shows as runes to fetch.
-        if (fertileCasts > 0) {
-            Teleports.runesFor(Capability.FERTILE_SOIL).forEach((rune, n) -> runesNeeded.merge(rune, fertileCasts * n, Integer::sum));
+            casts.addAll(patchCasts.getOrDefault(plan, List.of()));
         }
         travelLines.forEach(line -> carry.add(line.item(state)));
 
         tabletsNeeded.forEach((itemId, count) ->
-                carry.add(item(FarmingCarryItem.Kind.TRAVEL, itemId, tabletNames.get(itemId), count, count, state)));
-        runesNeeded.forEach((rune, count) ->
+                carry.add(usedUp(itemId, tabletNames.get(itemId), count, state, itemId)));
+        purse.pay(casts).forEach((rune, count) ->
                 carry.add(item(FarmingCarryItem.Kind.RUNES, rune.getItemId(), rune.getDisplayName(), count, count, state)));
+    }
+
+    /**
+     * A line of tablets, scrolls or basalts, one for each arrival that breaks one. A player who
+     * owns some but too few is asked for all they have, which the first stops need; asking for
+     * more would read as missing and leave those in the bank. A note says how many the trip uses.
+     */
+    private static FarmingCarryItem usedUp(int iconItemId, String name, int count, PlayerState state, int... accepted) {
+        int owned = Arrays.stream(accepted).map(itemId -> ItemCounts.countOwned(state, itemId)).sum();
+        int bring = owned > 0 ? Math.min(count, owned) : count;
+        FarmingCarryItem line = item(FarmingCarryItem.Kind.TRAVEL, iconItemId, name, bring, bring, state, accepted);
+        return bring < count ? line.withNote("This trip uses " + count + ".") : line;
     }
 
     /**
@@ -1053,8 +1008,10 @@ public final class CarryPlanner {
      * <p>Carries that one owned item covers share a line, which then accepts only the ids
      * they share: a max cape covers the Farming and the Construction cape alike, and the
      * elite Ardougne cloak covers the easy one's teleport.
+     *
+     * @return the line the item is on
      */
-    private static void addTravelItem(List<TravelLine> lines, CarryItems.Carry carry, PlayerState state) {
+    private static TravelLine addTravelItem(List<TravelLine> lines, CarryItems.Carry carry, PlayerState state) {
         int[] ids = carry.getItemIds();
         for (TravelLine line : lines) {
             int[] shared = Arrays.stream(line.accepted).filter(id -> Arrays.stream(ids).anyMatch(other -> other == id)).toArray();
@@ -1064,13 +1021,15 @@ public final class CarryPlanner {
             if (bestHeld(state, shared) != 0 && (carriedAny(state, shared) || !bothCarried)) {
                 line.accepted = shared;
                 line.folded |= line.carry.getItemId() != carry.getItemId();
-                return;
+                return line;
             }
             if (line.carry.getItemId() == carry.getItemId()) {
-                return;
+                return line;
             }
         }
-        lines.add(new TravelLine(carry));
+        TravelLine added = new TravelLine(carry);
+        lines.add(added);
+        return added;
     }
 
     /** A travel line: the carry that opened it and the ids still able to fill it. */
@@ -1079,6 +1038,8 @@ public final class CarryPlanner {
         int[] accepted;
         /** Whether another carry shares the line, which the item the player holds then names. */
         boolean folded;
+        /** How many the trip's teleports use up; 0 for an item that lasts. */
+        int spent;
 
         TravelLine(CarryItems.Carry carry) {
             this.carry = carry;
@@ -1087,8 +1048,10 @@ public final class CarryPlanner {
 
         FarmingCarryItem item(PlayerState state) {
             int held = folded ? bestHeld(state, accepted) : carry.getItemId();
-            String name = folded ? Loadouts.nameOf(held) : null;
-            return CarryPlanner.item(FarmingCarryItem.Kind.TRAVEL, held, name != null ? name : carry.getName(), 0, 1, state, accepted);
+            String shared = folded ? Loadouts.nameOf(held) : null;
+            String name = shared != null ? shared : carry.getName();
+            return spent > 0 ? usedUp(held, name, spent, state, accepted)
+                    : CarryPlanner.item(FarmingCarryItem.Kind.TRAVEL, held, name, 0, 1, state, accepted);
         }
     }
 

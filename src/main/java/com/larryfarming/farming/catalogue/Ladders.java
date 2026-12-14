@@ -28,7 +28,8 @@ final class Ladders {
             @Override
             public int walk(int rung) {
                 TravelOption option = ladder.get(rung);
-                return asksForAnApproach(option, approaches) && option.hasWalkFigure() ? TravelOption.UNMEASURED : option.getWalk();
+                return option.hasWalkFigure() && approaches.stream().anyMatch(approach -> option.getRequires().contains(approach.getWay()))
+                        ? TravelOption.UNMEASURED : option.getWalk();
             }
 
             @Override
@@ -36,9 +37,5 @@ final class Ladders {
                 return ladder.get(rung).getCost();
             }
         }));
-    }
-
-    private static boolean asksForAnApproach(TravelOption rung, Collection<Approach> approaches) {
-        return approaches.stream().anyMatch(approach -> rung.getRequires().contains(approach.getWay()));
     }
 }
