@@ -145,20 +145,18 @@ final class StopRowWriter {
                     && inputs.getPreferences().picksChosen().contains(pick.getSite())) {
                 StopPlan unplanted = StopSkipRules.skipIfNoSeed(plan.getStop(),
                         FixedCrops.cropFor(plan.getStop(), inputs.getPreferences(), state), state);
-                setAside.add(new FarmingPatchNote(patchLabel(plan.getStop().primaryPatch()),
-                        unplanted != null ? unplanted.getSkipReason() : FarmingSkipReason.NO_SEED,
-                        unplanted != null ? unplanted.getBecause() : "", 0L));
-                continue;
-            }
-            // A preset pick past the seed stock says nothing, as one wholly out of its seed does.
-            if (plan.isVisit() || plan == lead || pick != null && plan.getSkipReason() == FarmingSkipReason.NO_SEED
+                plan = unplanted != null ? unplanted : StopPlan.skip(plan.getStop(), "", FarmingSkipReason.NO_SEED, 0L);
+            } else if (plan.isVisit() || plan == lead || pick != null && plan.getSkipReason() == FarmingSkipReason.NO_SEED
                     && plan.getBecause().isEmpty() && !inputs.getPreferences().picksChosen().contains(pick.getSite())) {
+                // A preset pick past the seed stock says nothing, as one wholly out of its seed does.
                 continue;
             }
             setAside.add(new FarmingPatchNote(patchLabel(plan.getStop().primaryPatch()),
                     plan.getSkipReason(), plan.getBecause(), plan.getReadyAtEpochSec()));
         }
 
+        // The place this route's teleport lands at, or null for a route written as an item.
+        Destination landing = travel.isVisit() && travel.getRoute() != null ? travel.getRoute().getDestination() : null;
         return FarmingStopAdvice.builder().patchName(nameOfGroup()).arrival(lead.getStop().getArrival().name()).outcome(outcome)
                 // The planner's composed sentence. A destination-named rung stores only its
                 // tail ("then run east"); the teleport clause is added at planning time.
@@ -169,7 +167,7 @@ final class StopRowWriter {
                 // The lead's clock, matching the rest of the heading.
                 .readyAtEpochSec(lead.getReadyAtEpochSec()).uncertain(uncertain)
                 .plants(plants).setAside(setAside).travelItemId(travelItemOf(travel)).travelSpriteId(travelSpriteOf(travel))
-                .landing(landingOf(travel)).note(note).assumption(visiting ? assumptionAt() : "").build();
+                .landing(landing == null ? null : landing.name()).note(note).assumption(visiting ? assumptionAt() : "").build();
     }
 
     /** The stops at this arrival the player is visiting, in the arrival's order. */
@@ -750,12 +748,6 @@ final class StopRowWriter {
         }
         // A spell with no destination, such as Minigame Teleport, is a need of the route.
         return plan.getNeeds().stream().mapToInt(Teleports::iconFor).filter(icon -> icon > 0).findFirst().orElse(0);
-    }
-
-    /** The place this route's teleport lands at, or null for a route written as an item. */
-    private static String landingOf(StopPlan plan) {
-        Destination landing = plan.isVisit() && plan.getRoute() != null ? plan.getRoute().getDestination() : null;
-        return landing == null ? null : landing.name();
     }
 
     // --- Plumbing ------------------------------------------------------------

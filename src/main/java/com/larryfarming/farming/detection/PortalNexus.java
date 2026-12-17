@@ -12,8 +12,7 @@ import java.util.stream.IntStream;
  * enum 1377, or zero for an empty slot. The enum keys each destination's alternate arrival at
  * its key plus 150, reached through the destination's struct. A slot is six bits wide, so it
  * never holds such a key, but one would still fold to its destination. Destinations are
- * matched on keys, never on names: other plugins rename
- * the Nexus's destinations at runtime.
+ * matched on keys, never on names, since the names shown can change at runtime.
  *
  * <p>Two sets of slot varbits exist. The plain set is the attunement the player saved, which the
  * game reads when it checks whether a destination is already in the Nexus. The

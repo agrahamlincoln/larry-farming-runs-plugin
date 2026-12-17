@@ -43,10 +43,9 @@ public final class InventorySim {
      * the leprechaun, not while picking. Loose produce piles up until the player notes it,
      * so free slots set the batch size between leprechaun trips.
      *
-     * <p>An ultracompost herb patch yields a guaranteed minimum of six herbs before bonuses. Ten clears that with room
-     * for bonus lives and leaves eighteen working slots. Yield is random per life, so a flat
-     * floor replaces a per-patch model. The advisory bank rows let the player adjust in
-     * context, so this is not configurable.
+     * <p>An ultracompost herb patch yields a guaranteed minimum of six herbs before bonuses.
+     * Ten clears that with room for bonus lives and leaves eighteen working slots. Yield is
+     * random per life, so this is a flat floor for every patch.
      */
     public static final int HARVEST_HEADROOM = 10;
 
@@ -559,7 +558,7 @@ public final class InventorySim {
      * candidate.
      */
     private static int latestBankIn(List<Demand> stops, int from, int to) {
-        for (int i = Math.min(to, stops.size() - 1); i >= from; i--) {
+        for (int i = to; i >= from; i--) {
             if (stops.get(i).getBank() != Arrival.BankProximity.NONE) {
                 return i;
             }
@@ -582,7 +581,7 @@ public final class InventorySim {
      */
     private static List<Opportunity> passableBanksIn(List<Demand> stops, int from, int to) {
         List<Opportunity> passed = new ArrayList<>();
-        for (int i = from + 1; i <= to && i < stops.size(); i++) {
+        for (int i = from + 1; i <= to; i++) {
             Demand stop = stops.get(i);
             if (offeredHere(stop)) {
                 passed.add(new Opportunity(i, stop.isBankMeasured() ? stop.getBank() : null, stop.getBankPlace()));

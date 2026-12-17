@@ -85,9 +85,6 @@ public enum Zone {
     private final Set<Integer> regionIds;
 
     Zone(String displayName, int... regionIds) {
-        if (regionIds.length == 0) {
-            throw new IllegalArgumentException(displayName + ": a zone is somewhere");
-        }
         this.displayName = displayName;
         this.regionIds = Arrays.stream(regionIds).boxed().collect(Collectors.toUnmodifiableSet());
     }

@@ -155,8 +155,7 @@ final class CropAssigner {
         for (PatchRef ref : stop.getPatches()) {
             PatchPrediction seen = inputs.patchAt(ref);
             // A living crop that regrows, which picking leaves standing.
-            boolean stays = seen != null && seen.getCrop() != null && !seen.isIdle() && seen.getCrop().getRegrowTickRateMinutes() > 0
-                    && seen.getState() != CropState.DEAD;
+            boolean stays = seen != null && keepsGiving(seen.getCrop()) && !seen.isIdle() && seen.getState() != CropState.DEAD;
             if ((!occupiedByAlivingCrop(ref, inputs) && !stays) || PatchWork.comesOut(seen, stop, inputs.getPreferences(), state)) {
                 open++;
             }
@@ -183,9 +182,9 @@ final class CropAssigner {
      * box lands correctly. This deals to patches, never to positions, so it does not depend
      * on that.
      *
-     * <p>Also reports which patch each seed landed in. The per-stop lists cannot say which of Fossil Island's three patches a teak goes
-     * into. {@code StopRowWriter.treesMakingWay} needs the patch to decide which trees to
-     * fell.
+     * <p>Also reports which patch each seed landed in. The per-stop lists cannot say which of
+     * Fossil Island's three patches a teak goes into. {@code StopRowWriter.treesMakingWay}
+     * needs the patch to decide which trees to fell.
      *
      * @param plantedIn <b>filled by this method</b>, one entry per seed that found a home
      */

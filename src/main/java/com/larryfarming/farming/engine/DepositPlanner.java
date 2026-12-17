@@ -233,16 +233,11 @@ public final class DepositPlanner {
      * player may skip.
      */
     static boolean bagWouldFill(PlayerState state, List<FarmingCarryItem> withdrawals) {
-        boolean pouch = ItemCounts.ownsAny(state, RunePouch.POUCH_ITEM_IDS);
-        return bagWouldFill(state, slotsFor(withdrawals, state, pouch));
-    }
-
-    /** The same, given the slots the withdrawals take. */
-    static boolean bagWouldFill(PlayerState state, int withdrawals) {
         if (state == null || state.getInventory() == null) {
             return false;
         }
-        return InventorySim.SLOTS - held(state).size() < withdrawals + InventorySim.HARVEST_HEADROOM;
+        return InventorySim.SLOTS - held(state).size() < slotsFor(withdrawals, state, ItemCounts.ownsAny(state, RunePouch.POUCH_ITEM_IDS))
+                + InventorySim.HARVEST_HEADROOM;
     }
 
     /** The inventory's occupied slots, in slot order; the caller has checked it was read. */

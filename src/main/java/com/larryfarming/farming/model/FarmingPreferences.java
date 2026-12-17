@@ -16,8 +16,7 @@ import lombok.experimental.Accessors;
  * takes the same tick as a plain on/off switch.
  *
  * <p>The defaults are {@link Preset#DEFAULT}'s, so an untouched install plants what the
- * runs are written for. Each default must agree with the catalogue, so retune a run there
- * too.
+ * runs are written for.
  *
  * <p>Ticks are hard: an unticked crop is never suggested, even when that leaves a patch
  * empty and a run unproposed.
@@ -215,13 +214,8 @@ public final class FarmingPreferences {
         this.sitesOff = knownSites(sitesOff);
         this.sitesShut = knownSites(sitesShut);
         EnumSet<Capability> declaredCopy = EnumSet.noneOf(Capability.class);
-        if (houseDeclared != null) {
-            for (Capability capability : houseDeclared) {
-                if (HouseItem.of(capability) != null) {
-                    declaredCopy.add(capability);
-                }
-            }
-        }
+        declaredCopy.addAll(houseDeclared);
+        declaredCopy.removeIf(capability -> HouseItem.of(capability) == null);
         this.houseDeclared = Collections.unmodifiableSet(declaredCopy);
         this.favouriteHerb = favouriteHerb != null && HERB_CHOICES.contains(favouriteHerb)
                 && this.enabled.contains(favouriteHerb) ? favouriteHerb : null;
@@ -238,7 +232,7 @@ public final class FarmingPreferences {
         this.stopCompostAt = toStep(stopCompostAt, this.makeCompostBelow + COMPOST_STEP, COMPOST_MOST);
         // Sorted, less any site the settings don't know, any patch picked for nothing and any
         // crop its patch can't grow.
-        Map<String, Crop> picked = new TreeMap<>(picks != null ? picks : Map.of());
+        Map<String, Crop> picked = new TreeMap<>(picks);
         picked.keySet().retainAll(FarmingKeys.PICKS.keySet());
         picked.values().removeIf(Objects::isNull);
         picked.entrySet().removeIf(pick -> !CropData.plantableIn(FarmingKeys.PICKS.get(pick.getKey()).getPatchType())
@@ -261,9 +255,7 @@ public final class FarmingPreferences {
 
     private static <E extends Enum<E>> Set<E> copy(Class<E> type, Set<E> from) {
         EnumSet<E> copy = EnumSet.noneOf(type);
-        if (from != null) {
-            copy.addAll(from);
-        }
+        copy.addAll(from);
         return Collections.unmodifiableSet(copy);
     }
 

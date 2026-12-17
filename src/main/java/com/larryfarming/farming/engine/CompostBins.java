@@ -158,15 +158,16 @@ final class CompostBins {
      * order. Fertile Soil's casts take their ash first, and the bins share what is left. A
      * bin the stock doesn't cover waits.
      *
-     * <p>A bin empties into the bottomless bucket when the player owns it as an item, it has
-     * been read, and it is empty or holds the bin's compost once upgraded. In game the plain
-     * empty buckets in the inventory fill first, and the bottomless bucket takes the rest of
-     * the bin. Those carried buckets are used up for later bins, and the row doesn't name
-     * them. When the carried buckets alone hold every item left in the bin, the bin empties
-     * into plain buckets, and the carried ones count first toward it. Every other bin empties
-     * into plain buckets, carried, brought noted or taken from the leprechaun, and the compost
-     * is stored at the leprechaun. Ortus Farm has no leprechaun, so its bin is emptied only
-     * into the bottomless bucket and otherwise waits without a line.
+     * <p>A bin empties into the bottomless bucket when the player owns it as an item or takes it
+     * from the leprechaun ({@link BottomlessBucket#usesStored}), and it is empty or is
+     * known to hold the bin's compost once upgraded. In game the plain empty buckets in the
+     * inventory fill first, and the bottomless bucket takes the rest of the bin. Those carried
+     * buckets are used up for later bins, and the row doesn't name them. When the carried
+     * buckets alone hold every item left in the bin, the bin empties into plain buckets, and
+     * the carried ones count first toward it. Every other bin empties into plain buckets,
+     * carried, brought noted or taken from the leprechaun, and the compost is stored at the
+     * leprechaun. Ortus Farm has no leprechaun, so its bin is emptied only into a bottomless
+     * bucket to hand and otherwise waits without a line.
      *
      * <p>{@link FarmingInputs#seeing} judges them once, and the holds, the rows and the bag
      * all read that judgement.
@@ -194,10 +195,12 @@ final class CompostBins {
         int ash = Math.max(0, ownedAsh - inputs.getFertileAsh());
         int empties = ownedEmpties;
         int carried = ItemCounts.countCarried(state, ItemID.BUCKET_EMPTY);
-        // An unread bucket may hold any kind, so no bin goes into it.
-        boolean bottomless = BottomlessBucket.toHand(state) && !compost.isBucketUnread();
+        boolean stored = BottomlessBucket.usesStored(state);
         // The bucket holds one kind at a time: what it holds now, then what the bins put in it.
         Crop into = compost.getBucketKind();
+        // A filled bucket of no known kind may hold any, so no bin goes into it.
+        boolean bottomless = stored || (BottomlessBucket.toHand(state)
+                && (into != null || !ItemCounts.ownsAny(state, ItemID.BOTTOMLESS_COMPOST_BUCKET_FILLED)));
         for (Farm farm : order) {
             // Larry works a farm's bin only while some allotment there composts.
             if (farm.getAllotments().values().stream().noneMatch(site -> composts(site, inputs.getPreferences(), quiet))) {
@@ -222,6 +225,8 @@ final class CompostBins {
             // The carried empty buckets fill first. When they hold the whole bin, the bin
             // empties into them; otherwise the bottomless bucket takes the rest.
             boolean intoBucket = compostKind && bottomless && carried < left
+                    // The leprechaun's bucket is taken out at a farm with a leprechaun.
+                    && (!stored || LeprechaunPlanner.hasLeprechaun(farm.getArrival()))
                     && (into != null ? kind == into : kind.compareTo(step) >= 0 || !started(seen));
             // One plain bucket for each item left in the bin.
             int buckets = compostKind && !intoBucket ? left : 0;

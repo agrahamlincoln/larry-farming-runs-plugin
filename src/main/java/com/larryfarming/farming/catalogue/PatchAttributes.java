@@ -69,8 +69,8 @@ public final class PatchAttributes {
     }
 
     /**
-     * Read off the sites, in {@link Site} order. Nothing in {@link Site}'s own
-     * initialisation may call into this class, or this would read the sites half-built.
+     * Read off the sites, in {@link Site} order. {@link Site}'s own initialisation never calls
+     * into this class, so the sites are complete here.
      */
     private static Map<PatchRef, Entry> table() {
         Map<PatchRef, Entry> entries = new LinkedHashMap<>();

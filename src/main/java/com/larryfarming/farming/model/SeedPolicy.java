@@ -2,13 +2,13 @@ package com.larryfarming.farming.model;
 
 import com.larryfarming.engine.farming.Crop;
 import java.util.List;
-import lombok.*;
+import lombok.Value;
 
 /**
  * How the herb rotation decides which herb seeds go in the ground.
  *
- * <p>The rotation plants two good seeds where diary yield bonuses apply and five or
- * six filler seeds elsewhere, walking inward from both ends of the tier list as each
+ * <p>The rotation plants two good seeds where diary yield bonuses apply and filler
+ * seeds elsewhere, walking inward from both ends of the tier list as each
  * stack runs out and restarting from the outside when the two pointers meet. The
  * tier list is in XP order, not Farming level order: snapdragon sits below irit despite
  * needing eighteen more levels.
@@ -17,7 +17,6 @@ import lombok.*;
  * Torstol tops the list but is a tick like any other herb, unticked by default.
  */
 @Value
-@Builder
 public class SeedPolicy {
 
     /**
@@ -34,10 +33,8 @@ public class SeedPolicy {
     }
 
     /** Best to worst by experience. */
-    @Singular("tier")
     List<Crop> herbTierList;
 
-    @Singular("override")
     List<DiaryOverride> diaryOverrides;
 
     /**

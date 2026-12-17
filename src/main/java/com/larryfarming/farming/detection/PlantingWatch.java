@@ -52,7 +52,16 @@ public final class PlantingWatch {
      */
     public boolean tick(PlayerState state, long patchChanges) {
         boolean was = holding();
-        Map<Integer, Integer> carried = seedsCarried(state);
+        // Each crop's planting item on the player, the seed box included.
+        Map<Integer, Integer> carried = new HashMap<>();
+        for (CropData data : CropData.values()) {
+            // A crop planted as a sapling goes in as the sapling, not its seed.
+            int planted = data.isSaplingPlanted() ? data.getSaplingItemId() : data.getSeedItemId();
+            int held = ItemCounts.countCarried(state, planted);
+            if (held > 0) {
+                carried.merge(planted, held, Math::max);
+            }
+        }
         boolean banked = bankBefore != null && state.getBank() != bankBefore;
         if (holdLeft > 0) {
             holdLeft = patchChanges != patchChangesBefore ? 0 : holdLeft - 1;
@@ -65,22 +74,5 @@ public final class PlantingWatch {
         bankBefore = state.getBank();
         patchChangesBefore = patchChanges;
         return was && !holding();
-    }
-
-    /**
-     * Each crop's planting item on the player, the seed box included: the sapling for a crop
-     * planted as one, otherwise the seed.
-     */
-    private static Map<Integer, Integer> seedsCarried(PlayerState state) {
-        Map<Integer, Integer> carried = new HashMap<>();
-        for (CropData data : CropData.values()) {
-            // A crop planted as a sapling goes in as the sapling, not its seed.
-            int planted = data.isSaplingPlanted() ? data.getSaplingItemId() : data.getSeedItemId();
-            int held = ItemCounts.countCarried(state, planted);
-            if (held > 0) {
-                carried.merge(planted, held, Math::max);
-            }
-        }
-        return carried;
     }
 }

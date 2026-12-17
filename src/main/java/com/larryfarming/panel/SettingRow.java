@@ -49,9 +49,7 @@ final class SettingRow
 		}
 		if (pick.getShape() == FarmingSettingPick.Shape.DROPDOWN)
 		{
-			PickDropdown dropdown = new PickDropdown(send);
-			dropdown.show(pick);
-			return of(pick.getLabel(), dropdown);
+			return of(pick.getLabel(), new PickDropdown(pick, send));
 		}
 		ChoiceChips chips = new ChoiceChips(send);
 		chips.show(pick);

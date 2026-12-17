@@ -256,7 +256,45 @@ class RunsListView extends JPanel
 			gbc.gridy = 0;
 		}
 
-		JComponent accessory = accessory(settings, row, paused, name, detail, icon, opened);
+		// The control at the row's right end: a checkbox for a run one setting switches, a
+		// chevron for a run with a settings block, or nothing for a run with neither. Either way
+		// a left click on the whole row does what the control does: it flips the box, or it
+		// opens and shuts the block.
+		JComponent accessory = null;
+		FarmingSettingChoice only = settings == null ? null : settings.getRunSwitch();
+		if (only != null && settings.getShape() == FarmingRunSettings.Shape.SWITCH)
+		{
+			JCheckBox box = runSwitch(only, settings.getRunId(), name, detail, icon);
+			// A click anywhere on the row flips the box, as a click on a family row opens
+			// it. The box itself takes its own clicks, so they never reach the row.
+			onRowClick(row, paused, () -> box.doClick(0));
+			accessory = box;
+		}
+		else if (opened != null)
+		{
+			JLabel chevron = new JLabel();
+			chevron.setFont(FontManager.getRunescapeSmallFont());
+			chevron.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 2));
+			showChevron(chevron, opened.isVisible());
+			onRowClick(row, paused, () ->
+			{
+				boolean open = !opened.isVisible();
+				if (open)
+				{
+					openRuns.add(run.getRunId());
+				}
+				else
+				{
+					openRuns.remove(run.getRunId());
+				}
+				opened.setVisible(open);
+				row.setOpaque(open);
+				showChevron(chevron, open);
+				container.revalidate();
+				container.repaint();
+			});
+			accessory = chevron;
+		}
 		if (accessory != null)
 		{
 			gbc.gridheight = GridBagConstraints.REMAINDER;
@@ -275,59 +313,6 @@ class RunsListView extends JPanel
 		boolean anything = PanelText.hasText(text);
 		detail.setVisible(anything);
 		detail.setText(anything ? text : "");
-	}
-
-	/**
-	 * The control at a run row's right end: a checkbox for a run one setting switches, a
-	 * chevron for a run with a settings block, or null for a run with neither. Either way a
-	 * left click on the whole row does what the control does: it flips the box, or it opens
-	 * and shuts the block.
-	 *
-	 * @param paused the row's paused line, or null for none
-	 */
-	private JComponent accessory(FarmingRunSettings settings, JPanel row, JTextArea paused, JLabel name, JLabel detail, JLabel icon,
-		JPanel opened)
-	{
-		if (settings == null)
-		{
-			return null;
-		}
-		FarmingSettingChoice only = settings.getRunSwitch();
-		if (settings.getShape() == FarmingRunSettings.Shape.SWITCH && only != null)
-		{
-			JCheckBox box = runSwitch(only, settings.getRunId(), name, detail, icon);
-			// A click anywhere on the row flips the box, as a click on a family row opens
-			// it. The box itself takes its own clicks, so they never reach the row.
-			onRowClick(row, paused, () -> box.doClick(0));
-			return box;
-		}
-		if (opened == null)
-		{
-			return null;
-		}
-		JLabel chevron = new JLabel();
-		chevron.setFont(FontManager.getRunescapeSmallFont());
-		chevron.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 2));
-		showChevron(chevron, opened.isVisible());
-		String runId = settings.getRunId();
-		onRowClick(row, paused, () ->
-		{
-			boolean open = !opened.isVisible();
-			if (open)
-			{
-				openRuns.add(runId);
-			}
-			else
-			{
-				openRuns.remove(runId);
-			}
-			opened.setVisible(open);
-			row.setOpaque(open);
-			showChevron(chevron, open);
-			container.revalidate();
-			container.repaint();
-		});
-		return chevron;
 	}
 
 	/** Runs the row's control on a left click on the row, or on its paused line, which takes its own clicks. */

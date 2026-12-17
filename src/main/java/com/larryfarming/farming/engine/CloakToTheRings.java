@@ -6,6 +6,7 @@ import com.larryfarming.farming.detection.CapabilityState;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import java.util.*;
+import java.util.stream.IntStream;
 
 /**
  * The Ardougne cloak's Monastery teleport as the way onto the fairy rings, with the
@@ -98,23 +99,13 @@ final class CloakToTheRings {
     static Itinerary.Trip bushesBeforeTheFirstRing(Itinerary.Trip trip, CapabilityResolver resolver, PlayerState state) {
         List<List<Integer>> visits = trip.getVisits();
         List<StopPlan> plans = trip.getPlans();
-        int bushes = -1;
-        for (int position = 0; position < visits.size(); position++) {
-            if (after(null, visits.get(position), plans, resolver, state) == FROM_THE_BUSHES) {
-                bushes = position;
-                break;
-            }
-        }
+        int bushes = IntStream.range(0, visits.size())
+                .filter(position -> after(null, visits.get(position), plans, resolver, state) == FROM_THE_BUSHES).findFirst().orElse(-1);
         if (bushes < 0) {
             return trip;
         }
-        int ring = -1;
-        for (int position = 0; position < visits.size(); position++) {
-            if (position != bushes && byFairyRing(StopRowWriter.leadOf(visits.get(position), plans))) {
-                ring = position;
-                break;
-            }
-        }
+        int ring = IntStream.range(0, visits.size())
+                .filter(position -> position != bushes && byFairyRing(StopRowWriter.leadOf(visits.get(position), plans))).findFirst().orElse(-1);
         if (ring < 0 || ring == bushes + 1) {
             return trip;
         }

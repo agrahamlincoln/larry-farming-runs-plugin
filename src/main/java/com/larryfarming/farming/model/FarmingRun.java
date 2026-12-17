@@ -22,8 +22,9 @@ public class FarmingRun {
      * The town this run prefers its respawn point set to, or null when it has no
      * preference.
      *
-     * <p>Advisory, not a requirement. Runs prefer different respawn points, and switching costs a trip across the map. The run is planned
-     * around wherever the respawn point actually is.
+     * <p>Advisory, not a requirement. Runs prefer different respawn points, and
+     * switching costs a trip across the map. The run is planned around wherever the respawn
+     * point actually is.
      */
     String respawnTown;
 

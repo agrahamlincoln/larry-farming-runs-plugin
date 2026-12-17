@@ -5,8 +5,8 @@ import com.larryfarming.farming.catalogue.CropData;
 import com.larryfarming.farming.catalogue.FarmingCatalogue;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * What goes in a stop with one default crop: that crop or another crop of the same
@@ -30,13 +30,7 @@ final class FixedCrops {
             Crop crop = prefs.pickAt(pick.getSite());
             return crop == null ? List.of() : List.of(crop);
         }
-        List<Crop> ticked = new ArrayList<>();
-        for (Crop crop : FarmingCatalogue.cropChoices(stop)) {
-            if (prefs.allows(crop)) {
-                ticked.add(crop);
-            }
-        }
-        return ticked;
+        return FarmingCatalogue.cropChoices(stop).stream().filter(prefs::allows).collect(Collectors.toList());
     }
 
     /**

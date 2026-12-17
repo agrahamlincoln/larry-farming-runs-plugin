@@ -114,7 +114,7 @@ public final class HouseWatch {
      */
     public String houseLoading(boolean soloIronman, int tick) {
         HouseEntry entry = lastEntry;
-        boolean fresh = isFresh(tick);
+        boolean fresh = entry != null && tick >= lastEntryTick && tick - lastEntryTick <= ENTRY_WINDOW_TICKS;
         boolean reopened = awaitingClose;
         lastEntry = null;
         inHouse = true;
@@ -252,10 +252,6 @@ public final class HouseWatch {
         loading = false;
         loaded = false;
         pending.clear();
-    }
-
-    private boolean isFresh(int tick) {
-        return lastEntry != null && tick >= lastEntryTick && tick - lastEntryTick <= ENTRY_WINDOW_TICKS;
     }
 
     private String own(String signal) {

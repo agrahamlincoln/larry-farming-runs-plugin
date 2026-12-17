@@ -1,5 +1,6 @@
 package com.larryfarming.engine;
 
+import com.google.common.collect.ImmutableSet;
 import net.runelite.api.gameval.VarbitID;
 
 import java.util.*;
@@ -15,20 +16,19 @@ import java.util.stream.IntStream;
  * varbit, read the same way as RuneLite's {@code RunepouchOverlay}.
  *
  * <p>The caller supplies the index→item-id translation
- * ({@code client.getEnum(EnumID.RUNEPOUCH_RUNE)}), so this class needs no client and runs
- * on a plain lambda.
+ * ({@code client.getEnum(EnumID.RUNEPOUCH_RUNE)}).
  */
 public final class RunePouch {
 
     private RunePouch() {
     }
 
-    /** Item IDs that count as a rune pouch occupying an inventory or bank slot. */
-    public static final Set<Integer> POUCH_ITEM_IDS = Set.of(
-            12791,  // Rune pouch
-            24416,  // Rune pouch (Trouver-locked variant)
+    /** Item IDs that count as a rune pouch occupying an inventory or bank slot, roomiest first. */
+    public static final Set<Integer> POUCH_ITEM_IDS = ImmutableSet.of(
             27281,  // Divine rune pouch
-            27509   // Divine rune pouch (Trouver-locked variant)
+            27509,  // Divine rune pouch (Trouver-locked variant)
+            12791,  // Rune pouch
+            24416   // Rune pouch (Trouver-locked variant)
     );
 
     /** Per-slot rune TYPE varbits (index into the RUNEPOUCH_RUNE enum; 0 = empty slot). */

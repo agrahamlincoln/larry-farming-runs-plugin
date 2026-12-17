@@ -8,6 +8,7 @@ import com.larryfarming.model.*;
 import com.larryfarming.snapshot.FarmingCarryItem;
 import com.larryfarming.snapshot.FarmingUpgrade;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * Works out what the player should be wearing or carrying, and what they have instead.
@@ -108,11 +109,7 @@ public final class LoadoutPlanner {
 
     /** These items' names mid-sentence: "spade, seed dibber and ultracompost". */
     static String inSentence(List<FarmingCarryItem> items, String conjunction) {
-        List<String> names = new ArrayList<>(items.size());
-        for (FarmingCarryItem item : items) {
-            names.add(inSentence(item.getName()));
-        }
-        return LookOnce.joined(names, conjunction);
+        return LookOnce.joined(items.stream().map(item -> inSentence(item.getName())).collect(Collectors.toList()), conjunction);
     }
 
     /**

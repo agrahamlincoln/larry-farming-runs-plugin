@@ -82,7 +82,7 @@ public class IconProvider
 	/** Fetches one spellbook sprite, once, into an icon handed out blank at full size. */
 	private void loadSpellbookIcon(String book, int spriteId)
 	{
-		spellbookIcons.computeIfAbsent(book, b -> getSpriteIcon(spriteId, SPELLBOOK_ICON_SIZE));
+		spellbookIcons.computeIfAbsent(book, b -> getSpriteIcon(spriteId, SPELLBOOK_ICON_SIZE, true));
 	}
 
 	/**
@@ -208,16 +208,7 @@ public class IconProvider
 	 *
 	 * @param spriteId the game's sprite ID
 	 * @param size     width and height in pixels
-	 */
-	public ImageIcon getSpriteIcon(int spriteId, int size)
-	{
-		return getSpriteIcon(spriteId, size, true);
-	}
-
-	/**
-	 * The same sprite, drained of colour when the player cannot use what it stands for.
-	 *
-	 * @param held false to render in greyscale
+	 * @param held     false to drain it of colour, when the player cannot use what it stands for
 	 */
 	public ImageIcon getSpriteIcon(int spriteId, int size, boolean held)
 	{

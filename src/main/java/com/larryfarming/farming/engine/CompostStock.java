@@ -32,7 +32,7 @@ public class CompostStock {
     boolean whole;
     /** Whether a filled bottomless bucket away from the leprechaun has no reading, or reads empty. */
     boolean bucketUnread;
-    /** The compost in the bucket the player carries or banks, or null when it is empty or unread. */
+    /** The compost in the bucket a trip uses, or null when it is empty or its kind is not known. */
     Crop bucketKind;
 
     /** Whether the stock decided {@link #on}, rather than a thermostat never decided. */
@@ -70,16 +70,18 @@ public class CompostStock {
         for (Crop kind : EnumSet.range(step, Crop.ULTRACOMPOST)) {
             uses += perBucket * ItemCounts.countOwned(state, kind.getItemId());
         }
-        // A filled bucket read empty was read before it was filled.
+        // A filled bucket read empty was read before it was filled. One beside a stored bucket is
+        // not counted, since the stored one's reading replaces its own.
         boolean unread = !stored && filled && (reading == null || reading.getUses() == 0);
-        boolean whole = state != null && state.getBankLastSeen() != null && !unread;
+        boolean whole = state != null && state.getBankLastSeen() != null && !unread && !(stored && filled);
         boolean on = wasOn == null || wasOn;
         if (uses >= prefs.stopCompostAt()) {
             on = false;
         } else if (whole && uses < prefs.makeCompostBelow()) {
             on = true;
         }
-        return new CompostStock(step, uses, on, whole, unread, !stored && filled && !unread ? reading.getKind() : null);
+        boolean known = BottomlessBucket.usesStored(state) || (!stored && filled && !unread);
+        return new CompostStock(step, uses, on, whole, unread, known ? held.getKind() : null);
     }
 
     /**

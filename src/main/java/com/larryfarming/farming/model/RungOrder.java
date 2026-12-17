@@ -1,6 +1,8 @@
 package com.larryfarming.farming.model;
 
 import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * The order a ladder's rungs are tried in: fewest walked tiles first, over the whole route as
@@ -52,7 +54,6 @@ public final class RungOrder {
             }
         }
         measured.sort(Comparator.<Integer>comparingInt(i -> walks[i]).thenComparingInt(i -> i));
-        List<Integer> ranked = new ArrayList<>(size);
         int from = 0;
         while (from < measured.size()) {
             int anchor = walks[measured.get(from)];
@@ -60,44 +61,30 @@ public final class RungOrder {
             while (to < measured.size() && walks[measured.get(to)] - anchor <= TIE_BAND) {
                 to++;
             }
-            List<Integer> tied = new ArrayList<>(measured.subList(from, to));
-            tied.sort(Comparator.<Integer>comparingInt(i -> figures.cost(i).ordinal()).thenComparingInt(i -> i));
-            ranked.addAll(tied);
+            measured.subList(from, to).sort(Comparator.<Integer>comparingInt(i -> figures.cost(i).ordinal()).thenComparingInt(i -> i));
             from = to;
         }
-        // The measured rungs are in rank. Each unmeasured rung goes after the last-ranked
-        // measured rung listed above it, and the floors at the end.
-        int[] rankOf = new int[size];
-        for (int position = 0; position < ranked.size(); position++) {
-            rankOf[ranked.get(position)] = position;
+        // The measured rungs are in rank. Each rung gets a place to sort by: a measured rung
+        // twice its rank, which leaves the odd places between for the unmeasured rungs.
+        int[] place = new int[size];
+        for (int rank = 0; rank < measured.size(); rank++) {
+            place[measured.get(rank)] = 2 * rank;
         }
-        // Slot 0 holds the rungs leading the ladder; slot p + 1 those after ranked position p.
-        List<List<Integer>> after = new ArrayList<>(ranked.size() + 1);
-        for (int i = 0; i <= ranked.size(); i++) {
-            after.add(new ArrayList<>());
-        }
-        List<Integer> floors = new ArrayList<>();
-        int lastAbove = -1;
+        // Each unmeasured rung goes after the last-ranked measured rung listed above it, or
+        // leads when none is, and the floors at the end.
+        int lastAbove = -2;
         for (int i = 0; i < size; i++) {
             if (walks[i] == TravelOption.FLOOR) {
-                floors.add(i);
+                place[i] = Integer.MAX_VALUE;
             } else if (walks[i] == TravelOption.UNMEASURED) {
-                after.get(lastAbove + 1).add(i);
+                place[i] = lastAbove + 1;
             } else {
-                lastAbove = Math.max(lastAbove, rankOf[i]);
+                lastAbove = Math.max(lastAbove, place[i]);
             }
         }
-        List<Integer> order = new ArrayList<>(after.get(0));
-        for (int position = 0; position < ranked.size(); position++) {
-            order.add(ranked.get(position));
-            order.addAll(after.get(position + 1));
-        }
-        order.addAll(floors);
-        List<TravelOption> rungs = new ArrayList<>(size);
-        for (int index : order) {
-            rungs.add(ladder.get(index));
-        }
-        return rungs;
+        // The sort is stable, so rungs sharing a place keep the order the ladder lists them in.
+        return IntStream.range(0, size).boxed().sorted(Comparator.comparingInt(i -> place[i])).map(ladder::get)
+                .collect(Collectors.toList());
     }
 
     /** The cost of a route made of two parts: the dearer of the two. */

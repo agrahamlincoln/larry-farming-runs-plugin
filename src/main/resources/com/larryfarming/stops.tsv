@@ -2005,16 +2005,16 @@ banks	10	MUSEUM_CAMP
 walks	137	CHARGE
 via	all(LUMBERYARD_SCROLL,CANAL_BARGE,FOSSIL_ISLAND_HOLE)	Lumberyard teleport scroll, then run south-east to the barge and the hole under the hill
 banks	32	MUSEUM_CAMP
-walks	88	CONSUMABLE
+walks	85	CONSUMABLE
 via	all(LUMBERYARD_SCROLL,CANAL_BARGE)	Lumberyard teleport scroll, then run south-east to the barge, then run round the hill
 banks	10	MUSEUM_CAMP
-walks	130	CONSUMABLE
+walks	127	CONSUMABLE
 via	all(RING_OF_THE_ELEMENTS,CANAL_BARGE,FOSSIL_ISLAND_HOLE)	Ring of the elements to the earth altar, then run south-east to the barge and the hole under the hill
 banks	32	MUSEUM_CAMP
-walks	90	CHARGE
+walks	87	CHARGE
 via	all(RING_OF_THE_ELEMENTS,CANAL_BARGE)	Ring of the elements to the earth altar, then run south-east to the barge, then run round the hill
 banks	10	MUSEUM_CAMP
-walks	132	CHARGE
+walks	129	CHARGE
 to	SENNTISTEN	all(CANAL_BARGE,FOSSIL_ISLAND_HOLE)	then run north to the barge and the hole under the hill
 banks	32	MUSEUM_CAMP
 walks	143	CONSUMABLE
@@ -2023,7 +2023,7 @@ banks	10	MUSEUM_CAMP
 walks	185	CONSUMABLE
 to	VARROCK	all(CANAL_BARGE,FOSSIL_ISLAND_HOLE)	then run east to the barge and the hole under the hill
 banks	32	MUSEUM_CAMP
-walks	179	CONSUMABLE
+walks	174	CONSUMABLE
 skipIfUnreachable
 actions	CHECK_HEALTH DIG_UP COMPOST PLANT
 
@@ -2827,15 +2827,15 @@ walks	33	CONSUMABLE
 via	all(DIGSITE_SCROLL,CANAL_BARGE)	Digsite teleport scroll, barge to the Museum Camp, then row out and dive
 walks	65	CONSUMABLE
 via	all(LUMBERYARD_SCROLL,CANAL_BARGE)	Lumberyard teleport scroll, run south-east to the barge, barge to the Museum Camp, then row out and dive
-walks	83	CONSUMABLE
+walks	80	CONSUMABLE
 via	all(RING_OF_THE_ELEMENTS,CANAL_BARGE)	Ring of the elements to the earth altar, run south-east to the barge, barge to the Museum Camp, then row out and dive
-walks	85	CHARGE
+walks	82	CHARGE
 via	all(RING_OF_DUELING,GNOME_GLIDER,CANAL_BARGE)	Ring of dueling to Al Kharid, then the glider to Lemanto Andra. Run east to the barge, barge to the Museum Camp, then row out and dive
 walks	90	CHARGE
 to	SENNTISTEN	CANAL_BARGE	then run north to the barge, barge to the Museum Camp, then row out and dive
 walks	138	CONSUMABLE
 to	VARROCK	CANAL_BARGE	then run east to the barge, barge to the Museum Camp, then row out and dive
-walks	174	CONSUMABLE
+walks	169	CONSUMABLE
 noFallbackGiven
 actions	HARVEST COMPOST PLANT PAY_PROTECTION
 plants	SEAWEED

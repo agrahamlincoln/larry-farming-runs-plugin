@@ -160,8 +160,12 @@ public final class RunSettings {
         // The herb drawn, not its seed: every herb seed is the same pile of seeds. The tags
         // are longer than the bag's one-letter ones, since here they are the only name.
         List<FarmingSettingChoice> seeds = new ArrayList<>();
+        // The favourites: no favourite, then every herb the grid ticks, in the grid's order.
+        List<FarmingSettingPick.Option> favourites = new ArrayList<>();
+        favourites.add(new FarmingSettingPick.Option(FarmingKeys.NO_FAVOURITE, "None", null));
         for (Crop herb : byLevel(FarmingPreferences.HERB_CHOICES)) {
             seeds.add(toggle(herb, herb.getItemId(), CropData.forCrop(herb).getGridTag()));
+            favourites.add(new FarmingSettingPick.Option(herb.name(), herb.getDisplayName(), null));
         }
         // The inventory's own tags. Only herbs and saplings draw one in the bag, but here each
         // extra stands beside the herbs and wants a name.
@@ -179,12 +183,6 @@ public final class RunSettings {
         // coming and going moves no other row.
         boolean composting = patchPicks.stream().anyMatch(FarmingPatchPick::isComposting);
         List<FarmingSettingPick> picks = new ArrayList<>();
-        // No favourite, then every herb the grid ticks, in the grid's order.
-        List<FarmingSettingPick.Option> favourites = new ArrayList<>();
-        favourites.add(new FarmingSettingPick.Option(FarmingKeys.NO_FAVOURITE, "None", null));
-        for (Crop herb : byLevel(FarmingPreferences.HERB_CHOICES)) {
-            favourites.add(new FarmingSettingPick.Option(herb.name(), herb.getDisplayName(), null));
-        }
         Crop favourite = prefs.favouriteHerb();
         picks.add(new FarmingSettingPick(FarmingKeys.FAVOURITE_HERB, "Favourite herb", FarmingSettingPick.Shape.DROPDOWN, favourites,
                 favourite == null ? FarmingKeys.NO_FAVOURITE : favourite.name(), "Planted before your other herbs"));
@@ -553,5 +551,4 @@ public final class RunSettings {
                 : nexusUnseen ? FarmingHouse.Sight.NEXUS_NOT_SEEN : FarmingHouse.Sight.SEEN;
         return new FarmingHouse(sight, List.copyOf(groups));
     }
-
 }

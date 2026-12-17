@@ -98,7 +98,7 @@ public enum Arrival {
     // --- Morytania ------------------------------------------------------------
     /**
      * The bittercap patch west of Canifis, which the default route leaves out and a player can
-     * switch on. Five tiles from fairy ring CKS and about twenty-five from the Salve
+     * switch on. Two tiles from fairy ring CKS and about nineteen from the Salve
      * graveyard teleport landing, so it is passed on the way into the region.
      *
      * <p>Graded FAR from the Canifis bank, so the leg claims nothing about the route.

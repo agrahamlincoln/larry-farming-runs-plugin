@@ -5,6 +5,7 @@ import com.larryfarming.farming.model.Bank;
 import com.larryfarming.snapshot.FarmingCarryItem;
 import com.larryfarming.snapshot.FarmingStopAdvice;
 import java.util.*;
+import java.util.stream.Stream;
 
 /**
  * The bank rows of a walkthrough: a prescribed bank in front of every leg that needs one,
@@ -36,8 +37,8 @@ final class BankStopSplicer {
      *
      * @param rowOf where each arrival the bag was planned over sits in {@code stops}. Leg
      *     indices count only arrivals being made, while {@code stops} also holds skipped
-     *     rows. A mis-sized {@code rowOf} throws rather than splicing a bank into the wrong
-     *     place.
+     *     rows. A {@code rowOf} too short for the legs throws rather than splicing a bank
+     *     into the wrong place.
      * @param withdrawals what each bank row says to take out, or
      *     {@link WithdrawalPlanner.Withdrawals#none()} where the caller has not worked them
      *     out
@@ -56,18 +57,30 @@ final class BankStopSplicer {
         }
         // Keyed by the row of the arrival they sit at. A prescribed bank and an offered bank
         // on the way in go *before* their arrival's row; an offered bank graded only by its
-        // arrival goes *after* it. A prescribed bank is spliced at its leg's break, so it
-        // keeps its own cursor.
+        // arrival goes *after* it. A prescribed bank is spliced at its leg's break, ahead of
+        // any bank offered on the way in to that row.
         Map<Integer, FarmingStopAdvice> offeredBefore = new HashMap<>();
         Map<Integer, FarmingStopAdvice> offeredAfter = new HashMap<>();
         for (InventorySim.Leg leg : bag.getLegs()) {
             for (InventorySim.Opportunity passed : leg.getPassableBanks()) {
                 // put is safe: rowOf is strictly increasing, legs partition the demand
                 // indices contiguously, and passableBanksIn excludes each leg's first
-                // arrival, so no two offers share a row. Break either and an offer
-                // silently disappears.
+                // arrival, so no two offers share a row.
+                //
+                // A bank the trip walks past: offered with what the detour costs, and with no
+                // slot count, unlike a prescribed bank's row. The bag fits without this
+                // stop, so a comfortable number would only make the row look like a weaker
+                // prescribed bank. Outcome VISIT because the bank sits at an arrival already on
+                // the circuit. The kind makes it read as optional: the panel draws it muted and
+                // unnumbered.
+                String cost = costOfDetour(passed.getCost());
+                // Named by the bank, as a prescribed bank's row is. Offered banks carry withdrawals
+                // too. Most trips never fill the bag, so every bank row on them is an offered one.
+                // A long detour carries none: WithdrawalPlanner sends its items out with the bank
+                // before it.
                 (passed.isOnTheWayIn() ? offeredBefore : offeredAfter).put(rowOf.get(passed.getIndex()),
-                        optionalBankStop(passed, withdrawals.offeredAt(passed.getIndex())));
+                        row(FarmingStopAdvice.Kind.BANK_OPTIONAL, bankNamed(passed.getBankPlace()), cost.isEmpty() ? "" : cost + ".")
+                                .withdraw(withdrawals.offeredAt(passed.getIndex())).build());
             }
         }
 
@@ -94,13 +107,12 @@ final class BankStopSplicer {
                             : first.isEmpty() ? NEXT_BANK_HEADING : BANK_FIRST_HEADING, "").withdraw(first).deposit(withdrawals.getDeposits())
                     .depositUrgent(withdrawals.isDepositsUrgent()).build());
         }
-        int next = 0;
+        // The bank or overflow row at each leg's break, by the row it stands before. Legs
+        // partition the arrivals, so no two break at one row.
+        Map<Integer, FarmingStopAdvice> atBreak = new HashMap<>();
         for (int index = 0; index < bag.getLegs().size(); index++) {
             InventorySim.Leg leg = bag.getLegs().get(index);
             int breaksAt = rowOf.get(leg.getFrom());
-            while (next < breaksAt) {
-                addWithItsOffers(withBanks, stops, offeredBefore, offeredAfter, next++);
-            }
             if (leg.getBankAt() != null) {
                 // Where to break, and how full the inventory was going to get if they did not.
                 // The slot count ("26 of 28 slots full") gives the player a claim to check
@@ -111,19 +123,26 @@ final class BankStopSplicer {
                 //
                 // Named by the bank, never by the arrival: Ortus Farm has no bank, and its
                 // rungs bank at the Hunter Guild or in Civitas illa Fortis.
-                withBanks.add(row(FarmingStopAdvice.Kind.BANK, bankNamed(leg.getBankPlace()),
+                atBreak.put(breaksAt, row(FarmingStopAdvice.Kind.BANK, bankNamed(leg.getBankPlace()),
                         leg.getPeakSlots() + " of " + InventorySim.SLOTS + " slots full." + whyHere(leg)).withdraw(withdrawals.atLeg(index)).build());
             } else if (leg.getOverflow() != null) {
                 // The leg the bag does not survive and no bank can be reached on. Outcome VISIT,
                 // so the fold never hides it behind the skipped patches.
-                withBanks.add(row(FarmingStopAdvice.Kind.OVERFLOW, leg.isHarvestRoomOnly() ? "No room left for the harvest here"
+                atBreak.put(breaksAt, row(FarmingStopAdvice.Kind.OVERFLOW, leg.isHarvestRoomOnly() ? "No room left for the harvest here"
                                 : "Your inventory fills up here", "")
                         // What the sim found, then what the player can do about it.
                         .actions(List.of(leg.getOverflow(), "Drop what you can spare, or leave the rest for another trip.")).build());
             }
         }
-        while (next < stops.size()) {
-            addWithItsOffers(withBanks, stops, offeredBefore, offeredAfter, next++);
+        // Each row of the walkthrough, between the bank offered on the way in to it and the
+        // bank offered once its patches are worked.
+        //
+        // A bank before the patches cannot take their harvest. No offered row relies on it:
+        // an offered row only withdraws. The bag simulation sheds a harvest only at a prescribed
+        // bank, which stands after it, before the next leg's first arrival.
+        for (int row = 0; row < stops.size(); row++) {
+            Stream.of(atBreak.get(row), offeredBefore.get(row), stops.get(row), offeredAfter.get(row)).filter(Objects::nonNull)
+                    .forEach(withBanks::add);
         }
         return withBanks;
     }
@@ -140,48 +159,11 @@ final class BankStopSplicer {
      */
     static final String BANK_FIRST_HEADING = "Bank first";
 
-    /**
-     * One row of the walkthrough, between the bank offered on the way in to it and the bank
-     * offered once its patches are worked.
-     *
-     * <p>A bank before the patches cannot take their harvest. No offered row relies on it:
-     * an offered row only withdraws. The bag simulation sheds a harvest only at a prescribed
-     * bank, which stands after it, before the next leg's first arrival.
-     */
-    private static void addWithItsOffers(List<FarmingStopAdvice> into, List<FarmingStopAdvice> stops,
-            Map<Integer, FarmingStopAdvice> offeredBefore, Map<Integer, FarmingStopAdvice> offeredAfter, int row) {
-        if (offeredBefore.containsKey(row)) {
-            into.add(offeredBefore.get(row));
-        }
-        into.add(stops.get(row));
-        if (offeredAfter.containsKey(row)) {
-            into.add(offeredAfter.get(row));
-        }
-    }
-
     /** A row of this kind under this heading, with nothing planted or set aside. */
     private static FarmingStopAdvice.FarmingStopAdviceBuilder row(FarmingStopAdvice.Kind kind, String heading, String instruction) {
         return FarmingStopAdvice.builder().kind(kind).patchName(heading)
                 .outcome(FarmingStopAdvice.Outcome.VISIT).instruction(instruction).because("")
                 .plants(Collections.emptyList()).setAside(Collections.emptyList());
-    }
-
-    /**
-     * A bank the trip walks past: offered, with what the detour costs, and nothing else.
-     *
-     * <p><b>No slot count</b>, unlike a prescribed bank's row: the bag fits without this stop, so
-     * a comfortable number would only make the row look like a weaker prescribed bank.
-     *
-     * <p>Outcome {@code VISIT} because the bank sits at an arrival already on the circuit.
-     * The kind makes it read as optional: the panel draws it muted and unnumbered.
-     */
-    private static FarmingStopAdvice optionalBankStop(InventorySim.Opportunity passed, List<FarmingCarryItem> withdraw) {
-        String cost = costOfDetour(passed.getCost());
-        // Named by the bank, as a prescribed bank's row is. Offered banks carry withdrawals too.
-        // Most trips never fill the bag, so every bank row on them is an offered one. A long
-        // detour carries none: WithdrawalPlanner sends its items out with the bank before it.
-        return row(FarmingStopAdvice.Kind.BANK_OPTIONAL, bankNamed(passed.getBankPlace()), cost.isEmpty() ? "" : cost + ".")
-                .withdraw(withdraw).build();
     }
 
     /**

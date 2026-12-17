@@ -1,5 +1,6 @@
 package com.larryfarming.farming.engine;
 
+import com.larryfarming.engine.RunePouch;
 import com.larryfarming.engine.SeedBox;
 import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.farming.catalogue.CropData;
@@ -151,6 +152,12 @@ public final class WithdrawalPlanner {
                 needs = withTravelOn(needs, CarryPlanner.travelFor(StopPlan.pick(plans, made.get(next.firstArrival)), state, resolver, purse));
             }
             List<FarmingCarryItem> take = shortfallOn(needs, bagHolds);
+            // A player who set off with the runes loose needs no bank for the pouch alone. It
+            // stays unfetched, so a later bank that hands over runes still names it.
+            if (underway && take.stream().noneMatch(line -> line.getKind() == FarmingCarryItem.Kind.RUNES)
+                    && take.removeIf(line -> RunePouch.POUCH_ITEM_IDS.contains(line.getItemId()))) {
+                bagHolds.keySet().removeAll(RunePouch.POUCH_ITEM_IDS);
+            }
             if (starting) {
                 // The trip's seeds lead the starting row, above the routine tools.
                 take.addAll(0, boxed);
@@ -305,16 +312,16 @@ public final class WithdrawalPlanner {
      * Somewhere the player can open a bank, and the first arrival it packs for. Prescribed
      * and offered banks share this one type so the walk sees them in one sequence.
      */
-    @AllArgsConstructor
+    @Value
     private static final class Chance {
-        private final int firstArrival;
-        private final int leg;
-        private final int arrival;
+        int firstArrival;
+        int leg;
+        int arrival;
         /**
          * Whether the player opens this bank between the first arrival's landing and its
          * patches, so its own travel is already spent.
          */
-        private final boolean onTheWayIn;
+        boolean onTheWayIn;
     }
 
     /**
@@ -364,15 +371,15 @@ public final class WithdrawalPlanner {
     }
 
     /** The trip being split into stretches, which every stretch's packing list reads. */
-    @AllArgsConstructor
+    @Value
     private static final class Trip {
-        private final List<List<Integer>> made;
-        private final List<StopPlan> plans;
-        private final List<List<Crop>> cropFor;
-        private final PlayerState state;
-        private final CapabilityResolver resolver;
-        private final FarmingInputs inputs;
-        private final RunePurse purse;
+        List<List<Integer>> made;
+        List<StopPlan> plans;
+        List<List<Crop>> cropFor;
+        PlayerState state;
+        CapabilityResolver resolver;
+        FarmingInputs inputs;
+        RunePurse purse;
 
         /**
          * The packing list for one stretch alone, built by handing the planner only its

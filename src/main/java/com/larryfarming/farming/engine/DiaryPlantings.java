@@ -7,6 +7,7 @@ import com.larryfarming.farming.detection.DiaryTiers;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * The seed policy's diary overrides in force: one patch that takes a crop every other patch
@@ -57,37 +58,15 @@ final class DiaryPlantings {
         if (overrides.isEmpty()) {
             return ladder;
         }
-        List<Crop> crops = new ArrayList<>(ladder.size());
-        for (Crop crop : ladder) {
-            if (!withheldFrom(stop, crop, overrides)) {
-                crops.add(crop);
-            }
-        }
-        return crops;
-    }
-
-    private static boolean withheldFrom(RunStop stop, Crop crop, List<SeedPolicy.DiaryOverride> overrides) {
-        boolean withheld = false;
-        for (SeedPolicy.DiaryOverride override : overrides) {
-            if (override.getCrop() != crop) {
-                continue;
-            }
-            if (stop.getPatches().contains(override.getPatch())) {
-                return false;
-            }
-            withheld = true;
-        }
-        return withheld;
+        // A crop is withheld when some override keeps it and none of those is for a patch here.
+        return ladder.stream().filter(crop -> overrides.stream().noneMatch(override -> override.getCrop() == crop)
+                || overrides.stream().anyMatch(override -> override.getCrop() == crop && stop.getPatches().contains(override.getPatch())))
+                .collect(Collectors.toList());
     }
 
     private static List<SeedPolicy.DiaryOverride> inForce(PlayerState state, FarmingPreferences prefs) {
-        List<SeedPolicy.DiaryOverride> inForce = new ArrayList<>();
-        for (SeedPolicy.DiaryOverride override : FarmingCatalogue.seedPolicy().getDiaryOverrides()) {
-            if (prefs.allows(override.getCrop()) && DiaryTiers.completed(override.getDiaryArea(), override.getDiaryTier(),
-                            state) == CapabilityState.HAVE) {
-                inForce.add(override);
-            }
-        }
-        return inForce;
+        return FarmingCatalogue.seedPolicy().getDiaryOverrides().stream().filter(override -> prefs.allows(override.getCrop())
+                && DiaryTiers.completed(override.getDiaryArea(), override.getDiaryTier(), state) == CapabilityState.HAVE)
+                .collect(Collectors.toList());
     }
 }

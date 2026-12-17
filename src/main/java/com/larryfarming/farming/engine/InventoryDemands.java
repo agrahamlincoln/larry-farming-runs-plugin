@@ -217,5 +217,4 @@ final class InventoryDemands {
         // equipment slots, not inventory. See CarryPlanner.addDivingGear.
         return carried;
     }
-
 }

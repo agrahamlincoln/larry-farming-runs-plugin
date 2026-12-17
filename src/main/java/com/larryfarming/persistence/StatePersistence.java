@@ -39,24 +39,18 @@ public class StatePersistence {
     private long lastSaveTime;
     private boolean dirty;
 
-    public StatePersistence(ConfigStore store, Gson base) {
-        this.store = store;
-        this.gson = buildGson(base);
-    }
-
     /**
-     * Build the Gson used for the saved player state.
+     * Builds the Gson used for the saved player state from {@code base}, the client's injected
+     * Gson. The adapter registered here is added later and wins.
      *
      * <p>The {@link Instant} adapter is required. {@link PlayerState} holds {@code Instant}
      * fields, and Gson's reflective fallback calls {@code setAccessible} on {@code Instant}'s
      * private fields, which JDK 17+ module encapsulation refuses. Instants are stored as epoch
      * seconds.
-     *
-     * <p>{@code base} is the client's injected Gson. The adapter registered here is added
-     * later and wins.
      */
-    static Gson buildGson(Gson base) {
-        return base.newBuilder().registerTypeAdapter(Instant.class, (JsonSerializer<Instant>) (src, type, ctx) ->
+    public StatePersistence(ConfigStore store, Gson base) {
+        this.store = store;
+        this.gson = base.newBuilder().registerTypeAdapter(Instant.class, (JsonSerializer<Instant>) (src, type, ctx) ->
                                 new JsonPrimitive(src.getEpochSecond())).registerTypeAdapter(Instant.class,
                         (JsonDeserializer<Instant>) (json, type, ctx) -> Instant.ofEpochSecond(json.getAsLong())).create();
     }

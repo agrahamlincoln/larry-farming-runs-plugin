@@ -106,11 +106,17 @@ public final class BottomlessBucket {
     }
 
     /**
-     * Whether the player owns the bucket as an item, carried or banked, so the bag can pack
-     * it. One stored at the tool leprechaun is not to hand.
+     * Whether the player owns a bucket as an item, carried or banked, empty or not. One
+     * stored at the tool leprechaun is not to hand.
      */
     public static boolean toHand(PlayerState state) {
         return ItemCounts.ownsAny(state, ITEM_IDS);
+    }
+
+    /** Whether a trip uses the leprechaun's bucket: it has compost in it, and none to hand does. */
+    public static boolean usesStored(PlayerState state) {
+        Reading stored = stored(state);
+        return stored != null && stored.getUses() > 0 && !ItemCounts.ownsAny(state, ItemID.BOTTOMLESS_COMPOST_BUCKET_FILLED);
     }
 
     /** Whether the bucket is at the tool leprechaun, empty or not. */

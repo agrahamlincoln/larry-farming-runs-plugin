@@ -238,7 +238,7 @@ public class RunStop {
             for (TravelOption option : shared) {
                 // A destination rung supplies its own opening clause once the teleport is
                 // chosen, so an empty instruction is normal there.
-                if (option.getDestination() == null && (option.getInstruction() == null || option.getInstruction().isBlank())) {
+                if (option.getDestination() == null && option.getInstruction().isBlank()) {
                     throw new IllegalArgumentException("a route needs an instruction at " + label());
                 }
                 travel.add(option);

@@ -24,6 +24,9 @@ He learns your teleports and unlocks as you play, so there's nothing to set up.
 - Larry lists what to take for the run: tools, seeds, compost, and each teleport's runes or
   items.
 - He suggests seeds from your Farming level and what you have in stock.
+- When your bank holds something for the run, Larry's face appears in the bank's title bar.
+  Click it to see only the run's items, with how many to take. RuneLite's Bank Tags plugin
+  draws the list, so leave that on.
 
 ## Where do I go?
 
@@ -60,7 +63,7 @@ No. Larry sees what's built in your house when you visit it, and what your Porta
 when you open it. The settings at the foot of the panel cover choices only you can make, such
 as which runs to do. One button puts them all back to the default route.
 
-**Colours:** green means carried or with the leprechaun, orange means still to fetch from your bank or seed box, gold marks the current stop.
+**Colours in the panel:** green means carried or with the leprechaun, orange means still to fetch from your bank or seed box, gold marks the current stop.
 
 ## How to use
 

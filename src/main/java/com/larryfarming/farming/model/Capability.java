@@ -554,5 +554,4 @@ public enum Capability {
         }
         return best;
     }
-
 }

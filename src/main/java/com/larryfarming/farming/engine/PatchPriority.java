@@ -68,7 +68,12 @@ public final class PatchPriority {
         if (yield > 0) {
             return BAND_YIELD + yield;
         }
-        if (isDiseaseFree(entry, state)) {
+        // Disease cannot touch the patch for this player, by nature, by diary or by quest.
+        if (entry.isAlwaysDiseaseFree()
+                || entry.getDiseaseFreeDiaryArea() != null && DiaryTiers.completed(entry.getDiseaseFreeDiaryArea(),
+                        entry.getDiseaseFreeDiaryTier(), state) == CapabilityState.HAVE
+                || entry.getDiseaseFreeQuest() != null && state != null
+                        && state.getQuests().get(entry.getDiseaseFreeQuest()) == QuestStatus.COMPLETED) {
             return BAND_DISEASE_FREE;
         }
         int xp = bestBonus(entry.getXpTiers(), state);
@@ -108,18 +113,5 @@ public final class PatchPriority {
             }
         }
         return best;
-    }
-
-    /** Whether disease cannot touch this patch for this player, by diary or by quest. */
-    private static boolean isDiseaseFree(PatchAttributes.Entry entry, PlayerState state) {
-        if (entry.isAlwaysDiseaseFree()) {
-            return true;
-        }
-        if (entry.getDiseaseFreeDiaryArea() != null && DiaryTiers.completed(entry.getDiseaseFreeDiaryArea(),
-                        entry.getDiseaseFreeDiaryTier(), state) == CapabilityState.HAVE) {
-            return true;
-        }
-        return entry.getDiseaseFreeQuest() != null && state != null
-                && state.getQuests().get(entry.getDiseaseFreeQuest()) == QuestStatus.COMPLETED;
     }
 }

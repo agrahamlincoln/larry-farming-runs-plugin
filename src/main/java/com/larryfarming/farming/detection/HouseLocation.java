@@ -10,8 +10,7 @@ import java.util.Map;
  *
  * <p>Varbit 2187 ({@code POH_HOUSE_LOCATION}) holds the town. Zero means no house: client
  * script 3809 refuses the Construction lamp option with "You must own a house" on zero.
- * The town values agree with the Shortest Path plugin's house teleports, and Quest
- * Helper's {@code KourendEasy} also requires 8 for Hosidius.
+ * The town values are the keys of the game's own list of house locations, enum 252.
  *
  * <p>A house is in exactly one place, so once the varbit has been read every question has
  * an answer: any value but the town's own is a no.

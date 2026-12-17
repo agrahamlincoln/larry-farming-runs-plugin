@@ -11,6 +11,7 @@ import com.larryfarming.farming.detection.*;
 import com.larryfarming.farming.model.FarmingPreferences;
 import com.larryfarming.farming.model.Spellbook;
 import com.larryfarming.model.*;
+import com.larryfarming.overlay.BankView;
 import com.larryfarming.overlay.FarmingAdvisorInfoBox;
 import com.larryfarming.panel.*;
 import com.larryfarming.persistence.ConfigStore;
@@ -41,7 +42,9 @@ import net.runelite.client.events.*;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.game.SpriteManager;
 import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDependency;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.banktags.BankTagsPlugin;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayMenuEntry;
@@ -58,6 +61,7 @@ import net.runelite.client.util.*;
 	// The Plugin Hub's name for Larry; the client keeps his data directory under it.
 	internalName = "larry-farming-runs"
 )
+@PluginDependency(BankTagsPlugin.class)
 public class LarryPlugin extends Plugin
 {
 	private static final int INVENTORY_SIZE = 28;
@@ -113,6 +117,9 @@ public class LarryPlugin extends Plugin
 
 	@Inject
 	private ClientToolbar clientToolbar;
+
+	@Inject
+	private BankView bankView;
 
 	private LarryPanel panel;
 	private IconProvider iconProvider;
@@ -279,6 +286,7 @@ public class LarryPlugin extends Plugin
 		navButton = NavigationButton.builder().tooltip("Larry").icon(ImageUtil.loadImageResource(LarryPlugin.class, "panel_icon.png"))
 			.priority(6).panel(panel).build();
 		clientToolbar.addNavigation(navButton);
+		bankView.start();
 
 		endSession();
 
@@ -320,6 +328,8 @@ public class LarryPlugin extends Plugin
 		}
 		engine = null;
 		planner = null;
+		// After the planner goes, so no later tick brings the bank button back.
+		bankView.stop();
 		// RuneLite keeps the plugin instance across disable and enable, so a listing left
 		// open here would swallow the next "2 x Thing." chat line after re-enabling, and a
 		// held patch scan would reach the next engine, hours stale.
@@ -482,18 +492,12 @@ public class LarryPlugin extends Plugin
 	 * The baselines this class diffs against to spot a quest changing state or a skill gaining
 	 * experience, and the seed names a Check listing is read by. Client thread.
 	 */
+	@SuppressWarnings("deprecation") // Skill.OVERALL — no gameval replacement
 	private void readBaselines()
 	{
 		previousQuestStates.clear();
 		// With no baseline, the poll records every quest's state and reports none.
 		pollQuestStates();
-		initializeXpTracking();
-		learnSeedNames();
-	}
-
-	@SuppressWarnings("deprecation") // Skill.OVERALL — no gameval replacement
-	private void initializeXpTracking()
-	{
 		for (Skill skill : Skill.values())
 		{
 			if (skill != Skill.OVERALL)
@@ -501,6 +505,7 @@ public class LarryPlugin extends Plugin
 				previousXp[skill.ordinal()] = client.getSkillExperience(skill);
 			}
 		}
+		learnSeedNames();
 	}
 
 	/** A quest's state, or null for one that cannot be queried. */
@@ -635,14 +640,14 @@ public class LarryPlugin extends Plugin
 	/** Quest stages read at login from each quest's var; the scan stores only stages past zero. */
 	private static void recordQuestStages(PlayerState ps, Map<Integer, String> questsByVar, IntUnaryOperator read)
 	{
-		for (Map.Entry<Integer, String> entry : questsByVar.entrySet())
+		questsByVar.forEach((varId, quest) ->
 		{
-			int stage = read.applyAsInt(entry.getKey());
+			int stage = read.applyAsInt(varId);
 			if (stage != 0)
 			{
-				ps.getQuestProgress().put(entry.getValue(), stage);
+				ps.getQuestProgress().put(quest, stage);
 			}
-		}
+		});
 	}
 
 	/**
@@ -672,17 +677,9 @@ public class LarryPlugin extends Plugin
 		{
 			return null;
 		}
-		switch (state)
-		{
-			case FINISHED:
-				return QuestStatus.COMPLETED;
-			case IN_PROGRESS:
-				return QuestStatus.IN_PROGRESS;
-			case NOT_STARTED:
-				return QuestStatus.NOT_STARTED;
-			default:
-				return null;
-		}
+		// The client's three states, under this plugin's names.
+		return state == QuestState.FINISHED ? QuestStatus.COMPLETED
+			: state == QuestState.IN_PROGRESS ? QuestStatus.IN_PROGRESS : QuestStatus.NOT_STARTED;
 	}
 
 	/** A varbit's value, or zero for an id this client does not know. */
@@ -981,6 +978,7 @@ public class LarryPlugin extends Plugin
 		{
 			shown.refresh();
 		}
+		bankView.refresh(farmingPlanner.getAdvice(), stateEngine.getPlayerState());
 	}
 
 	/** Quests starting or finishing this tick; the client posts no event for either. */

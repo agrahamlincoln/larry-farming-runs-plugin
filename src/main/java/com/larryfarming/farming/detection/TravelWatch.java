@@ -109,7 +109,14 @@ public final class TravelWatch {
     public boolean tick(PlayerState state, String heading, Destination landing, Set<Integer> patchRegions) {
         TravelTaken was = spent;
         String wasFor = spentFor;
-        Map<Integer, Integer> carried = carried(state);
+        // What the player has on them of every rune, tablet and travel item a route can spend.
+        Map<Integer, Integer> carried = new HashMap<>();
+        for (int id : WATCHED) {
+            int held = ItemCounts.countCarried(state, id);
+            if (held > 0) {
+                carried.put(id, held);
+            }
+        }
         Integer region = state.getRegionId();
         boolean jumped = regionBefore != null && region != null && !bordering(regionBefore, region);
         boolean banked = bankBefore != null && state.getBank() != bankBefore;
@@ -292,18 +299,6 @@ public final class TravelWatch {
         CarryItems.Carry loose = CarryItems.forCapability(capability);
         return loose != null && carriedBefore != null && Arrays.stream(loose.getItemIds())
                 .anyMatch(id -> carried.getOrDefault(id, 0) > carriedBefore.getOrDefault(id, 0));
-    }
-
-    /** What the player has on them of every rune, tablet and travel item a route can spend. */
-    private static Map<Integer, Integer> carried(PlayerState state) {
-        Map<Integer, Integer> carried = new HashMap<>();
-        for (int id : WATCHED) {
-            int held = ItemCounts.countCarried(state, id);
-            if (held > 0) {
-                carried.put(id, held);
-            }
-        }
-        return carried;
     }
 
     /** Whether two map regions touch, sides or corners: walking crosses only these. */

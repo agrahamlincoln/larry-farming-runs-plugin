@@ -120,10 +120,10 @@ public final class RunScheduler {
         FarmingPreferences prefs = inputs.getPreferences();
         UnlockGate gate = RunAvailability.gateOf(run, prefs);
         if (RunAvailability.of(gate, state) == CapabilityState.LACK) {
-            return build(run, RunStatus.LOCKED, RunAvailability.shortfall(gate, state), 0L);
+            return build(run, RunStatus.LOCKED, RunAvailability.shortfall(gate, state));
         }
         if (waitsForTheLevel(run.getId(), prefs, state)) {
-            return build(run, RunStatus.PENDING, "from " + Preset.WAIT_LEVELS.get(run.getId()) + " Farming", 0L);
+            return build(run, RunStatus.PENDING, "from " + Preset.WAIT_LEVELS.get(run.getId()) + " Farming");
         }
         if (run.getId() == RunId.CONTRACT) {
             // The contract answers from the guild's varbits, and walks its stop only for the
@@ -138,12 +138,12 @@ public final class RunScheduler {
             // filler herb, and the contract's stop is the only one that visits it.
             Tally tally = walkPatches(run, plans, inputs, state, false);
             return tally.actionable == 0 ? contract : build(run, RunStatus.DUE,
-                    HERB_PATCH_WORK + dueDetail(tally), 0L);
+                    HERB_PATCH_WORK + dueDetail(tally));
         }
 
         String noRoute = noRouteDetail(run, plans, prefs, state, resolver);
         if (noRoute != null) {
-            return build(run, RunStatus.LOCKED, noRoute, 0L);
+            return build(run, RunStatus.LOCKED, noRoute);
         }
 
         Tally tally = walkPatches(run, plans, inputs, state, false);
@@ -152,7 +152,7 @@ public final class RunScheduler {
             // Nothing observed, and no unseen patch the player could plant. Nothing seen
             // is also nothing to be halfway round, so the trip is never unfinished, whatever
             // the extras say.
-            return build(run, RunStatus.UNSEEN, UNSEEN_DETAIL, 0L);
+            return build(run, RunStatus.UNSEEN, UNSEEN_DETAIL);
         }
 
         // Whether the player is out on this run right now with something still to do at it.
@@ -269,8 +269,6 @@ public final class RunScheduler {
      * @return {@link FarmingSkipReason#NO_FAIRY_RING_ROUTE}'s label when the fairy ring is
      *     the shared blocker; otherwise {@link #NO_ROUTE_DETAIL}
      */
-    // No catalogue run has a required stop the player can switch off beside others, so no
-    // run reaches the switched-off rule.
     static String noRouteDetail(FarmingRun run, List<StopPlan> plans,
             FarmingPreferences prefs, PlayerState state, CapabilityResolver resolver) {
         boolean anyStop = false;
@@ -360,21 +358,21 @@ public final class RunScheduler {
     private static FarmingRunStatus contractStatus(FarmingRun run, PlayerState state, FarmingInputs inputs, long nowEpochSec) {
         Integer produce = state == null ? null : state.getVarbits().get(CapabilitySources.CONTRACT_PRODUCE_VARBIT);
         if (produce == null) {
-            return build(run, RunStatus.UNSEEN, "contract not checked yet", 0L);
+            return build(run, RunStatus.UNSEEN, "contract not checked yet");
         }
         // The complete flag is set when the contract's finishing act is done, not when the
         // crop matures: it goes 0 to 1 as the last snape grass leaves the ground. Only the
         // walk to Jane is left. The act depends on the crop: see completedByCheck.
         if (nextContractCropUnknown(state)) {
             return build(run, RunStatus.DUE, produce == 0 ? "get a contract from Guildmaster Jane"
-                    : "hand the contract to Guildmaster Jane", 0L);
+                    : "hand the contract to Guildmaster Jane");
         }
 
         Crop crop = inputs.getContractCrop();
         if (crop == null) {
             // A contract value the decoding table does not know, so the contract's patch is
             // unknown and nothing the player does here changes that.
-            return build(run, RunStatus.UNSEEN, "contract crop not recognised", 0L);
+            return build(run, RunStatus.UNSEEN, "contract crop not recognised");
         }
 
         CropData data = CropData.forCrop(crop);
@@ -382,7 +380,7 @@ public final class RunScheduler {
             // A crop CropData does not carry (easy-tier produce no run plants).
             // Nothing here can find its patch, so say only what is certain.
             log.debug("No crop data for farming contract produce {}", crop);
-            return build(run, RunStatus.PENDING, CropNames.inSentence(crop) + " growing", 0L);
+            return build(run, RunStatus.PENDING, CropNames.inSentence(crop) + " growing");
         }
         // From here the contract is read off the patch its crop actually goes in.
         //
@@ -450,18 +448,18 @@ public final class RunScheduler {
                     : "dig up your dead " + name + " and replant");
         }
         if (soonest > 0) {
-            return build(run, RunStatus.PENDING, "ready in " + FarmingDurations.describe(soonest - nowEpochSec), soonest);
+            return build(run, RunStatus.PENDING, "ready in " + FarmingDurations.describe(soonest - nowEpochSec), soonest, false, false);
         }
         // The contract's patch is visible and its crop is not growing in it.
         if (seen) {
             // An empty patch is a reason to go only while the player has the seed, as for
             // every other run. Only a definite nothing counts, so an unopened bank still
             // sends them.
-            return outOfSeedFor(crop, state) ? build(run, RunStatus.PENDING, "no " + CropNames.inSentence(data.getSeedName()), 0L)
+            return outOfSeedFor(crop, state) ? build(run, RunStatus.PENDING, "no " + CropNames.inSentence(data.getSeedName()))
                     : dueAtThePatch(run, "plant " + name + " at the guild");
         }
         // Not been to the guild since the plugin started, so there is nothing to read.
-        return build(run, RunStatus.UNSEEN, "guild patches not checked yet", 0L);
+        return build(run, RunStatus.UNSEEN, "guild patches not checked yet");
     }
 
     /**
@@ -808,11 +806,11 @@ public final class RunScheduler {
     // never rounds the same number two ways.
 
     /**
-     * For runs that cannot be a trip in progress: the contract, a locked run, and one with
-     * no route.
+     * For runs that cannot be a trip in progress and name no time to count down to: the
+     * contract, a locked run, and one with no route.
      */
-    private static FarmingRunStatus build(FarmingRun run, RunStatus status, String detail, long readyAt) {
-        return build(run, status, detail, readyAt, false, false);
+    private static FarmingRunStatus build(FarmingRun run, RunStatus status, String detail) {
+        return build(run, status, detail, 0L, false, false);
     }
 
     /**

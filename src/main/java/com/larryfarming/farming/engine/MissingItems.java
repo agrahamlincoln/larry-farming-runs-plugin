@@ -8,6 +8,7 @@ import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.FarmingCarryItem;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.runelite.api.gameval.ItemID;
 
 /**
@@ -26,15 +27,8 @@ final class MissingItems {
      * fell, the gardener's coins, and the seeds. The bucket, the seed box
      * and the like make the stop easier but never stop it, so they raise no warning.
      */
-    private static final Set<Integer> NEEDED = needed();
-
-    private static Set<Integer> needed() {
-        Set<Integer> ids = new HashSet<>(CarryPlanner.formsOf(ItemID.BRONZE_AXE));
-        ids.add(ItemID.SPADE);
-        ids.add(ItemID.DIBBER);
-        ids.add(ItemID.COINS);
-        return ids;
-    }
+    private static final Set<Integer> NEEDED = Stream.concat(Stream.of(ItemID.SPADE, ItemID.DIBBER, ItemID.COINS),
+            CarryPlanner.formsOf(ItemID.BRONZE_AXE).stream()).collect(Collectors.toSet());
 
     /**
      * What the next stop needs that the bag lacks: "No axe in your bag. Bank at Catherby

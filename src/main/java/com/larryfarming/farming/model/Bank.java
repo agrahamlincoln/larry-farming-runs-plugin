@@ -6,8 +6,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * The bank a {@link TravelOption}'s detour figure was walked to.
  *
- * <p>Lets a row name the bank rather than the arrival: two Ortus Farm rungs bank in Civitas
- * illa Fortis and four at the Hunter Guild, none at Ortus Farm.
+ * <p>Lets a row name the bank rather than the arrival: some Ortus Farm rungs bank in Civitas
+ * illa Fortis and others at the Hunter Guild, none at Ortus Farm.
  *
  * <p><b>On the rung, beside the tiles, never on the {@link Arrival}</b>, because one arrival's
  * rungs can land near different banks: the Tree Gnome Stronghold's royal seed pod puts the
@@ -74,8 +74,9 @@ public enum Bank {
     GNOME_STRONGHOLD_SOUTH("Gnome Stronghold south"),
 
     /**
-     * Civitas illa Fortis west, for the two Ortus Farm rungs that land away from the Hunter
-     * Guild: the Civitas teleport and fairy ring AJP. Identified in game.
+     * Civitas illa Fortis west, for the Ortus Farm rungs that land away from the Hunter
+     * Guild: the Civitas teleport, the house's Civitas portal and fairy ring AJP. Identified
+     * in game.
      */
     CIVITAS_ILLA_FORTIS_WEST("Civitas illa Fortis west"),
 

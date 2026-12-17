@@ -38,8 +38,7 @@ import lombok.Getter;
  * at a glance. One row of the crop data table per crop.
  *
  * <p>{@link Crop} mirrors RuneLite's table (its {@code itemId} is the produce, not the
- * seed), so the columns this plugin adds live here to keep that mirror diffable against
- * upstream.
+ * seed), so the columns this plugin adds live here.
  *
  * <p>Tree-family crops carry their potted-stage ids (seedling, watered seedling,
  * sapling) beside the seed. Crops planted straight from seed leave those at zero, which

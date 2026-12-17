@@ -15,7 +15,7 @@ import java.util.*;
  *
  * <p>The rotation is a pair of pointers walking inward from the ends of the tier
  * list's ticked herbs. Each run takes two seeds off the good end for the run's best patches
- * and five off the bad end for the rest. When either stack runs out the pointer steps
+ * and fills the rest off the bad end. When either stack runs out the pointer steps
  * inward, and when the two meet the whole thing restarts from the outside.
  *
  * <p>This class says only how many patches take each end. {@code PatchPriority} scores

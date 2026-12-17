@@ -6,7 +6,7 @@ import java.util.function.BiConsumer;
 
 /**
  * The side panel's house fold: what the player's house holds, as two columns of rows under
- * "Portals", "Portal Nexus" and "Garden", in a fixed order.
+ * "Portals", "Portal Nexus", "Garden" and "Jewellery", in a fixed order.
  *
  * <p>An item Larry has not seen is the player's to declare, ticked for built. An item he
  * has seen shows what he saw and takes no click: an eye for built, the padlock for not

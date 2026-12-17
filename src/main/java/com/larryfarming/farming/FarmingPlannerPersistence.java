@@ -3,6 +3,7 @@ package com.larryfarming.farming;
 import com.larryfarming.LarryConfig;
 import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.farming.detection.*;
+import com.larryfarming.farming.engine.DailyTeleportLedger;
 import com.larryfarming.farming.model.Capability;
 import com.larryfarming.persistence.ConfigStore;
 
@@ -112,12 +113,13 @@ public class FarmingPlannerPersistence {
     }
 
     /**
-     * Load the persisted daily-teleport ledger. A profile that never saved one returns an
-     * empty count map and {@code Long.MIN_VALUE} as the day, which
-     * {@link com.larryfarming.farming.engine.DailyTeleportLedger#loadPersisted} reads as "nothing
-     * saved yet" and rolls over to today's allowance.
+     * Load the persisted daily-teleport ledger into {@code ledger}: the day the counts belong
+     * to, and how many of each rationed capability's allowance were spent that day. A profile
+     * that never saved one gives an empty count map and {@code Long.MIN_VALUE} as the day,
+     * which {@link DailyTeleportLedger#loadPersisted} reads as "nothing saved yet" and rolls
+     * over to today's allowance.
      */
-    public DailyTeleportLedgerState loadDailyTeleportLedger() {
+    public void loadDailyTeleportLedger(DailyTeleportLedger ledger) {
         // A day is never before the epoch, so a stamp read as -1 is unset or malformed.
         long stamp = parseStamp(get(KEY_DAILY_TELEPORT_DAY));
         long day = stamp >= 0L ? stamp : Long.MIN_VALUE;
@@ -129,7 +131,7 @@ public class FarmingPlannerPersistence {
                 used.put(capability, spent);
             }
         }
-        return new DailyTeleportLedgerState(day, used);
+        ledger.loadPersisted(day, used);
     }
 
     /**
@@ -143,18 +145,10 @@ public class FarmingPlannerPersistence {
      * a list with no scanner entry is read as scanner 1.
      */
     public void saveHouse(HouseSight house) {
-        if (!house.isScanned()) {
-            put(KEY_HOUSE, null);
-        } else {
-            put(KEY_HOUSE, house.getScannedAtEpochSec() + ":" + house.getBuilt().stream().map(feature -> feature.name() + ",")
-                    .collect(Collectors.joining()) + SCANNER_ENTRY + house.getScanner());
-        }
-        if (!house.isNexusRead() && house.getAttuned().isEmpty()) {
-            put(KEY_HOUSE_NEXUS, null);
-        } else {
-            put(KEY_HOUSE_NEXUS, house.getNexusReadAtEpochSec() + ":"
-                    + house.getAttuned().stream().map(String::valueOf).collect(Collectors.joining(",")));
-        }
+        put(KEY_HOUSE, !house.isScanned() ? null : house.getScannedAtEpochSec() + ":" + house.getBuilt().stream()
+                .map(feature -> feature.name() + ",").collect(Collectors.joining()) + SCANNER_ENTRY + house.getScanner());
+        put(KEY_HOUSE_NEXUS, !house.isNexusRead() && house.getAttuned().isEmpty() ? null : house.getNexusReadAtEpochSec() + ":"
+                + house.getAttuned().stream().map(String::valueOf).collect(Collectors.joining(",")));
     }
 
     /**
@@ -255,16 +249,6 @@ public class FarmingPlannerPersistence {
         } catch (NumberFormatException ex) {
             return -1L;
         }
-    }
-
-    /**
-     * What was saved of the daily-teleport ledger: the day the counts belong to, and how
-     * many of each rationed capability's allowance were spent that day.
-     */
-    @lombok.Value
-    public static class DailyTeleportLedgerState {
-        long day;
-        Map<Capability, Integer> used;
     }
 
     // The panel's display toggles. Regular config, not RS-profile config: each is a display

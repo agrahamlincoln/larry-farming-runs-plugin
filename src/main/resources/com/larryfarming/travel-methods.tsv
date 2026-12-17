@@ -62,8 +62,8 @@ MUD_RUNES	fetchMudRunes	RUNES	Take mud runes from the bank	mud runes	-	4698	MUDR
 SMOKE_RUNES	fetchSmokeRunes	RUNES	Take smoke runes from the bank	smoke runes	-	4697	SMOKERUNE	-
 STEAM_RUNES	fetchSteamRunes	RUNES	Take steam runes from the bank	steam runes	-	4694	STEAMRUNE	-
 LAVA_RUNES	fetchLavaRunes	RUNES	Take lava runes from the bank	lava runes	-	4699	LAVARUNE	-
-# One switch a tablet, matched to the place by its item. While a tablet's own switch is
-# unsaved it follows useTeleportTablets, the shared switch for every tablet.
+# One switch a tablet, matched to the place by its item. While useTeleportTablets, the
+# shared switch, is saved off, every tablet is off. Otherwise its own switch decides.
 CATHERBY_TABLET	useCatherbyTablet	TABLETS	Catherby teleport tablet	Catherby teleport tablets	-	24961	LUNAR_TABLET_CATHERBY_TELEPORT	-
 CAMELOT_TABLET	useCamelotTablet	TABLETS	Camelot teleport tablet	Camelot teleport tablets	-	8010	POH_TABLET_CAMELOTTELEPORT	-
 VARROCK_TABLET	useVarrockTablet	TABLETS	Varrock teleport tablet	Varrock teleport tablets	-	8007	POH_TABLET_VARROCKTELEPORT	-

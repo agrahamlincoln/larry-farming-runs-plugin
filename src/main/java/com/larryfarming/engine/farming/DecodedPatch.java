@@ -19,8 +19,7 @@ import lombok.Getter;
  * stage is how much produce is on the plant, and a picked-clean fruit tree reads 0 of 7. A
  * crop picked a fixed number of times (herbs, hops) counts the remaining lives
  * <em>down</em>. {@link PatchPrediction#readinessAt} and {@code FarmingTracker.stagesRemain}
- * assume the count-up reading, so a caller building one of these by hand must use it too:
- * a picked fruit tree written at a full stage reads back as ready.
+ * assume the count-up reading.
  */
 @Getter
 @AllArgsConstructor

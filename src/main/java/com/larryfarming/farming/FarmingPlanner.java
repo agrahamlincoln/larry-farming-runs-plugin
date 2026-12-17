@@ -148,11 +148,32 @@ public class FarmingPlanner implements EngineListener {
     // Engine events
     // ---------------------------------------------------------------
 
-    /** The account is changing: forget the last one's state and load the next one's. */
+    /**
+     * The account is changing: forget everything held for the one that played last, then read
+     * the next one's saved planner state.
+     *
+     * <p>Kept across logins: the crop settings (client settings), the advice version (the
+     * panel needs it to only move forward), and the wiring.
+     */
     @Override
     public void accountLoading() {
-        clearAccountState();
-        loadPersistedState();
+        dailyTeleportLedger.clear();
+        travelWatch.clear();
+        plantingWatch.clear();
+        // The book this account is not on; another account may be on it.
+        spellbookPreview = null;
+        tripRecord = DepositPlanner.TripRecord.EMPTY;
+        wakeAtEpochSec = 0L;
+        dirty = false;
+        publish(null);
+
+        // The last contract seen, so the panel can name the crop before its varbit is readable.
+        contractCrop = persistence.loadFarmingContract();
+        house = persistence.loadHouse();
+        compostStep = persistence.loadCompostStep();
+        compostUpkeep = persistence.loadCompostUpkeep();
+        bucketReading = persistence.loadBottomlessBucket();
+        persistence.loadDailyTeleportLedger(dailyTeleportLedger);
     }
 
     /**
@@ -179,43 +200,6 @@ public class FarmingPlanner implements EngineListener {
             return;
         }
         rebuild(now());
-    }
-
-    /**
-     * Forget everything held for the account that played last.
-     *
-     * <p>Kept across logins: the crop settings (client settings), the advice version (the
-     * panel needs it to only move forward), and the wiring.
-     */
-    private void clearAccountState() {
-        dailyTeleportLedger.clear();
-        travelWatch.clear();
-        plantingWatch.clear();
-        contractCrop = null;
-        house = HouseSight.unseen();
-        compostStep = null;
-        compostUpkeep = null;
-        bucketReading = null;
-        // The book this account is not on; another account may be on it.
-        spellbookPreview = null;
-        tripRecord = DepositPlanner.TripRecord.EMPTY;
-        wakeAtEpochSec = 0L;
-        dirty = false;
-        publish(null);
-    }
-
-    /** Read this account's saved planner state. Runs after the clear, never before it. */
-    private void loadPersistedState() {
-        // The last contract seen, so the panel can name the crop before its varbit is readable.
-        contractCrop = persistence.loadFarmingContract();
-
-        house = persistence.loadHouse();
-        compostStep = persistence.loadCompostStep();
-        compostUpkeep = persistence.loadCompostUpkeep();
-        bucketReading = persistence.loadBottomlessBucket();
-
-        FarmingPlannerPersistence.DailyTeleportLedgerState ledgerState = persistence.loadDailyTeleportLedger();
-        dailyTeleportLedger.loadPersisted(ledgerState.getDay(), ledgerState.getUsed());
     }
 
     // ---------------------------------------------------------------
@@ -320,7 +304,6 @@ public class FarmingPlanner implements EngineListener {
             observeHouse(next);
         }
     }
-
 
     /** The bottomless bucket said what it holds, on a check or a fill. Replaces the last reading. */
     public void bottomlessBucketRead(BottomlessBucket.Reading reading) {
@@ -551,7 +534,7 @@ public class FarmingPlanner implements EngineListener {
     /** The advice to publish, planned again when the heading stop or the packed set moves. */
     private FarmingAdvice plan(PlayerState state, long nowEpochSec) {
         // The clock enters the farming layer here and nowhere below it. Everything under
-        // the scheduler takes the epoch second as an argument, so the time can be fixed.
+        // the scheduler takes the epoch second as an argument.
         CompostStock compost = compostStock(state);
         FarmingInputs inputs = inputs(nowEpochSec).withCompost(compost);
         FarmingAdvice next = advisor.advise(state, inputs, nowEpochSec);

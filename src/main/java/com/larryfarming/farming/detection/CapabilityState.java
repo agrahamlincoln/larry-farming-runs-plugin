@@ -7,9 +7,9 @@ import java.util.Collection;
  * tell.
  *
  * <p>{@link #UNKNOWN} is a real answer, and it must never be treated as {@link #LACK}.
- * Much of what the routes lean on is invisible to the plugin, such as house layout,
- * portal attunements and whether a spirit tree is grown. A player with a fully built house
- * must not be told to skip half their patches because the plugin could not see inside it.
+ * Some of what the routes lean on is unread for a while, such as the bank until the player
+ * opens it. A player with a full bank must not be told to skip half their patches because
+ * the plugin has not seen inside it yet.
  */
 public enum CapabilityState {
     HAVE,

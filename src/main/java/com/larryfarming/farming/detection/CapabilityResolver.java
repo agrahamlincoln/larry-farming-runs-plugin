@@ -176,11 +176,7 @@ public final class CapabilityResolver {
 
     /** The same resolver, limiting walks to the loosest limit among the runs these patches are on. */
     public CapabilityResolver limitedForAny(List<PatchType> types) {
-        int most = 0;
-        for (PatchType type : types) {
-            most = Math.max(most, limitedFor(type).longestWalk);
-        }
-        return limitingWalks(most);
+        return limitingWalks(types.stream().mapToInt(type -> limitedFor(type).longestWalk).max().orElse(0));
     }
 
     /** The same resolver, limiting walks as the player asks for the run this patch is on. */
@@ -343,12 +339,11 @@ public final class CapabilityResolver {
                     capability.getDisplayName() + " is on the " + needs.getDisplayName()
                             + " spellbook. You are on the " + onBook.getDisplayName() + " spellbook");
         }
-        if (CapabilitySources.isDetectable(capability)) {
-            CapabilityVerdict detected = CapabilitySources.resolve(capability, state, sight, house, houseDeclared);
-            // A rule can still answer UNKNOWN, e.g. a varbit the login scan has not read.
-            if (detected.getState() != CapabilityState.UNKNOWN) {
-                return detected;
-            }
+        CapabilityVerdict detected = CapabilitySources.resolve(capability, state, sight, house, houseDeclared);
+        // A rule can still answer UNKNOWN, e.g. a varbit the login scan has not read, and so
+        // does a capability with no rule.
+        if (detected.getState() != CapabilityState.UNKNOWN) {
+            return detected;
         }
         return CapabilityVerdict.unknown("not sure whether you have " + capability.getDisplayName());
     }
@@ -451,12 +446,6 @@ public final class CapabilityResolver {
             case CAPABILITY:
                 return readsPosition && taken.used(requirement.getCapability()) ? Collections.emptySet()
                         : Collections.singleton(requirement.getCapability());
-            // A destination is packed for from the teleport the planner chooses (see
-            // reliedOnDestination). The other two name ground, not anything to bring.
-            case DESTINATION:
-            case REACHED_PATCH:
-            case STANDING_IN:
-                return Collections.emptySet();
             case ALL: {
                 Set<Capability> needed = new LinkedHashSet<>();
                 for (Requirement part : requirement.getParts()) {
@@ -471,8 +460,11 @@ public final class CapabilityResolver {
                 }
                 return requirement.leafCapabilities();
             }
+            // A destination is packed for from the teleport the planner chooses (see
+            // reliedOnDestination). A reached patch and a position name ground, not anything
+            // to bring.
             default:
-                throw new IllegalArgumentException("unknown requirement kind " + requirement.getKind());
+                return Collections.emptySet();
         }
     }
 
@@ -512,9 +504,8 @@ public final class CapabilityResolver {
      * The branch of an "or" the player would take: the first {@code HAVE}, else the first
      * {@code UNKNOWN}, or null when every branch is a {@code LACK}.
      *
-     * <p>That picks the branch the route took only while the unknowns under one "or" are
-     * interchangeable, so the catalogue must keep {@code REACHED_PATCH} out from under an
-     * "or".
+     * <p>That is the branch the route took: the planner weighs every unknown alike except an
+     * unsettled {@code REACHED_PATCH}, and the catalogue never puts one under an "or".
      *
      * <p>Public so the planner can rank a rung by the walk of the way in it takes, from the
      * same answer the bag packs for.
@@ -567,9 +558,6 @@ public final class CapabilityResolver {
                 return gapToCapability(requirement.getCapability(), state);
             case DESTINATION:
                 return gapToPlace(requirement, state);
-            case REACHED_PATCH:
-            case STANDING_IN:
-                return Gap.NONE;
             case ALL:
                 return requirement.getParts().stream().map(part -> gapTo(part, state)).max(Comparator.naturalOrder()).orElse(Gap.NONE);
             case ANY: {
@@ -585,8 +573,9 @@ public final class CapabilityResolver {
                 }
                 return nearest;
             }
+            // A reached patch or a position.
             default:
-                throw new IllegalArgumentException("unknown requirement kind " + requirement.getKind());
+                return Gap.NONE;
         }
     }
 

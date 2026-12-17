@@ -8,6 +8,8 @@ import com.larryfarming.farming.detection.CapabilityState;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 
@@ -33,8 +35,7 @@ final class RunPlanning {
      *
      * <p><b>{@link #plans} and {@link #cropFor} stay index-aligned only because
      * {@link StopSkipRules#dropStopsTheSeedsRanOutBefore} turns a stop into a SKIP in
-     * place</b> rather than removing it. {@link Itinerary.Planned} rejects a mismatch. A drop
-     * that removes entries must filter {@code cropFor} alongside.
+     * place</b> rather than removing it. {@link Itinerary.Planned} rejects a mismatch.
      */
     @AllArgsConstructor(access = AccessLevel.PRIVATE)
     static final class RunPlan {
@@ -283,13 +284,7 @@ final class RunPlanning {
 
     /** The patches of the visited stops that plant from a seed list, not one fixed crop. */
     private static List<PatchRef> visitedRotation(List<StopPlan> plans) {
-        List<PatchRef> patches = new ArrayList<>();
-        for (StopPlan plan : plans) {
-            if (plan.isVisit() && plan.getStop().isPlanting() && !plan.getStop().isFixedCrop()) {
-                patches.addAll(plan.getStop().getPatches());
-            }
-        }
-        return patches;
+        return rotationPatchesOf(plans.stream().filter(StopPlan::isVisit).map(StopPlan::getStop));
     }
 
     /**
@@ -319,7 +314,7 @@ final class RunPlanning {
      */
     static boolean takeTheContractsSeedFirst(FarmingRun run, PlayerState state, FarmingInputs inputs, CapabilityResolver resolver,
             SeedSelector.Stock rotationStock) {
-        if (inputs.getContractCrop() == null || rotationPatchesOf(run).stream().noneMatch(PatchPriority::isReservedForContracts)) {
+        if (inputs.getContractCrop() == null || rotationPatchesOf(run.getStops().stream()).stream().noneMatch(PatchPriority::isReservedForContracts)) {
             return false;
         }
         List<StopPlan> plans = plansOf(run, new RunPlanner(resolver), state, inputs);
@@ -344,18 +339,13 @@ final class RunPlanning {
      * withdrawn for the herb run's best patches, and the plan would change mid-withdrawal.
      */
     static boolean drawsOnlyFiller(FarmingRun run) {
-        List<PatchRef> patches = rotationPatchesOf(run);
+        List<PatchRef> patches = rotationPatchesOf(run.getStops().stream());
         return run.getSeedPatchType() == null && !patches.isEmpty() && patches.stream().allMatch(PatchPriority::isReservedForContracts);
     }
 
-    /** The patches this run plants from a seed list rather than one fixed crop. */
-    private static List<PatchRef> rotationPatchesOf(FarmingRun run) {
-        List<PatchRef> patches = new ArrayList<>();
-        for (RunStop stop : run.getStops()) {
-            if (stop.isPlanting() && !stop.isFixedCrop()) {
-                patches.addAll(stop.getPatches());
-            }
-        }
-        return patches;
+    /** The patches these stops plant from a seed list rather than one fixed crop. */
+    private static List<PatchRef> rotationPatchesOf(Stream<RunStop> stops) {
+        return stops.filter(stop -> stop.isPlanting() && !stop.isFixedCrop()).flatMap(stop -> stop.getPatches().stream())
+                .collect(Collectors.toList());
     }
 }

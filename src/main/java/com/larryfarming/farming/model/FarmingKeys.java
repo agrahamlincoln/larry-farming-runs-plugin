@@ -66,8 +66,8 @@ public final class FarmingKeys {
     /** The same limit for the runs that grow slowly (trees, Hespori and anima), which come round far less often. */
     public static final String LONGEST_TREE_RUN_SECONDS = "longestTreeRunSeconds";
     /**
-     * The shared switch for every teleport tablet. A tablet whose own switch is unsaved follows
-     * it, so a player who turned tablets off keeps them off.
+     * The shared switch for every teleport tablet. While it is saved off every tablet is
+     * off, whatever its own switch says. Otherwise each tablet's own switch decides.
      */
     public static final String TELEPORT_TABLETS = "useTeleportTablets";
 

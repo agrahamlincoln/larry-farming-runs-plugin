@@ -51,9 +51,9 @@ public final class SeedBoxChat
 	 * over-count. This line is the box describing itself, so it replaces the tally rather
 	 * than adjusting it.
 	 *
-	 * <p>Checking a box prints its contents to chat. This is one of that listing's two shapes; {@link #SEED_BOX_CONTENTS_HEADER} is
-	 * the other. Emptying the box in the bank names no seed, only "Your seed box is now empty.",
-	 * so this line is the only sign the seeds left.
+	 * <p>Checking a box prints its contents to chat. This is one of that listing's two
+	 * shapes; {@link #SEED_BOX_CONTENTS_HEADER} is the other. Emptying the box in the bank names
+	 * no seed, only "Your seed box is now empty.", so this line is the only sign the seeds left.
 	 *
 	 * <p>The pattern accepts both "the" and "your"; nothing else in the game says "seed box
 	 * is empty".

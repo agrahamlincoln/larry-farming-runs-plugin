@@ -24,7 +24,6 @@ class ChoiceChips extends JPanel
 
 	private final BiConsumer<String, String> send;
 	private final List<SmallButton> chips = new ArrayList<>();
-	private final List<String> values = new ArrayList<>();
 	/** The button look before any outline, put back when a chip is no longer picked. */
 	private Border plainBorder;
 	private Color plainText;
@@ -55,7 +54,6 @@ class ChoiceChips extends JPanel
 	{
 		removeAll();
 		chips.clear();
-		values.clear();
 		shownOptions = List.copyOf(options);
 		for (int i = 0; i < options.size(); i++)
 		{
@@ -78,7 +76,6 @@ class ChoiceChips extends JPanel
 			c.insets = new Insets(0, i == 0 ? 0 : GAP, 0, 0);
 			add(chip, c);
 			chips.add(chip);
-			values.add(option.getValue());
 		}
 		revalidate();
 	}
@@ -101,7 +98,7 @@ class ChoiceChips extends JPanel
 		selected = value;
 		for (int i = 0; i < chips.size(); i++)
 		{
-			boolean on = values.get(i).equals(value);
+			boolean on = shownOptions.get(i).getValue().equals(value);
 			SmallButton chip = chips.get(i);
 			chip.setBorder(on ? SettingSquare.ON_BORDER : plainBorder);
 			chip.setForeground(on ? Color.WHITE : plainText);

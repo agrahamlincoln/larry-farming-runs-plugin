@@ -39,19 +39,15 @@ final class ConfiguredCrops
 	static FarmingPreferences from(ConfigStore store)
 	{
 		FarmingPreferences defaults = FarmingPreferences.defaults();
-		if (store == null)
-		{
-			return defaults;
-		}
 		UnaryOperator<String> saved = key -> store.getConfiguration(LarryConfig.GROUP, key);
 		Set<Crop> enabled = EnumSet.noneOf(Crop.class);
-		for (Map.Entry<Crop, String> tick : FarmingKeys.CROPS.entrySet())
+		FarmingKeys.CROPS.forEach((crop, key) ->
 		{
-			if (read(saved, tick.getValue(), defaults.allows(tick.getKey())))
+			if (read(saved, key, defaults.allows(crop)))
 			{
-				enabled.add(tick.getKey());
+				enabled.add(crop);
 			}
-		}
+		});
 		Set<TravelMethod> off = EnumSet.noneOf(TravelMethod.class);
 		for (TravelMethod method : TravelMethod.values())
 		{
@@ -154,10 +150,6 @@ final class ConfiguredCrops
 	 */
 	static int apply(ConfigStore store, Map<String, String> values)
 	{
-		if (store == null)
-		{
-			return 0;
-		}
 		Map<String, String> current = valuesOf(from(store));
 		// The preferences hold no value of their own for the shared tablet switch.
 		current.put(FarmingKeys.TELEPORT_TABLETS, String.valueOf(sharedTabletsOn(store)));
@@ -177,10 +169,7 @@ final class ConfiguredCrops
 	static Map<String, String> valuesOf(FarmingPreferences prefs)
 	{
 		Map<String, String> values = new HashMap<>();
-		for (Map.Entry<Crop, String> tick : FarmingKeys.CROPS.entrySet())
-		{
-			values.put(tick.getValue(), String.valueOf(prefs.allows(tick.getKey())));
-		}
+		FarmingKeys.CROPS.forEach((crop, key) -> values.put(key, String.valueOf(prefs.allows(crop))));
 		for (TravelMethod method : TravelMethod.values())
 		{
 			values.put(method.getKey(), String.valueOf(prefs.uses(method)));
@@ -248,7 +237,7 @@ final class ConfiguredCrops
 	 */
 	static boolean write(ConfigStore store, String key, String value)
 	{
-		if (store == null || !isCropKey(key) || value == null)
+		if (!isCropKey(key) || value == null)
 		{
 			return false;
 		}
@@ -280,11 +269,7 @@ final class ConfiguredCrops
 			writes.put(FarmingKeys.TELEPORT_TABLETS, "true");
 		}
 		writes.put(key, value);
-		for (Map.Entry<String, String> write : writes.entrySet())
-		{
-			store.setConfiguration(LarryConfig.GROUP, write.getKey(), write.getValue());
-		}
+		writes.forEach((written, to) -> store.setConfiguration(LarryConfig.GROUP, written, to));
 		return true;
 	}
-
 }

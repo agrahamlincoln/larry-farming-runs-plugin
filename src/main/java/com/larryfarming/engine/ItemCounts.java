@@ -276,21 +276,15 @@ public final class ItemCounts {
      * Varbit IDs backing tool-leprechaun storage, read at login so stored items count before
      * the next deposit changes a varbit.
      *
-     * <p>Must stay declared below every table it is collected from: a static field initialised
+     * <p>Declared below every table it is collected from, since a static field initialised
      * from a later one reads null.
      */
     public static final Set<Integer> LEPRECHAUN_STORAGE_VARBIT_IDS = collectLeprechaunVarbitIds();
 
     private static Set<Integer> collectLeprechaunVarbitIds() {
         Set<Integer> ids = new HashSet<>();
-        for (List<StoredSlice> slices : LEPRECHAUN_STORAGE_VARBITS.values()) {
-            for (StoredSlice slice : slices) {
-                ids.add(slice.getVarbitId());
-            }
-        }
-        for (StoredSlice slice : SECATEURS_STORAGE_VARBITS) {
-            ids.add(slice.getVarbitId());
-        }
+        LEPRECHAUN_STORAGE_VARBITS.values().forEach(slices -> slices.forEach(slice -> ids.add(slice.getVarbitId())));
+        SECATEURS_STORAGE_VARBITS.forEach(slice -> ids.add(slice.getVarbitId()));
         ids.add(SECATEURS_TYPE_VARBIT);
         return Set.copyOf(ids);
     }

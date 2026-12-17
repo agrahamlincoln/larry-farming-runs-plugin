@@ -50,9 +50,6 @@ public final class TeleportMeans {
      */
     public static TeleportMeans spell(String displayName, Spellbook spellbook, int magicLevel,
             String questName, int spriteId, Map<Rune, Integer> runes) {
-        if (runes.isEmpty()) {
-            throw new IllegalArgumentException(displayName + ": a teleport spell costs runes");
-        }
         return new TeleportMeans(Kind.SPELL, displayName, spellbook, magicLevel, questName,
                 List.of(Collections.unmodifiableMap(new EnumMap<>(runes))), 0, spriteId, null);
     }
@@ -77,12 +74,6 @@ public final class TeleportMeans {
      * spell's own level and quest.
      */
     public static TeleportMeans afterSwap(TeleportMeans swap, TeleportMeans spell) {
-        if (!swap.isSpell() || !spell.isSpell() || swap.isSwap() || spell.isSwap()) {
-            throw new IllegalArgumentException("a swap joins two plain spells");
-        }
-        if (swap.getSpellbook() == spell.getSpellbook()) {
-            throw new IllegalArgumentException(spell.getDisplayName() + " is on the book the swap is cast from");
-        }
         return new TeleportMeans(Kind.SPELL, swap.getDisplayName() + ", then " + spell.getDisplayName(),
                 swap.getSpellbook(), swap.getMagicLevel(), swap.getQuestName(), List.of(swap.casts.get(0), spell.casts.get(0)), 0,
                 swap.getSpriteId(), spell);
@@ -94,10 +85,5 @@ public final class TeleportMeans {
 
     public boolean isTablet() {
         return kind == Kind.TABLET;
-    }
-
-    /** Whether this is a swap followed by a spell from another book; see {@link #afterSwap}. */
-    public boolean isSwap() {
-        return swappedSpell != null;
     }
 }

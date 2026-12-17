@@ -36,9 +36,6 @@ public class Approach {
         if (walk < 0) {
             throw new IllegalArgumentException("a walk cannot be negative");
         }
-        if (cost == null) {
-            throw new IllegalArgumentException("a leg has to say what it spends");
-        }
         return new Leg(requires, walk, cost);
     }
 

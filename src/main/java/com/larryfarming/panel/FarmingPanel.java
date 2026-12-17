@@ -697,41 +697,10 @@ public class FarmingPanel extends StretchPanel
 		List<FarmingCarryItem> carry = advice.getCarry();
 		carryView.rebuild(phase == Phase.PACKING ? (laterBandsDrawn ? packNow : carry) : null, carry, icons);
 		carryHeading.setVisible(carry != null && !carry.isEmpty());
-		rebuildLater(laterBandsDrawn ? stops : null, drawBanks, icons);
-
-		boolean wear = wearList.rebuild(phase == Phase.PACKING ? advice.getUpgrades() : null, icons, width);
-		wearHeading.setVisible(wear);
-		List<FarmingUpgrade> goalRows = idle ? advice.getUpgrades() : null;
-		boolean goals = goalsList.rebuild(goalRows, icons, width);
-		goalsHeading.setVisible(goals);
-		long found = PanelText.listOf(goalRows).stream().filter(upgrade -> upgrade.getKind() == FarmingUpgrade.Kind.GOAL).count();
-		goalsHeading.setText(sectionLabel(found > GOALS_LISTED ? "Between runs · top " + GOALS_LISTED + " of " + found : "Between runs"));
-		boolean more = moreGoalsList.rebuild(goalRows, icons, Math.max(0, width - moreGoals.content().getInsets().left));
-		moreGoals.setVisible(more);
-		if (more)
-		{
-			long rest = Math.min(found, GOALS_LISTED) - GOALS_SHOWN;
-			moreGoals.setHeader(rest + (rest == 1 ? " more goal" : " more goals"), PanelColors.HEADER);
-		}
-
-		// Inside the settings fold the list sits behind the fold content's left inset.
-		int runsWidth = idle || width == 0 ? width : Math.max(0, width - settingsFold.content().getInsets().left);
-		runsList.rebuild(advice, icons, runsWidth);
-
-		revalidate();
-		repaint();
-	}
-
-	/**
-	 * A band and a grid for every later bank that hands something over, in walk order. An
-	 * optional bank counts only while the bank switch draws it.
-	 *
-	 * @param stops the walkthrough, or null to clear the bands
-	 */
-	private void rebuildLater(List<FarmingStopAdvice> stops, boolean drawBanks, IconProvider icons)
-	{
+		// A band and a grid for every later bank that hands something over, in walk order. An
+		// optional bank counts only while the bank switch draws it.
 		laterContainer.removeAll();
-		if (stops != null)
+		if (laterBandsDrawn)
 		{
 			for (FarmingStopAdvice stop : stops)
 			{
@@ -758,6 +727,28 @@ public class FarmingPanel extends StretchPanel
 			}
 		}
 		laterContainer.setVisible(laterContainer.getComponentCount() > 0);
+
+		boolean wear = wearList.rebuild(phase == Phase.PACKING ? advice.getUpgrades() : null, icons, width);
+		wearHeading.setVisible(wear);
+		List<FarmingUpgrade> goalRows = idle ? advice.getUpgrades() : null;
+		boolean goals = goalsList.rebuild(goalRows, icons, width);
+		goalsHeading.setVisible(goals);
+		long found = PanelText.listOf(goalRows).stream().filter(upgrade -> upgrade.getKind() == FarmingUpgrade.Kind.GOAL).count();
+		goalsHeading.setText(sectionLabel(found > GOALS_LISTED ? "Between runs · top " + GOALS_LISTED + " of " + found : "Between runs"));
+		boolean more = moreGoalsList.rebuild(goalRows, icons, Math.max(0, width - moreGoals.content().getInsets().left));
+		moreGoals.setVisible(more);
+		if (more)
+		{
+			long rest = Math.min(found, GOALS_LISTED) - GOALS_SHOWN;
+			moreGoals.setHeader(rest + (rest == 1 ? " more goal" : " more goals"), PanelColors.HEADER);
+		}
+
+		// Inside the settings fold the list sits behind the fold content's left inset.
+		int runsWidth = idle || width == 0 ? width : Math.max(0, width - settingsFold.content().getInsets().left);
+		runsList.rebuild(advice, icons, runsWidth);
+
+		revalidate();
+		repaint();
 	}
 
 	/**
@@ -1100,7 +1091,7 @@ public class FarmingPanel extends StretchPanel
 			// the art: a lone icon needs no shared scale, and a tablet needs every pixel at
 			// this size.
 			ImageIcon travel = icons == null ? null : stop.getTravelItemId() > 0 ? icons.getGearIcon(stop.getTravelItemId(), TRAVEL_ICON)
-				: icons.getSpriteIcon(stop.getTravelSpriteId(), TRAVEL_ICON);
+				: icons.getSpriteIcon(stop.getTravelSpriteId(), TRAVEL_ICON, true);
 			JPanel line = PanelText.panel(new GridBagLayout());
 			PanelText.addIconAndFill(line, GridBagConstraints.NORTHWEST, travel, 4,
 				PanelText.small(detail, stop.isUncertain() ? COLOR_UNCERTAIN : PanelColors.ROUTE));
@@ -1205,7 +1196,7 @@ public class FarmingPanel extends StretchPanel
 		// Every kind of bank row gets the same margin mark.
 		if (stop.getKind() == FarmingStopAdvice.Kind.BANK || isUnnumberedBankRow(stop))
 		{
-			return marginLabel(icons == null ? null : icons.getSpriteIcon(SpriteID.Mapfunction.BANK, 16));
+			return marginLabel(icons == null ? null : icons.getSpriteIcon(SpriteID.Mapfunction.BANK, 16, true));
 		}
 		if (!visiting)
 		{

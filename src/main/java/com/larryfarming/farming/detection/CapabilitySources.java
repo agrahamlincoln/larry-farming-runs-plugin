@@ -22,9 +22,6 @@ import net.runelite.api.gameval.VarbitID;
 /**
  * How each capability is answered from game state.
  *
- * <p>Kept apart from the capability vocabulary so detection rules change without touching
- * the catalogue.
- *
  * <p>A capability with no rule resolves {@link CapabilityState#UNKNOWN}, which the planner
  * still offers. Adding a rule only narrows an unknown into a definite answer.
  *
@@ -152,7 +149,7 @@ public final class CapabilitySources {
         return scanned ? "Lumbridge" : null;
     }
 
-    /** The assigned farming contract's crop, and whether it has finished growing. */
+    /** The assigned farming contract's crop, and whether the contract is complete. */
     public static final int CONTRACT_PRODUCE_VARBIT = 7963;
     public static final int CONTRACT_COMPLETE_VARBIT = 7961;
 
@@ -216,8 +213,7 @@ public final class CapabilitySources {
         QuestStatus reached;
 
         /**
-         * True when the player is seen short of the quest. An unread quest bars nothing. Not
-         * compared by ordinal, so reordering {@link QuestStatus} cannot change the answer.
+         * True when the player is seen short of the quest. An unread quest bars nothing.
          */
         boolean bars(PlayerState state) {
             QuestStatus status = state.getQuests().get(quest);
@@ -281,8 +277,12 @@ public final class CapabilitySources {
                     if (skill != null) {
                         floor.skill(skill, row.integer(8));
                     }
+                    String what = row.text(3);
                     HOUSE_RULES.put(row.constant(Capability.class, 1), row.text(0).equals("house")
-                            ? built(row.constant(HouseFeature.class, 2), row.text(3), floor) : attuned(row.integer(2), row.text(3), floor));
+                            ? new HouseRule(floor, row.constant(HouseFeature.class, 2), 0, what, "your house has " + what,
+                                    "your house has no " + bare(what))
+                            : new HouseRule(floor, null, row.integer(2), what + " in your Portal Nexus",
+                                    "your Portal Nexus is attuned to " + what, "your Portal Nexus isn't attuned to " + what));
                     break;
             }
         }
@@ -405,7 +405,12 @@ public final class CapabilitySources {
      * levels and quests below which it cannot exist, and the words for each answer.
      *
      * <p>Either a piece of furniture, answered from the last scan of the house, or a Portal
-     * Nexus destination, answered from the Nexus. See {@link #built} and {@link #attuned}.
+     * Nexus destination, by its enum 1377 key, answered from the Nexus.
+     *
+     * <p>For a destination, a slot holding the key is a yes from any read. A full read of the
+     * Nexus without it is a no, and so is a scanned house with no Nexus at all. A Nexus seen
+     * but never read is not seen yet: the scan shows the Nexus stands, not what it is attuned
+     * to.
      */
     @AllArgsConstructor(access = AccessLevel.PRIVATE)
     private static final class HouseRule {
@@ -472,23 +477,6 @@ public final class CapabilitySources {
             String settle = feature == null && house.has(HouseFeature.PORTAL_NEXUS) ? "open the Nexus" : "visit your house";
             return CapabilityVerdict.lack(Source.INFERRED, subject + " isn't counted until you " + settle + TICK_IT);
         }
-    }
-
-    /** A piece of furniture, answered from the last scan of the house. */
-    private static HouseRule built(HouseFeature feature, String what, Floor floor) {
-        return new HouseRule(floor, feature, 0, what, "your house has " + what, "your house has no " + bare(what));
-    }
-
-    /**
-     * A Portal Nexus destination, by its enum 1377 key.
-     *
-     * <p>A slot holding the key is a yes from any read. A full read of the Nexus without it
-     * is a no, and so is a scanned house with no Nexus at all. A Nexus seen but never read
-     * is not seen yet: the scan shows the Nexus stands, not what it is attuned to.
-     */
-    private static HouseRule attuned(int destination, String where, Floor floor) {
-        return new HouseRule(floor, null, destination, where + " in your Portal Nexus",
-                "your Portal Nexus is attuned to " + where, "your Portal Nexus isn't attuned to " + where);
     }
 
     /**
@@ -597,11 +585,6 @@ public final class CapabilitySources {
             }
         }
         return verdict != null ? verdict : CapabilityVerdict.unknown("the game doesn't show this");
-    }
-
-    /** True when this capability has a way of being answered from the game. */
-    public static boolean isDetectable(Capability capability) {
-        return RULES.containsKey(capability) || PATCH_RULES.containsKey(capability) || HOUSE_RULES.containsKey(capability);
     }
 
     private static Map<Capability, Detector> rules() {

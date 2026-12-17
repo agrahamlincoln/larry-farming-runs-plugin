@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
  *
  * <p>Holds the entry points and the orchestration: which runs make the trip, the one book
  * it is walked on, the arrivals in walking order, and everything the panel shows around the
-* rows. The parts live beside it: {@link RunPlanning} plans each run, with
+ * rows. The parts live beside it: {@link RunPlanning} plans each run, with
  * {@link StopSkipRules} and {@link CropAssigner} deciding stops and crops;
  * {@link StopRowWriter} writes each arrival's row; {@link BankStopSplicer} adds the bank
  * rows.
@@ -61,13 +61,30 @@ public final class FarmingAdviceBuilder {
         // Seen again, so the copy judges its bins once rather than at every reader.
         given = given.withContractRun(statusOf(runs, RunId.CONTRACT)).seeing(state);
 
-        FarmingAdvice trip = adviseOnTrip(runs, state, given);
-        if (trip != null) {
-            return withRuns(trip, runs, reached, state, given);
+        FarmingPreferences prefs = given.getPreferences();
+        FarmingAdvice advice = adviseOnTrip(runs, state, given);
+        if (advice == null) {
+            RunId walk = runForAquietDay(runs, prefs, state);
+            advice = walk == null ? null : adviseOnAquietDay(walk, state, given);
         }
-
-        RunId walk = runForAquietDay(runs, given.getPreferences(), state);
-        return walk == null ? null : withRuns(adviseOnAquietDay(walk, state, given), runs, reached, state, given);
+        if (advice == null) {
+            return null;
+        }
+        // The walkthrough with every run's standing and the panel's settings added.
+        FarmingHouse house = RunSettings.house(prefs, state, given.getHouse());
+        // Asked on the book the run is planned for, since spells are approaches to a fairy ring
+        // too: Varrock on the standard book, Salve graveyard and the library on Arceuus.
+        CapabilityResolver asked = given.resolverOn(Spellbook.valueOf(advice.getCarryFor()));
+        // reached holds the labels of the patches each run's plan visits, from the schedule.
+        return advice.toBuilder().upgrades(GoalPlanner.after(advice.getUpgrades(), state, given, runs, reached))
+                .lookOnce(LookOnce.sentence(state, house)).runs(runs).runOrder(RUN_ORDER)
+                .switchedOff(RunSettings.switchedOff(prefs)).runSettings(RunSettings.forRuns(prefs, state, given::patchAt, given.getCompost(),
+                        given.quietPicks(state)))
+                .runFirst(RunSettings.runFirst(prefs)).waitForEveryPatch(RunSettings.waitForEveryPatch(prefs))
+                .travelGroups(RunSettings.travelGroups(prefs, state, given.getHouse())).longestRuns(RunSettings.longestRuns(prefs)).house(house)
+                // Nothing the player uses reaches a ring, while the network itself is open to them.
+                .fairyRingBlocked(asked.evaluate(FarmingCatalogue.toAfairyRing(), state, Map.of()) == CapabilityState.LACK
+                        && asked.resolve(Capability.FAIRY_RINGS, state).getState() != CapabilityState.LACK).build();
     }
 
     /**
@@ -93,32 +110,6 @@ public final class FarmingAdviceBuilder {
 
     /** {@link RunId#DISPLAY_ORDER} as the ids the snapshot carries. */
     private static final List<String> RUN_ORDER = namesOf(RunId.DISPLAY_ORDER);
-
-    /**
-     * The walkthrough with every run's standing and the panel's settings added.
-     *
-     * @param reached the labels of the patches each run's plan visits, from the schedule
-     */
-    private static FarmingAdvice withRuns(FarmingAdvice advice, List<FarmingRunStatus> runs, Map<RunId, Set<String>> reached,
-            PlayerState state, FarmingInputs inputs) {
-        if (advice == null) {
-            return null;
-        }
-        FarmingPreferences prefs = inputs.getPreferences();
-        FarmingHouse house = RunSettings.house(prefs, state, inputs.getHouse());
-        // Asked on the book the run is planned for, since spells are approaches to a fairy ring
-        // too: Varrock on the standard book, Salve graveyard and the library on Arceuus.
-        CapabilityResolver asked = inputs.resolverOn(Spellbook.valueOf(advice.getCarryFor()));
-        return advice.toBuilder().upgrades(GoalPlanner.after(advice.getUpgrades(), state, inputs, runs, reached))
-                .lookOnce(LookOnce.sentence(state, house)).runs(runs).runOrder(RUN_ORDER)
-                .switchedOff(RunSettings.switchedOff(prefs)).runSettings(RunSettings.forRuns(prefs, state, inputs::patchAt, inputs.getCompost(),
-                        inputs.quietPicks(state)))
-                .runFirst(RunSettings.runFirst(prefs)).waitForEveryPatch(RunSettings.waitForEveryPatch(prefs))
-                .travelGroups(RunSettings.travelGroups(prefs, state, inputs.getHouse())).longestRuns(RunSettings.longestRuns(prefs)).house(house)
-                // Nothing the player uses reaches a ring, while the network itself is open to them.
-                .fairyRingBlocked(asked.evaluate(FarmingCatalogue.toAfairyRing(), state, Map.of()) == CapabilityState.LACK
-                        && asked.resolve(Capability.FAIRY_RINGS, state).getState() != CapabilityState.LACK).build();
-    }
 
     /**
      * What to show when there is nothing to walk: the herb run, or else the first round of
@@ -205,23 +196,13 @@ public final class FarmingAdviceBuilder {
         // Shared across families: building a resolver is the expensive half of scoring a
         // variant, and this scores every due family on every snapshot.
         Map<Spellbook, CapabilityResolver> resolvers = RunVariants.newResolverCache();
-        List<RunVariants.Choice> due = new ArrayList<>();
-        for (FarmingRunStatus status : runs) {
-            // An unfinished trip counts as due. Planting the last herb takes the herb run
-            // out of DUE, and a trip built on DUE alone would drop its woven-in stops
-            // (Ortus Farm, the Monastery bushes) before the player reached them.
-            if (!RunStatus.DUE.name().equals(status.getStatus()) && !status.isTripUnfinished()) {
-                continue;
-            }
-            RunVariants.Choice choice = variantFor(RunId.valueOf(status.getRunId()), state, inputs, resolvers);
-            if (choice != null) {
-                due.add(choice);
-            }
-        }
-        if (due.isEmpty()) {
-            return null;
-        }
-        return walkTrip(due, "Farm run", state, inputs, resolvers);
+        // An unfinished trip counts as due. Planting the last herb takes the herb run
+        // out of DUE, and a trip built on DUE alone would drop its woven-in stops
+        // (Ortus Farm, the Monastery bushes) before the player reached them.
+        List<RunVariants.Choice> due = runs.stream().filter(status -> RunStatus.DUE.name().equals(status.getStatus()) || status.isTripUnfinished())
+                .map(status -> variantFor(RunId.valueOf(status.getRunId()), state, inputs, resolvers)).filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        return due.isEmpty() ? null : walkTrip(due, "Farm run", state, inputs, resolvers);
     }
 
     /**

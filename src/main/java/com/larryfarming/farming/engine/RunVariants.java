@@ -74,8 +74,14 @@ public final class RunVariants {
     static Choice best(List<FarmingRun> variants, PlayerState state, Spellbook openBook, Spellbook only, FarmingInputs inputs,
             Map<Spellbook, CapabilityResolver> resolvers) {
         Choice best = null;
+        // The books each variant is worth measuring on: the one the player has open, and the
+        // one the variant is written for. The open book says what the run is worth if they set
+        // off now. The variant's own book says what it would be worth after the swap it asks
+        // for. A trip's one book stands in for both.
+        Spellbook open = only != null ? only : openBook != null ? openBook : Spellbook.STANDARD;
         for (FarmingRun run : variants) {
-            for (Spellbook book : only != null ? List.of(only) : booksWorthTrying(run, openBook)) {
+            Spellbook written = run.getSpellbook();
+            for (Spellbook book : only != null || written == Spellbook.ANY || written == open ? List.of(open) : List.of(open, written)) {
                 CapabilityResolver resolver = resolvers.computeIfAbsent(book, inputs::resolverOn);
                 Choice candidate = score(run, book, state, resolver, inputs.getPreferences());
                 if (best == null || beats(candidate, best, state, inputs.getPreferences(), openBook)) {
@@ -84,23 +90,6 @@ public final class RunVariants {
             }
         }
         return best;
-    }
-
-    /**
-     * The books this variant is worth measuring on: the one the player has open, and the
-     * one the variant is written for.
-     *
-     * <p>The open book says what the run is worth if they set off now. The variant's own
-     * book says what it would be worth after the swap it asks for.
-     */
-    private static List<Spellbook> booksWorthTrying(FarmingRun run, Spellbook openBook) {
-        Spellbook book = openBook != null ? openBook : Spellbook.STANDARD;
-        List<Spellbook> books = new ArrayList<>(2);
-        books.add(book);
-        if (run.getSpellbook() != Spellbook.ANY && run.getSpellbook() != book) {
-            books.add(run.getSpellbook());
-        }
-        return books;
     }
 
     /**

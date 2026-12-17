@@ -194,8 +194,6 @@ public class TravelOption {
     /**
      * The same rung, with the walk to a bank measured.
      *
-     * <p>The bank is required so every figure can be re-walked.
-     *
      * @param tiles    extra tiles the bank stop costs, zero when it is on the route
      * @param upstairs true when the bank is on another floor, which the tiles do not cover
      * @param bank     the bank they were walked to
@@ -203,9 +201,6 @@ public class TravelOption {
     public TravelOption withBank(int tiles, boolean upstairs, Bank bank) {
         if (tiles < 0) {
             throw new IllegalArgumentException("a bank detour cannot be negative");
-        }
-        if (bank == null) {
-            throw new IllegalArgumentException("a bank detour has to name its bank");
         }
         return toBuilder().bankDetour(tiles).bankUpstairs(upstairs).bank(bank).build();
     }
@@ -219,9 +214,6 @@ public class TravelOption {
     public TravelOption withWalk(int tiles, Cost spends) {
         if (tiles < 0) {
             throw new IllegalArgumentException("a walk cannot be negative");
-        }
-        if (spends == null) {
-            throw new IllegalArgumentException("a walk figure has to say what the rung spends");
         }
         return toBuilder().walk(tiles).cost(spends).build();
     }
@@ -285,7 +277,7 @@ public class TravelOption {
         if (destination == null || means == null) {
             return instruction;
         }
-        return instruction == null || instruction.isEmpty() ? means.getDisplayName() : means.getDisplayName() + ", " + instruction;
+        return instruction.isEmpty() ? means.getDisplayName() : means.getDisplayName() + ", " + instruction;
     }
 
     /**
@@ -296,9 +288,6 @@ public class TravelOption {
      * standing there has already made. A tail with no {@link #THEN} names only the place.
      */
     private String standingThere() {
-        if (instruction == null) {
-            return alreadyAt();
-        }
         int then = instruction.startsWith(THEN) ? 0 : instruction.indexOf(", " + THEN);
         if (then < 0) {
             return alreadyAt();

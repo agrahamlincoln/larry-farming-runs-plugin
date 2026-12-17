@@ -1,7 +1,9 @@
 package com.larryfarming.farming.engine;
 
+import com.google.common.primitives.Ints;
 import com.larryfarming.data.Tables;
 import com.larryfarming.engine.ItemCounts;
+import com.larryfarming.engine.RunePouch;
 import com.larryfarming.engine.SeedBox;
 import com.larryfarming.engine.farming.*;
 import com.larryfarming.farming.catalogue.*;
@@ -66,8 +68,7 @@ public final class CarryPlanner {
     private static final int[] LOG_BASKETS = TOOLS.of("logBaskets").integers(1);
 
     /**
-     * The seed box, closed and open. Must match the ids {@code SeedBox} gates its contents
-     * on, or the line never ticks.
+     * The seed box, closed and open: the ids {@code SeedBox} gates its contents on.
      */
     private static final int[] SEED_BOX_IDS = {ItemID.SEED_BOX, ItemID.SEED_BOX_OPEN};
 
@@ -100,14 +101,15 @@ public final class CarryPlanner {
         boolean fertile = FertileSoil.inUse(inputs.getPreferences(), state, resolver.getBook());
         int fertileCasts = fertile ? FertileSoil.castsFor(plans, cropFor) : 0;
         CompostBins.Needs bins = CompostBins.over(plans, inputs, state);
-        // Otherwise one compost line: the bottomless bucket if owned, loose ultracompost.
+        // Otherwise one compost line: the bottomless bucket the trip uses, or loose ultracompost.
         if (packsBucket(plans, fertile, bins, state)) {
-            // No AT_LEPRECHAUN branch: only a bucket owned as an item, carried or banked,
-            // packs. One stored at the leprechaun shows only in its varbits (7915/7916).
-            boolean inTheBag = BottomlessBucket.ITEM_IDS.stream().anyMatch(id -> ItemCounts.countCarried(state, id) > 0);
-            carry.add(new FarmingCarryItem(FarmingCarryItem.Kind.TOOL,
-                    ItemID.BOTTOMLESS_COMPOST_BUCKET_FILLED, "Bottomless compost bucket", 0, inTheBag
-                            ? Availability.CARRIED : Availability.BANKED,
+            // The leprechaun's bucket shows only in its varbits (7915/7916), not as an item.
+            boolean stored = BottomlessBucket.usesStored(state);
+            int bucket = stored || ItemCounts.ownsAny(state, ItemID.BOTTOMLESS_COMPOST_BUCKET_FILLED)
+                    ? ItemID.BOTTOMLESS_COMPOST_BUCKET_FILLED : ItemID.BOTTOMLESS_COMPOST_BUCKET;
+            boolean inTheBag = ItemCounts.countCarried(state, bucket) > 0;
+            carry.add(new FarmingCarryItem(FarmingCarryItem.Kind.TOOL, bucket, "Bottomless compost bucket", 0,
+                    stored ? Availability.AT_LEPRECHAUN : inTheBag ? Availability.CARRIED : Availability.BANKED,
                     // Carried count is capped at one: a second bottomless bucket is no spare.
                     "", "", inTheBag ? 1 : 0));
         } else if (packsCompost(plans, fertile)) {
@@ -202,6 +204,7 @@ public final class CarryPlanner {
             return !ownsRunePouch;
         }
         return line.getItemId() != RING_OF_CHAROS_ACTIVATED && line.getAvailability() != Availability.AT_LEPRECHAUN
+                && !RunePouch.POUCH_ITEM_IDS.contains(line.getItemId())
                 && Arrays.stream(STAFF_IDS).noneMatch(staff -> staff == line.getItemId());
     }
 
@@ -384,7 +387,6 @@ public final class CarryPlanner {
      */
     private static final int CURE_PLANT_MAGIC_LEVEL = 66;
     private static final Map<Rune, Integer> CURE_PLANT_RUNES = Map.of(Rune.EARTH, 8, Rune.ASTRAL, 1);
-
 
     /** The gardener's fee to clear a regular, fruit or hardwood tree. */
     private static final int GARDENER_FEE = 200;
@@ -579,12 +581,15 @@ public final class CarryPlanner {
     }
 
     /**
-     * Whether the bag packs the bottomless bucket: the player owns it as an item, and the
-     * compost line packs or a bin empties into it. The packing list and the bag simulation
-     * both ask this.
+     * Whether the trip uses a bottomless bucket: a bin empties into it, or the trip composts
+     * and the player has one with compost in it, the leprechaun's included. An empty one
+     * treats no patch. The packing list and the bag simulation both ask this. The
+     * simulation keeps the slot for the whole trip, though the leprechaun's bucket enters the
+     * bag only at a farm.
      */
     static boolean packsBucket(List<StopPlan> plans, boolean fertile, CompostBins.Needs bins, PlayerState state) {
-        return BottomlessBucket.toHand(state) && (packsCompost(plans, fertile) || bins.isBucket());
+        return bins.isBucket() || (packsCompost(plans, fertile)
+                && (BottomlessBucket.usesStored(state) || ItemCounts.ownsAny(state, ItemID.BOTTOMLESS_COMPOST_BUCKET_FILLED)));
     }
 
     /**
@@ -928,8 +933,8 @@ public final class CarryPlanner {
     /**
      * The items behind the routes being taken, each listed once however many stops use it.
      *
-     * <p>A spell rung is packed as runes, totalled across every stop that casts; the rune
-     * pouch gets no line of its own. A Spellbook Swap rung packs the swap's runes and the
+     * <p>A spell rung is packed as runes, totalled across every stop that casts, after the
+     * player's rune pouch to load them into. A Spellbook Swap rung packs the swap's runes and the
      * second spell's together. Reads each route's chosen needs, so an "or" contributes
      * only the branch being taken.
      *
@@ -985,7 +990,12 @@ public final class CarryPlanner {
 
         tabletsNeeded.forEach((itemId, count) ->
                 carry.add(usedUp(itemId, tabletNames.get(itemId), count, state, itemId)));
-        purse.pay(casts).forEach((rune, count) ->
+        Map<Rune, Integer> runes = purse.pay(casts);
+        int pouch = bestHeld(state, Ints.toArray(RunePouch.POUCH_ITEM_IDS));
+        if (pouch != 0 && !runes.isEmpty()) {
+            carry.add(tool(pouch, "Rune pouch", state));
+        }
+        runes.forEach((rune, count) ->
                 carry.add(item(FarmingCarryItem.Kind.RUNES, rune.getItemId(), rune.getDisplayName(), count, count, state)));
     }
 

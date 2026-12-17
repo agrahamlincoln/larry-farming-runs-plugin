@@ -60,12 +60,6 @@ public final class Preset {
      */
     private final boolean magicAtFaladorWithEliteDiary;
 
-    /** The tree-family crops ticked: regular, fruit and hardwood trees. */
-    private final Set<Crop> treesOn;
-
-    /** The crops switched on outright: the extras a run plants in passing, and whole runs. */
-    private final Set<Crop> switchedOn;
-
     /** Every run, most valuable first, for ordering runs that are due together. */
     private final List<RunId> runPriority;
 
@@ -87,8 +81,6 @@ public final class Preset {
         herbCutoff = row.of("herbCutoff").constant(Crop.class, 1);
         goodSeedsPerRun = row.of("goodSeedsPerRun").integer(1);
         magicAtFaladorWithEliteDiary = row.of("magicAtFaladorWithEliteDiary").flag(1, YES);
-        treesOn = setOf(row.of("treesOn"), Crop.class);
-        switchedOn = setOf(row.of("switchedOn"), Crop.class);
         runPriority = row.of("runPriority").constants(RunId.class, 1);
         if (runPriority.size() != RunId.values().length || !EnumSet.copyOf(runPriority).equals(EnumSet.allOf(RunId.class))) {
             throw row.of("runPriority").error("run priority must name every run once");
@@ -97,8 +89,10 @@ public final class Preset {
             throw row.of("herbCutoff").error("herb cutoff " + herbCutoff + " is unranked");
         }
         EnumSet<Crop> on = EnumSet.copyOf(herbsOn());
-        on.addAll(treesOn);
-        on.addAll(switchedOn);
+        // The tree-family crops ticked: regular, fruit and hardwood trees.
+        on.addAll(row.of("treesOn").constants(Crop.class, 1));
+        // The crops switched on outright: the extras a run plants in passing, and whole runs.
+        on.addAll(row.of("switchedOn").constants(Crop.class, 1));
         String sites = row.of("sitesOff").text(1);
         settings = new FarmingPreferences.FarmingPreferencesBuilder().enabled(on)
                 .picksFruitInPassing(row.of("picksFruitInPassing").flag(1, YES))

@@ -10,10 +10,9 @@ import lombok.Value;
  * <p>Transmit varbits can lead the player's move: on the Ardougne cloak teleport from
  * Hosidius to the Monastery, the game sends the Monastery's values a tick before it moves
  * the player. A scan on that tick would record the Monastery bush's value on the Hosidius
- * north-east allotment and read the planted herb and flower patches as weeds (RuneLite's
- * Time Tracking makes the same mistake). The two-tick gate on region entry cannot catch
- * this, because the player has not moved yet. One tick is the lead on that teleport; other
- * teleports may differ.
+ * north-east allotment and read the planted herb and flower patches as weeds. The two-tick
+ * gate on region entry cannot catch this, because the player has not moved yet. One tick is
+ * the lead on that teleport; other teleports may differ.
  *
  * <p>Clusters, not map region ids, are compared: some varbits change meaning on a stair
  * climb or across a bounds line inside one map region (Catherby's fruit tree upstairs,
