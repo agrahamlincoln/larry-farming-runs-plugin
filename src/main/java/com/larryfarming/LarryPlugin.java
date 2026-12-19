@@ -764,6 +764,10 @@ public class LarryPlugin extends Plugin
 		{
 			return;
 		}
+		if (farmingPlanner != null)
+		{
+			farmingPlanner.chatSeen(message, Instant.now().getEpochSecond());
+		}
 
 		// Checked before the movement lines. A whole-box statement is the only correction
 		// for a drifted tally, since movement lines only adjust the count.
@@ -1676,9 +1680,11 @@ public class LarryPlugin extends Plugin
 			return;
 		}
 
-		// Whose house a click leads into. The "Loading house" interface spends it.
+		// Whose house a click leads into. The "Loading house" interface spends it. The clicked
+		// dialog option's line goes with it, or null when the click was no dialog option.
+		Widget dialog = event.getMenuAction() == MenuAction.WIDGET_CONTINUE ? event.getWidget() : null;
 		houseWatch.entryClicked(HouseEntry.of(clickKind(event.getMenuAction()),
-			event.getMenuOption(), event.getMenuTarget(), dialogLine(event)), client.getTickCount());
+			event.getMenuOption(), event.getMenuTarget(), dialog != null ? dialog.getText() : null), client.getTickCount());
 
 		// Only armed here. The tick handler confirms whether the teleport happened.
 		if (ArdougneFarmTeleportWatch.isFarmTeleportOption(event.getMenuOption())
@@ -1712,17 +1718,6 @@ public class LarryPlugin extends Plugin
 			default:
 				return HouseEntry.Click.OTHER;
 		}
-	}
-
-	/** The clicked dialog option's line, or null when the click was no dialog option. */
-	private static String dialogLine(MenuOptionClicked event)
-	{
-		if (event.getMenuAction() != MenuAction.WIDGET_CONTINUE)
-		{
-			return null;
-		}
-		Widget widget = event.getWidget();
-		return widget != null ? widget.getText() : null;
 	}
 
 	/**

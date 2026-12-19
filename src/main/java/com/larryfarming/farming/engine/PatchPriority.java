@@ -68,12 +68,7 @@ public final class PatchPriority {
         if (yield > 0) {
             return BAND_YIELD + yield;
         }
-        // Disease cannot touch the patch for this player, by nature, by diary or by quest.
-        if (entry.isAlwaysDiseaseFree()
-                || entry.getDiseaseFreeDiaryArea() != null && DiaryTiers.completed(entry.getDiseaseFreeDiaryArea(),
-                        entry.getDiseaseFreeDiaryTier(), state) == CapabilityState.HAVE
-                || entry.getDiseaseFreeQuest() != null && state != null
-                        && state.getQuests().get(entry.getDiseaseFreeQuest()) == QuestStatus.COMPLETED) {
+        if (diseaseFree(patch, state)) {
             return BAND_DISEASE_FREE;
         }
         int xp = bestBonus(entry.getXpTiers(), state);
@@ -81,6 +76,19 @@ public final class PatchPriority {
             return BAND_XP + xp;
         }
         return entry.isEasyTravel() ? BAND_EASY_TRAVEL : BAND_ORDINARY;
+    }
+
+    /**
+     * Whether disease cannot touch the patch for this player, by nature, by diary or by quest.
+     * No farmer is paid to protect such a patch. Unknown reads as not.
+     */
+    public static boolean diseaseFree(PatchRef patch, PlayerState state) {
+        PatchAttributes.Entry entry = PatchAttributes.of(patch);
+        return entry != null && (entry.isAlwaysDiseaseFree()
+                || entry.getDiseaseFreeDiaryArea() != null && DiaryTiers.completed(entry.getDiseaseFreeDiaryArea(),
+                        entry.getDiseaseFreeDiaryTier(), state) == CapabilityState.HAVE
+                || entry.getDiseaseFreeQuest() != null && state != null
+                        && state.getQuests().get(entry.getDiseaseFreeQuest()) == QuestStatus.COMPLETED);
     }
 
     /**
@@ -106,12 +114,7 @@ public final class PatchPriority {
      * 15%, not 15% on top of Hard's 10%.
      */
     private static int bestBonus(List<PatchAttributes.BonusTier> tiers, PlayerState state) {
-        int best = 0;
-        for (PatchAttributes.BonusTier tier : tiers) {
-            if (DiaryTiers.completed(tier.getDiaryArea(), tier.getDiaryTier(), state) == CapabilityState.HAVE) {
-                best = Math.max(best, tier.getPercent());
-            }
-        }
-        return best;
+        return tiers.stream().filter(tier -> DiaryTiers.completed(tier.getDiaryArea(), tier.getDiaryTier(), state) == CapabilityState.HAVE)
+                .mapToInt(PatchAttributes.BonusTier::getPercent).max().orElse(0);
     }
 }

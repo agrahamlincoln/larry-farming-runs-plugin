@@ -1,5 +1,6 @@
 package com.larryfarming.farming.catalogue;
 
+import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.farming.model.*;
 import java.util.*;
 import lombok.Getter;
@@ -30,9 +31,9 @@ final class Site {
     /** What makes this site's patch a better home for a seed, or null when nothing does. */
     @Getter
     private final PatchAttributes.Entry attributes;
-    /** The crop a diary keeps for this site's patch, or null when none does. */
+    /** The crop this site's patch keeps once it is disease-free, or null. */
     @Getter
-    private final SeedPolicy.DiaryOverride diaryClaim;
+    private final Crop claim;
     /** The {@code FarmingKeys} key that holds whether the runs visit it, or null for none. */
     @Getter
     private final String switchKey;
@@ -40,7 +41,7 @@ final class Site {
     @Getter
     private final String switchLabel;
 
-    Site(String key, RunId family, Map<Spellbook, RunStop> stops, PatchAttributes.Entry attributes, SeedPolicy.DiaryOverride diaryClaim,
+    Site(String key, RunId family, Map<Spellbook, RunStop> stops, PatchAttributes.Entry attributes, Crop claim,
             String switchKey, String switchLabel) {
         if (stops.isEmpty()) {
             throw new IllegalStateException(key + ": no stop on any book");
@@ -49,7 +50,7 @@ final class Site {
         this.family = family;
         this.stops = Collections.unmodifiableMap(new EnumMap<>(stops));
         this.attributes = attributes;
-        this.diaryClaim = diaryClaim;
+        this.claim = claim;
         this.switchKey = switchKey;
         this.switchLabel = switchLabel;
         // One place: every book's stop works the same patches from the same arrival.
@@ -60,11 +61,8 @@ final class Site {
             }
         }
         // Attributes and a claim describe one patch, so the site must work only that one.
-        if ((attributes != null || diaryClaim != null) && first.getPatches().size() != 1) {
+        if ((attributes != null || claim != null) && first.getPatches().size() != 1) {
             throw new IllegalStateException(key + ": per-patch data on a site of " + first.getPatches().size() + " patches");
-        }
-        if (diaryClaim != null && !diaryClaim.getPatch().equals(first.primaryPatch())) {
-            throw new IllegalStateException(key + ": its diary claim names another patch");
         }
     }
 

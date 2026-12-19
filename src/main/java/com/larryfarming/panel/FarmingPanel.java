@@ -2,6 +2,7 @@ package com.larryfarming.panel;
 
 import com.larryfarming.farming.engine.CropNames;
 import com.larryfarming.snapshot.*;
+import com.larryfarming.snapshot.FarmingStopAdvice.Outcome;
 import java.awt.*;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -519,11 +520,11 @@ public class FarmingPanel extends StretchPanel
 		// Counted from the rows so the fold label matches exactly what the fold hides: every
 		// arrival that is not a VISIT. Must match the fold rule below, so the label never
 		// offers more or fewer rows than clicking reveals.
-		int foldedStops = countFrom(advice, from, stop -> stop.getOutcome() != FarmingStopAdvice.Outcome.VISIT);
+		int foldedStops = countFrom(advice, from, stop -> stop.getOutcome() != Outcome.VISIT);
 		// The set-aside patch lines inside visited stops. A skipped stop's lines are not
 		// counted: they reveal with their row, which the folded stops already count.
-		int foldedPatches = stops.stream().filter(stop -> stop.getOutcome() == FarmingStopAdvice.Outcome.VISIT)
-			.mapToInt(stop -> setAside(stop).size()).sum();
+		int foldedPatches = stops.stream().filter(stop -> stop.getOutcome() == Outcome.VISIT)
+			.mapToInt(stop -> PanelText.listOf(stop.getSetAside()).size()).sum();
 
 		boolean drawSkipped = showSkippedBox.isSelected();
 		boolean drawBanks = showBanksBox.isSelected();
@@ -651,7 +652,7 @@ public class FarmingPanel extends StretchPanel
 					continue;
 				}
 			}
-			else if (stop.getOutcome() != FarmingStopAdvice.Outcome.VISIT && !drawSkipped)
+			else if (stop.getOutcome() != Outcome.VISIT && !drawSkipped)
 			{
 				continue;
 			}
@@ -924,7 +925,7 @@ public class FarmingPanel extends StretchPanel
 	 */
 	private static boolean isNumbered(FarmingStopAdvice stop)
 	{
-		return stop.getOutcome() == FarmingStopAdvice.Outcome.VISIT && !isUnnumberedBankRow(stop);
+		return stop.getOutcome() == Outcome.VISIT && !isUnnumberedBankRow(stop);
 	}
 
 	/** Counts the stops from {@code from} on that {@code which} picks. */
@@ -999,7 +1000,7 @@ public class FarmingPanel extends StretchPanel
 	 */
 	private JPanel buildStopRow(FarmingStopAdvice stop, int number, IconProvider icons, boolean drawSkipped)
 	{
-		boolean visiting = stop.getOutcome() == FarmingStopAdvice.Outcome.VISIT;
+		boolean visiting = stop.getOutcome() == Outcome.VISIT;
 
 		JPanel row = PanelText.panel(new GridBagLayout());
 		row.setBorder(BorderFactory.createEmptyBorder(5, 6, 5, 4));
@@ -1061,7 +1062,7 @@ public class FarmingPanel extends StretchPanel
 		// planting line or one of these. Hidden with the skipped stops when the fold is shut.
 		if (drawSkipped)
 		{
-			for (FarmingPatchNote aside : setAside(stop))
+			for (FarmingPatchNote aside : PanelText.listOf(stop.getSetAside()))
 			{
 				JTextArea line = PanelText.small(patchNoteText(aside), PanelColors.SKIPPED);
 				line.setToolTipText(hover(aside.getBecause()));
@@ -1129,16 +1130,24 @@ public class FarmingPanel extends StretchPanel
 		}
 
 		// One line for every crop, counted in patches, not seeds (an allotment takes three seeds
-		// but is one planting), leaving out the crops an act line already replants.
-		List<FarmingPlantAdvice> plants = plants(stop).stream().filter(plant -> !plant.isSaid()).collect(Collectors.toList());
+		// but is one planting), leaving out the crops an act line already replants. A builder
+		// that sets no plants leaves the field null, as it does the set-aside list; a stop's
+		// acts, withdrawals and deposits default to empty lists, so they are read directly.
+		List<FarmingPlantAdvice> plants = PanelText.listOf(stop.getPlants()).stream().filter(plant -> !plant.isSaid()).collect(Collectors.toList());
 		if (!plants.isEmpty())
 		{
 			text.add(PanelText.small(plantingOf(plants), COLOR_DUE));
 		}
 
+		// After the plantings, because the farmer protects what has gone in.
+		addLine(text, stop.getPayment(), COLOR_DUE);
+
 		// After the plantings, since the tools are needed until the stop is done. Grey: it
 		// saves slots, and nothing fails without it.
 		addLine(text, stop.getLeprechaun(), PanelColors.META);
+
+		// Grey: a patch goes in unprotected, and nothing else fails for it.
+		addLine(text, stop.getUnprotected(), PanelColors.META);
 
 		// Grey and last of the stop's own lines: it qualifies the work above, and the guess
 		// may be why the player is sent here at all.
@@ -1170,7 +1179,7 @@ public class FarmingPanel extends StretchPanel
 		{
 			return stop.getPatchName();
 		}
-		return stop.getOutcome() == FarmingStopAdvice.Outcome.VISIT ? number + ". " + stop.getPatchName()
+		return stop.getOutcome() == Outcome.VISIT ? number + ". " + stop.getPatchName()
 			: stop.getPatchName() + " — " + statusOf(stop);
 	}
 
@@ -1202,7 +1211,7 @@ public class FarmingPanel extends StretchPanel
 		{
 			return null;
 		}
-		List<FarmingPlantAdvice> pictured = plants(stop).stream().filter(plant -> plant.getProduceItemId() > 0)
+		List<FarmingPlantAdvice> pictured = PanelText.listOf(stop.getPlants()).stream().filter(plant -> plant.getProduceItemId() > 0)
 			.collect(Collectors.toList());
 		if (pictured.isEmpty())
 		{
@@ -1309,20 +1318,6 @@ public class FarmingPanel extends StretchPanel
 			default:
 				return COLOR_SHORTFALL;
 		}
-	}
-
-	/**
-	 * A stop's plants, never null: a builder that sets no plants leaves the field null. Its
-	 * acts, withdrawals and deposits default to empty lists, so they are read directly.
-	 */
-	private static List<FarmingPlantAdvice> plants(FarmingStopAdvice stop)
-	{
-		return PanelText.listOf(stop.getPlants());
-	}
-
-	private static List<FarmingPatchNote> setAside(FarmingStopAdvice stop)
-	{
-		return PanelText.listOf(stop.getSetAside());
 	}
 
 	/** A set-aside patch line, e.g. "Flower — growing, ready in 32m". */

@@ -50,15 +50,14 @@ public final class RunSettings {
      */
     public static List<FarmingRunStatus> switchedOff(FarmingPreferences prefs) {
         List<FarmingRunStatus> off = new ArrayList<>();
-        for (Map.Entry<RunId, List<FarmingRun>> entry : FarmingCatalogue.runsById().entrySet()) {
-            if (!PlantingGate.silencesWholeRun(entry.getValue().get(0), prefs)) {
-                continue;
+        FarmingCatalogue.runsById().forEach((id, variants) -> {
+            if (!PlantingGate.silencesWholeRun(variants.get(0), prefs)) {
+                return;
             }
-            RunId id = entry.getKey();
             // Named, so a run whose crop switches are still on does not read as plainly off.
             String detail = prefs.dropsEverySiteOf(FarmingCatalogue.siteKeys(id)) ? "no patches on" : "off";
             off.add(new FarmingRunStatus(id.name(), id.getDisplayName(), STATUS_OFF, detail, 0L, id.getIconItemId(), false, false));
-        }
+        });
         off.sort(Comparator.comparingInt(s -> RunId.valueOf(s.getRunId()).getPriority()));
         return off;
     }
@@ -74,24 +73,24 @@ public final class RunSettings {
             CompostStock compost, Set<String> quiet) {
         int level = farmingLevel(state);
         List<FarmingRunSettings> all = new ArrayList<>();
-        for (Map.Entry<RunId, List<FarmingRun>> entry : FarmingCatalogue.runsById().entrySet()) {
+        FarmingCatalogue.runsById().forEach((id, variants) -> {
             // A checkbox per site the run may drop, in the registry's fixed order. A site the
             // account cannot reach yet is locked: its own gate is shut, as Harmony is before
             // the elite Morytania diary, or the place itself is, as Weiss is before its fire.
             // A locked site's tip says what opens it, since a padlock alone leaves the player
             // guessing.
             List<FarmingSettingChoice> sites = new ArrayList<>();
-            for (FarmingCatalogue.SiteSwitch site : FarmingCatalogue.siteSwitches(entry.getKey())) {
+            for (FarmingCatalogue.SiteSwitch site : FarmingCatalogue.siteSwitches(id)) {
                 String why = whyShut(site.getStop(), state, sight);
                 sites.add(new FarmingSettingChoice(site.getKey(), site.getLabel(), 0, null, 0,
                         prefs.visits(site.getKey()), false, why != null).withTip(why));
             }
-            FarmingRunSettings settings = new RunSettings(entry.getKey(), prefs, level, sites,
-                    FertileSoil.couldCast(state), quiet, compost).forRun(entry.getValue());
+            FarmingRunSettings settings = new RunSettings(id, prefs, level, sites,
+                    FertileSoil.couldCast(state), quiet, compost).forRun(variants);
             if (settings != null) {
                 all.add(settings);
             }
-        }
+        });
         return all;
     }
 
@@ -126,12 +125,15 @@ public final class RunSettings {
     private FarmingRunSettings forNamedSeeds(PatchType family) {
         List<Crop> trees = FarmingPreferences.familyChoices(family);
         if (!trees.isEmpty()) {
-            List<FarmingSettingChoice> switches = family == PatchType.FRUIT_TREE ? List.of(checkbox(FarmingKeys.PICK_FRUIT_IN_PASSING,
-                                    "Pick fruit from trees you pass", prefs.picksFruitInPassing()),
-                            checkbox(FarmingKeys.FRUIT_TREES_WAIT_FOR_SAPLINGS, "Wait for a sapling for every patch",
-                                    prefs.fruitTreesWaitForSaplings()), checkbox(FarmingKeys.REPLANT_GROWN_TREES, "Replant grown trees",
-                                    prefs.replantsGrownTrees()).withTip("Chop down a grown tree and replant it when you have a sapling as"
-                                            + " good or better, to earn its health check again.")) : levelWait();
+            List<FarmingSettingChoice> switches = ownSwitches();
+            if (family == PatchType.FRUIT_TREE) {
+                switches.addAll(0, List.of(checkbox(FarmingKeys.PICK_FRUIT_IN_PASSING, "Pick fruit from trees you pass",
+                        prefs.picksFruitInPassing()), checkbox(FarmingKeys.FRUIT_TREES_WAIT_FOR_SAPLINGS,
+                        "Wait for a sapling for every patch", prefs.fruitTreesWaitForSaplings()),
+                        checkbox(FarmingKeys.REPLANT_GROWN_TREES, "Replant grown trees", prefs.replantsGrownTrees())
+                                .withTip("Chop down a grown tree and replant it when you have a sapling as good or better,"
+                                        + " to earn its health check again.")));
+            }
             List<FarmingSettingChoice> choices = new ArrayList<>(trees.size());
             // The tree drawn, not its sapling: every sapling shares one pot sprite.
             for (Crop crop : byLevel(trees)) {
@@ -172,7 +174,7 @@ public final class RunSettings {
         List<FarmingSettingChoice> extras = storedTagToggles(switchableFixedCrops(variants));
         // Each drawn only where it does something: the level wait below the level it waits
         // for, and the spell for a player who could cast it.
-        List<FarmingSettingChoice> switches = new ArrayList<>(levelWait());
+        List<FarmingSettingChoice> switches = ownSwitches();
         if (castsFertileSoil) {
             switches.add(checkbox(FarmingKeys.COMPOST_WITH_FERTILE_SOIL,
                     "Cast Fertile Soil with volcanic ash", prefs.compostsWithFertileSoil()));
@@ -225,23 +227,22 @@ public final class RunSettings {
      */
     private List<FarmingPatchPick> patchPicks() {
         List<FarmingPatchPick> picks = new ArrayList<>();
-        for (Map.Entry<PatchRef, PatchPick> patch : FarmingCatalogue.picksByPatch().entrySet()) {
-            PatchPick pick = patch.getValue();
-            String herb = FarmingCatalogue.siteKey(patch.getKey());
+        FarmingCatalogue.picksByPatch().forEach((patch, pick) -> {
+            String herb = FarmingCatalogue.siteKey(patch);
             if (sites.stream().anyMatch(site -> site.getKey().equals(herb) && (!site.isOn() || site.isLocked()))) {
-                continue;
+                return;
             }
             Crop picked = prefs.picks().get(pick.getSite());
             List<FarmingSettingChoice> options = new ArrayList<>();
             options.add(new FarmingSettingChoice(FarmingKeys.OFF, "Off", 0, "OFF", 0, picked == null, false, false));
-            for (Crop crop : byLevel(CropData.plantableIn(patch.getKey().type()))) {
+            for (Crop crop : byLevel(CropData.plantableIn(patch.type()))) {
                 CropData data = CropData.forCrop(crop);
                 options.add(new FarmingSettingChoice(crop.name(), crop.getDisplayName(), crop.getItemId(), data.getStoredTag(),
                         data.getFarmingLevel(), crop == picked, false, data.getFarmingLevel() > level));
             }
             picks.add(new FarmingPatchPick(pick.getFarm(), pick.getTitle(), pick.getKey(), pick.getCompostKey(),
                     prefs.plantsForCompost(pick.getSite()), CompostBins.composts(pick.getSite(), prefs, quiet), options));
-        }
+        });
         return picks;
     }
 
@@ -277,7 +278,7 @@ public final class RunSettings {
         if (access == null) {
             return null;
         }
-        CapabilityVerdict verdict = CapabilitySources.resolve(access, state, sight);
+        CapabilityVerdict verdict = CapabilitySources.resolve(access, state, sight, HouseSight.unseen(), Set.of());
         return verdict.getState() == CapabilityState.LACK ? StopRowWriter.capitalise(verdict.getBecause()) : null;
     }
 
@@ -337,12 +338,12 @@ public final class RunSettings {
     }
 
     /**
-     * A run of one switchable crop. With no site switches it takes a checkbox on its row,
-     * drawn as its seed. With site switches, as calquat has, it opens like the tree runs: its
-     * crop is one square, drawn as the crop itself, above its sites.
+     * A run of one switchable crop. With no site switches and no switch of its own it takes a
+     * checkbox on its row, drawn as its seed. Otherwise, as calquat and seaweed do, it opens
+     * like the tree runs: its crop is one square, drawn as the crop itself, above its switches.
      */
     private FarmingRunSettings oneCrop(Crop crop) {
-        if (sites.isEmpty()) {
+        if (sites.isEmpty() && ownSwitches().isEmpty()) {
             return settings(FarmingRunSettings.Shape.SWITCH, List.of(), null).runSwitch(toggle(crop, null)).build();
         }
         return seeds(List.of(toggle(crop, crop.getItemId(), null))).build();
@@ -373,17 +374,25 @@ public final class RunSettings {
     private FarmingRunSettings.FarmingRunSettingsBuilder settings(
             FarmingRunSettings.Shape shape, List<FarmingSettingChoice> choices, List<FarmingSettingChoice> sites) {
         return FarmingRunSettings.builder().runId(id.name()).shape(shape).choices(choices)
-                .sites(sites).extras(List.of()).switches(levelWait());
+                .sites(sites).extras(List.of()).switches(ownSwitches());
     }
 
     /**
-     * The run's {@link FarmingKeys#LEVEL_WAITS} switch while the player is below its level, or
-     * none. A run drawn as a single checkbox opens no panel, so it cannot show one.
+     * The switches every run's block starts with: its {@link FarmingKeys#LEVEL_WAITS} switch
+     * while the player is below its level, and its {@link FarmingKeys#PAYS} switch. A run with
+     * either opens a block to show them.
      */
-    private List<FarmingSettingChoice> levelWait() {
+    private List<FarmingSettingChoice> ownSwitches() {
+        List<FarmingSettingChoice> own = new ArrayList<>();
         Integer wait = Preset.WAIT_LEVELS.get(id);
-        return wait == null || level >= wait ? List.of()
-                : List.of(checkbox(FarmingKeys.LEVEL_WAITS.get(id), "Wait for " + wait + " Farming", prefs.levelWaits().contains(id)));
+        if (wait != null && level < wait) {
+            own.add(checkbox(FarmingKeys.LEVEL_WAITS.get(id), "Wait for " + wait + " Farming", prefs.levelWaits().contains(id)));
+        }
+        if (FarmingKeys.PAYS.containsKey(id)) {
+            own.add(checkbox(FarmingKeys.PAYS.get(id), "Pay the farmers", prefs.paysFarmers().contains(id))
+                    .withTip("Pay the farmers to protect what you plant, with what you already own."));
+        }
+        return own;
     }
 
     /** One crop's tick, drawn as its seed: a click writes the opposite of what is set. */
@@ -543,9 +552,7 @@ public final class RunSettings {
                             built || prefs.declares(item), false, locked, 0, null, sighting != HouseSighting.UNSEEN, null));
         }
         List<FarmingSettingGroup> groups = new ArrayList<>(rows.size());
-        for (Map.Entry<HouseItem.Group, List<FarmingSettingChoice>> group : rows.entrySet()) {
-            groups.add(new FarmingSettingGroup(group.getKey().getLabel(), List.copyOf(group.getValue())));
-        }
+        rows.forEach((group, items) -> groups.add(new FarmingSettingGroup(group.getLabel(), List.copyOf(items))));
         // A scan by a lower scanner asks for a visit too: it never looked for every feature.
         FarmingHouse.Sight sight = house == null || house.getScanner() < HouseFeature.SCANNER ? FarmingHouse.Sight.NOT_SEEN
                 : nexusUnseen ? FarmingHouse.Sight.NEXUS_NOT_SEEN : FarmingHouse.Sight.SEEN;

@@ -1,7 +1,8 @@
 package com.larryfarming.farming.model;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 import lombok.Value;
 
 /**
@@ -31,11 +32,7 @@ public class GearPick {
         if (itemIds.length == 0) {
             throw new IllegalArgumentException(displayName + " needs at least one item id");
         }
-        List<Integer> ids = new ArrayList<>(itemIds.length);
-        for (int id : itemIds) {
-            ids.add(id);
-        }
-        return new GearPick(List.copyOf(ids), displayName, List.of());
+        return new GearPick(Arrays.stream(itemIds).boxed().collect(Collectors.toUnmodifiableList()), displayName, List.of());
     }
 
     /**
@@ -46,11 +43,8 @@ public class GearPick {
         if (forms.length == 0) {
             throw new IllegalArgumentException(displayName + " needs at least one form");
         }
-        List<Integer> ids = new ArrayList<>();
-        for (GearPick form : forms) {
-            ids.addAll(form.getItemIds());
-        }
-        return new GearPick(List.copyOf(ids), displayName, List.of(forms));
+        return new GearPick(Arrays.stream(forms).flatMap(form -> form.getItemIds().stream()).collect(Collectors.toUnmodifiableList()),
+                displayName, List.of(forms));
     }
 
     /** The form that accepts this item, or this pick when it has no forms or none fits. */

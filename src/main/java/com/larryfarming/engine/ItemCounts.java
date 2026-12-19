@@ -6,6 +6,7 @@ import lombok.Value;
 import net.runelite.api.gameval.ItemID;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * How many of an item the player has, and where: carried, banked, or in storage they must
@@ -195,15 +196,9 @@ public final class ItemCounts {
         int maxCount;
     }
 
-    private static final List<ContainerType> CONTAINER_TYPES = containerTypes();
-
-    private static List<ContainerType> containerTypes() {
-        List<ContainerType> types = new ArrayList<>();
-        for (Tables.Row row : Tables.read("/com/larryfarming/sacks-and-baskets.tsv", 5)) {
-            types.add(new ContainerType(row.integer(0), row.integer(2), row.integer(4)));
-        }
-        return List.copyOf(types);
-    }
+    private static final List<ContainerType> CONTAINER_TYPES = Tables.read("/com/larryfarming/sacks-and-baskets.tsv", 5).stream()
+            .map(row -> new ContainerType(row.integer(0), row.integer(2), row.integer(4)))
+            .collect(Collectors.toUnmodifiableList());
 
     private static int countContainerContents(List<ItemStack> items, int itemId) {
         for (ContainerType ct : CONTAINER_TYPES) {

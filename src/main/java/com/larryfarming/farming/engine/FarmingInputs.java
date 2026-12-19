@@ -17,7 +17,7 @@ import lombok.*;
  * <p>{@link #getContractRun} differs from the rest: this planner produces it between
  * scheduling and planning, rather than receiving it from outside. It rides here so it need
  * not be threaded through {@code planRun}, {@code leaveStandingCrops} and
- * {@code adviseOnGroup} by hand.
+ * {@code StopRowWriter.advise} by hand.
  *
  * <p>Every field is optional. {@link #none()} plans for the open spellbook, assumes
  * nothing has been declared, and treats every patch and the house as unseen.
@@ -117,6 +117,11 @@ public final class FarmingInputs {
     private final Judgement bins;
     /** When the trip the player is on began, or zero when they are on none. */
     private final long tripStartedAt;
+    /**
+     * The patches a farmer was seen paid for, each with the planting it covers (the tracker's
+     * planted-at second), so a new planting owes again. Never null.
+     */
+    private final Map<PatchRef, Long> paid;
 
     /**
      * What {@link #seeing} judged for one player: the bins' verdicts and the preset picks the
@@ -136,8 +141,9 @@ public final class FarmingInputs {
     private FarmingInputs(Spellbook previewBook, Function<PatchRef, PatchPrediction> patches, DailyTeleportLedger ledger, long nowEpochSec,
             Crop contractCrop, FarmingRunStatus contractRun,
             FarmingPreferences preferences, HouseSight house, boolean offeredBanksHidden, Set<Integer> packedThisTrip, TravelTaken travelTaken,
-            List<String> ahead, CompostStock compost, int fertileAsh, Judgement bins, long tripStartedAt) {
+            List<String> ahead, CompostStock compost, int fertileAsh, Judgement bins, long tripStartedAt, Map<PatchRef, Long> paid) {
         this.tripStartedAt = tripStartedAt;
+        this.paid = paid != null ? Map.copyOf(paid) : Map.of();
         this.compost = compost != null ? compost : CompostStock.NONE;
         this.fertileAsh = fertileAsh;
         this.bins = bins;
@@ -179,8 +185,8 @@ public final class FarmingInputs {
      */
     public CapabilityResolver resolverOn(Spellbook book) {
         return new CapabilityResolver(book, ledger, nowEpochSec, this::patchAt, house).switchingOff(preferences.travelOff())
-                .declaringHouse(preferences.houseDeclared()).travelling(travelTaken).limitingWalks(preferences.longestWalkTiles())
-                .limitingTreeWalks(preferences.longestTreeWalkTiles());
+                .declaringHouse(preferences.houseDeclared()).travelling(travelTaken).withLongestWalk(preferences.longestWalkTiles())
+                .withLongestTreeWalk(preferences.longestTreeWalkTiles());
     }
 
     /**

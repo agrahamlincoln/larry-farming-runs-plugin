@@ -4,7 +4,6 @@ import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.persistence.ConfigStore;
 import java.util.*;
-import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -39,11 +38,10 @@ final class ConfiguredCrops
 	static FarmingPreferences from(ConfigStore store)
 	{
 		FarmingPreferences defaults = FarmingPreferences.defaults();
-		UnaryOperator<String> saved = key -> store.getConfiguration(LarryConfig.GROUP, key);
 		Set<Crop> enabled = EnumSet.noneOf(Crop.class);
 		FarmingKeys.CROPS.forEach((crop, key) ->
 		{
-			if (read(saved, key, defaults.allows(crop)))
+			if (read(store, key, defaults.allows(crop)))
 			{
 				enabled.add(crop);
 			}
@@ -53,8 +51,8 @@ final class ConfiguredCrops
 		{
 			// The shared tablet switch, while saved off, holds every tablet off, the Salve graveyard
 			// tablet's saved switch included, until the player switches a tablet.
-			boolean shared = method.getGroup() != TravelMethod.Group.TABLETS || read(saved, FarmingKeys.TELEPORT_TABLETS, true);
-			if (!shared || !read(saved, method.getKey(), defaults.uses(method)))
+			boolean shared = method.getGroup() != TravelMethod.Group.TABLETS || sharedTabletsOn(store);
+			if (!shared || !read(store, method.getKey(), defaults.uses(method)))
 			{
 				off.add(method);
 			}
@@ -62,7 +60,7 @@ final class ConfiguredCrops
 		Set<String> sitesOff = new HashSet<>();
 		for (String site : FarmingKeys.SITES)
 		{
-			if (!read(saved, site, defaults.visits(site)))
+			if (!read(store, site, defaults.visits(site)))
 			{
 				sitesOff.add(site);
 			}
@@ -70,7 +68,7 @@ final class ConfiguredCrops
 		Set<Capability> declared = EnumSet.noneOf(Capability.class);
 		for (HouseItem item : HouseItem.all())
 		{
-			if (read(saved, item.getKey(), defaults.declares(item)))
+			if (read(store, item.getKey(), defaults.declares(item)))
 			{
 				declared.add(item.getCapability());
 			}
@@ -81,7 +79,7 @@ final class ConfiguredCrops
 		for (PatchPick pick : FarmingKeys.PICKS.values())
 		{
 			String site = pick.getSite();
-			String value = saved.apply(pick.getKey());
+			String value = store.getConfiguration(pick.getKey());
 			// While the patch's own key is unsaved, its crop switches set it once any of them
 			// is saved away from the default: it plants the first switch on, saved or default.
 			// A settings profile saves every key at its default, which is no choice of the
@@ -90,7 +88,7 @@ final class ConfiguredCrops
 			Crop switchedOn = null;
 			for (Crop option : pick.getSwitches())
 			{
-				boolean on = read(saved, FarmingKeys.CROPS.get(option), defaults.allows(option));
+				boolean on = read(store, FarmingKeys.CROPS.get(option), defaults.allows(option));
 				switched |= value == null && on != defaults.allows(option);
 				switchedOn = switchedOn == null && on ? option : switchedOn;
 			}
@@ -103,38 +101,41 @@ final class ConfiguredCrops
 				chosen.add(site);
 			}
 			// A crop a switch chooses is planted every run, so it is not for compost.
-			if (pick.getCompostKey() != null && read(saved, pick.getCompostKey(), defaults.plantsForCompost(site) && !switched))
+			if (pick.getCompostKey() != null && read(store, pick.getCompostKey(), defaults.plantsForCompost(site) && !switched))
 			{
 				forCompost.add(site);
 			}
 		}
-		String favourite = saved.apply(FarmingKeys.FAVOURITE_HERB);
-		return defaults.toBuilder().picks(picks).forCompost(forCompost).picksChosen(chosen).enabled(enabled).picksFruitInPassing(read(saved, FarmingKeys.PICK_FRUIT_IN_PASSING,
+		String favourite = store.getConfiguration(FarmingKeys.FAVOURITE_HERB);
+		return defaults.toBuilder().picks(picks).forCompost(forCompost).picksChosen(chosen).enabled(enabled).picksFruitInPassing(read(store, FarmingKeys.PICK_FRUIT_IN_PASSING,
 				defaults.picksFruitInPassing())).travelOff(off).sitesOff(sitesOff).houseDeclared(declared)
 			// The preferences drop a name that is no herb choice.
 			.favouriteHerb(favourite == null ? defaults.favouriteHerb() : Crop.named(favourite))
-			.plantsBestSeedsEverywhere(read(saved, FarmingKeys.BEST_SEEDS_EVERYWHERE, defaults.plantsBestSeedsEverywhere()))
-			.herbRunFirst(read(saved, FarmingKeys.HERB_RUN_FIRST, defaults.herbRunFirst()))
-			.waitsForEveryPatch(read(saved, FarmingKeys.WAIT_FOR_EVERY_PATCH, defaults.waitsForEveryPatch()))
-			.fruitTreesWaitForSaplings(read(saved, FarmingKeys.FRUIT_TREES_WAIT_FOR_SAPLINGS, defaults.fruitTreesWaitForSaplings()))
-			.replantsGrownTrees(read(saved, FarmingKeys.REPLANT_GROWN_TREES, defaults.replantsGrownTrees()))
+			.plantsBestSeedsEverywhere(read(store, FarmingKeys.BEST_SEEDS_EVERYWHERE, defaults.plantsBestSeedsEverywhere()))
+			.herbRunFirst(read(store, FarmingKeys.HERB_RUN_FIRST, defaults.herbRunFirst()))
+			.waitsForEveryPatch(read(store, FarmingKeys.WAIT_FOR_EVERY_PATCH, defaults.waitsForEveryPatch()))
+			.fruitTreesWaitForSaplings(read(store, FarmingKeys.FRUIT_TREES_WAIT_FOR_SAPLINGS, defaults.fruitTreesWaitForSaplings()))
+			.replantsGrownTrees(read(store, FarmingKeys.REPLANT_GROWN_TREES, defaults.replantsGrownTrees()))
 			.levelWaits(FarmingKeys.LEVEL_WAITS.keySet().stream()
-				.filter(run -> read(saved, FarmingKeys.LEVEL_WAITS.get(run), defaults.levelWaits().contains(run)))
+				.filter(run -> read(store, FarmingKeys.LEVEL_WAITS.get(run), defaults.levelWaits().contains(run)))
 				.collect(Collectors.toSet()))
-			.compostsWithFertileSoil(read(saved, FarmingKeys.COMPOST_WITH_FERTILE_SOIL, defaults.compostsWithFertileSoil()))
-			.makeCompostBelow(readNumber(saved, FarmingKeys.MAKE_COMPOST_BELOW, defaults.makeCompostBelow()))
-			.stopCompostAt(readNumber(saved, FarmingKeys.STOP_COMPOST_AT, defaults.stopCompostAt()))
-			.longestRunSeconds(readNumber(saved, FarmingKeys.LONGEST_RUN_SECONDS, defaults.longestRunSeconds()))
-			.longestTreeRunSeconds(readNumber(saved, FarmingKeys.LONGEST_TREE_RUN_SECONDS, defaults.longestTreeRunSeconds())).build();
+			.paysFarmers(FarmingKeys.PAYS.keySet().stream()
+				.filter(run -> read(store, FarmingKeys.PAYS.get(run), defaults.paysFarmers().contains(run)))
+				.collect(Collectors.toSet()))
+			.compostsWithFertileSoil(read(store, FarmingKeys.COMPOST_WITH_FERTILE_SOIL, defaults.compostsWithFertileSoil()))
+			.makeCompostBelow(readNumber(store, FarmingKeys.MAKE_COMPOST_BELOW, defaults.makeCompostBelow()))
+			.stopCompostAt(readNumber(store, FarmingKeys.STOP_COMPOST_AT, defaults.stopCompostAt()))
+			.longestRunSeconds(readNumber(store, FarmingKeys.LONGEST_RUN_SECONDS, defaults.longestRunSeconds()))
+			.longestTreeRunSeconds(readNumber(store, FarmingKeys.LONGEST_TREE_RUN_SECONDS, defaults.longestTreeRunSeconds())).build();
 	}
 
 	/** A saved whole number, or the default when it is unsaved or not a number. */
-	private static int readNumber(UnaryOperator<String> saved, String key, int unsaved)
+	private static int readNumber(ConfigStore store, String key, int unsaved)
 	{
 		try
 		{
 			// An unsaved key reads null, which parseInt rejects like any other non-number.
-			return Integer.parseInt(saved.apply(key));
+			return Integer.parseInt(store.getConfiguration(key));
 		}
 		catch (NumberFormatException ex)
 		{
@@ -158,7 +159,7 @@ final class ConfiguredCrops
 		{
 			if (isCropKey(setting.getKey()) && setting.getValue() != null && !setting.getValue().equals(current.get(setting.getKey())))
 			{
-				store.setConfiguration(LarryConfig.GROUP, setting.getKey(), setting.getValue());
+				store.setConfiguration(setting.getKey(), setting.getValue());
 				written++;
 			}
 		}
@@ -202,6 +203,7 @@ final class ConfiguredCrops
 		values.put(FarmingKeys.FRUIT_TREES_WAIT_FOR_SAPLINGS, String.valueOf(prefs.fruitTreesWaitForSaplings()));
 		values.put(FarmingKeys.REPLANT_GROWN_TREES, String.valueOf(prefs.replantsGrownTrees()));
 		FarmingKeys.LEVEL_WAITS.forEach((run, key) -> values.put(key, String.valueOf(prefs.levelWaits().contains(run))));
+		FarmingKeys.PAYS.forEach((run, key) -> values.put(key, String.valueOf(prefs.paysFarmers().contains(run))));
 		values.put(FarmingKeys.COMPOST_WITH_FERTILE_SOIL, String.valueOf(prefs.compostsWithFertileSoil()));
 		values.put(FarmingKeys.MAKE_COMPOST_BELOW, String.valueOf(prefs.makeCompostBelow()));
 		values.put(FarmingKeys.STOP_COMPOST_AT, String.valueOf(prefs.stopCompostAt()));
@@ -213,12 +215,12 @@ final class ConfiguredCrops
 	/** Whether the shared tablet switch is on; unsaved, it is. */
 	private static boolean sharedTabletsOn(ConfigStore store)
 	{
-		return read(key -> store.getConfiguration(LarryConfig.GROUP, key), FarmingKeys.TELEPORT_TABLETS, true);
+		return read(store, FarmingKeys.TELEPORT_TABLETS, true);
 	}
 
-	private static boolean read(UnaryOperator<String> saved, String key, boolean unsaved)
+	private static boolean read(ConfigStore store, String key, boolean unsaved)
 	{
-		String value = saved.apply(key);
+		String value = store.getConfiguration(key);
 		return value == null ? unsaved : Boolean.parseBoolean(value);
 	}
 
@@ -269,7 +271,7 @@ final class ConfiguredCrops
 			writes.put(FarmingKeys.TELEPORT_TABLETS, "true");
 		}
 		writes.put(key, value);
-		writes.forEach((written, to) -> store.setConfiguration(LarryConfig.GROUP, written, to));
+		writes.forEach(store::setConfiguration);
 		return true;
 	}
 }

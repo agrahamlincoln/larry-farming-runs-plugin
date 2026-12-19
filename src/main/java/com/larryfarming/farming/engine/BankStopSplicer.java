@@ -39,9 +39,8 @@ final class BankStopSplicer {
      *     indices count only arrivals being made, while {@code stops} also holds skipped
      *     rows. A {@code rowOf} too short for the legs throws rather than splicing a bank
      *     into the wrong place.
-     * @param withdrawals what each bank row says to take out, or
-     *     {@link WithdrawalPlanner.Withdrawals#none()} where the caller has not worked them
-     *     out
+     * @param withdrawals what each bank row says to take out, empty where the caller has not
+     *     worked them out
      * @param underway whether the player is partway round, which changes only how the
      *     starting row is headed and lets it stand on a trip with no bank to splice
      */
@@ -211,12 +210,9 @@ final class BankStopSplicer {
      *
      * <p>Empty unless the rung the player is taking carries a measured figure. Unmeasured
      * rungs grade from the arrival's constant, which plans the split but is not shown;
-     * {@code getBankCost} is null for them.
+     * {@code getBankCost} is null for them, which {@link #costOfDetour} answers with "".
      */
     private static String whyHere(InventorySim.Leg leg) {
-        if (leg.getBankCost() == null) {
-            return "";
-        }
         // Never brought forward at FAR: the cut only moves for a strictly better grade, so a
         // leg that still grades FAR is one the inventory picked rather than the route.
         String early = leg.isBankBroughtForward() && leg.getBankCost() != Arrival.BankProximity.FAR

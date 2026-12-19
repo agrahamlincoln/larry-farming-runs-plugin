@@ -42,7 +42,6 @@ public class RunStop {
         DIG_UP,
         COMPOST,
         PLANT,
-        PAY_PROTECTION,
         KILL_HESPORI
     }
 
@@ -196,34 +195,26 @@ public class RunStop {
      * Hand-written rather than Lombok's so it can reject a stop that does not hold
      * together. Lombok writes the plain setters, each named for its field.
      */
+    @Setter
     @Accessors(fluent = true)
     public static final class Builder {
 
         private final List<PatchRef> patches;
         /** Where the stop is worked from. Required. */
-        @Setter
         private Arrival at;
         private final List<TravelOption> travel = new ArrayList<>();
-        @Setter
         private TerminalBehavior terminal;
-        @Setter
         private List<StopAction> actions;
-        @Setter
         private UnlockGate gate;
         /** @see RunStop#fixedCrop */
-        @Setter
         private Crop plants;
-        @Setter
         private boolean picked;
         /** @see RunStop#optionalReason */
-        @Setter
         private String optional;
         /** @see RunStop#errandReason */
-        @Setter
         private String errand;
         private int everyNthRun = 1;
         /** What the player needs before the place is somewhere they can go at all. */
-        @Setter
         private Capability accessGate;
 
         private Builder(PatchRef... patches) {

@@ -45,14 +45,14 @@ public class FarmingPlanner implements EngineListener {
         FarmingAdvice advise(PlayerState state, FarmingInputs inputs, long nowEpochSec);
     }
 
-    /** The daily-teleport varbits the game reports, keyed for lookup on every varbit change. */
-    private static final Map<Integer, Capability> DAILY_TELEPORT_VARBITS = CapabilitySources.USES_SPENT_BY_VARBIT;
-
     /**
      * A run this close is not worth a dedicated wake-up rebuild; the next event will
      * surface it anyway.
      */
     private static final long WAKE_FLOOR_SECONDS = 5L;
+
+    /** Ticks an unmatched payment line waits for the planting it paid for to show. */
+    private static final int PAYMENT_WAIT_TICKS = 3;
 
     private final StateEngine engine;
     private final FarmingPlannerPersistence persistence;
@@ -78,6 +78,16 @@ public class FarmingPlanner implements EngineListener {
 
     /** A seed going into the ground before the patch shows it, which holds the plan. */
     private final PlantingWatch plantingWatch = new PlantingWatch();
+    /** The patches a farmer was seen paid for this session, with the planting each covers. */
+    private final Map<PatchRef, Long> paid = new HashMap<>();
+    /**
+     * A payment line no owed patch matched yet, with its epoch second. Paying straight after
+     * planting, the game sends the line in the tick that shows the planting, before the patch
+     * update, so the line waits a few ticks for it.
+     */
+    private String unmatchedPayment;
+    private long unmatchedPaymentAt;
+    private int paymentWaitTicks;
 
     /** A book the player asked to see the farm run planned for, or null for their own. */
     private Spellbook spellbookPreview;
@@ -160,6 +170,8 @@ public class FarmingPlanner implements EngineListener {
         dailyTeleportLedger.clear();
         travelWatch.clear();
         plantingWatch.clear();
+        paid.clear();
+        unmatchedPayment = null;
         // The book this account is not on; another account may be on it.
         spellbookPreview = null;
         tripRecord = DepositPlanner.TripRecord.EMPTY;
@@ -183,7 +195,7 @@ public class FarmingPlanner implements EngineListener {
      */
     @Override
     public void varbitChanged(int varbitId, int value) {
-        Capability capability = DAILY_TELEPORT_VARBITS.get(varbitId);
+        Capability capability = CapabilitySources.USES_SPENT_BY_VARBIT.get(varbitId);
         if (capability == null) {
             return;
         }
@@ -375,7 +387,7 @@ public class FarmingPlanner implements EngineListener {
             return;
         }
         long nowSec = now();
-        for (Map.Entry<Integer, Capability> entry : DAILY_TELEPORT_VARBITS.entrySet()) {
+        for (Map.Entry<Integer, Capability> entry : CapabilitySources.USES_SPENT_BY_VARBIT.entrySet()) {
             Integer value = state.getVarbits().get(entry.getKey());
             if (value != null) {
                 dailyTeleportLedger.observeUsesSpent(entry.getValue(), value, nowSec);
@@ -433,6 +445,34 @@ public class FarmingPlanner implements EngineListener {
     }
 
     /**
+     * A game chat line, which may say a farmer was paid. The line names the fee, not the
+     * patch, so the patch is the one owed here whose fee it matches. A payment line that
+     * matches nothing yet waits a few ticks for its planting to show; a second such line in
+     * that wait replaces the first, as two payments are dialogues several ticks apart.
+     */
+    public void chatSeen(String message, long nowEpochSec) {
+        if (Protection.isPayment(message) && !paymentMatched(message, nowEpochSec)) {
+            unmatchedPayment = message;
+            unmatchedPaymentAt = nowEpochSec;
+            paymentWaitTicks = PAYMENT_WAIT_TICKS;
+        }
+    }
+
+    /** Marks the patch a payment line paid for, and says whether there was one. */
+    private boolean paymentMatched(String message, long nowEpochSec) {
+        PlayerState state = engine.getPlayerState();
+        PatchRef patch = state == null ? null : Protection.paidFor(message, () -> inputs(nowEpochSec), state);
+        if (patch == null) {
+            return false;
+        }
+        FarmingWorldMap.PatchDef def = patch.resolve();
+        paid.put(patch, engine.getFarmingTracker().predict(def, nowEpochSec).getPlantedAtEpochSec());
+        dirty = true;
+        log.debug("Farmer paid to protect {}", def.displayName());
+        return true;
+    }
+
+    /**
      * One tick of the teleport watch. Call once per game tick, before the engine's flush, so
      * a plan built this tick already knows the teleport is paid.
      */
@@ -454,12 +494,19 @@ public class FarmingPlanner implements EngineListener {
 
     /**
      * One tick of the planting watch. Call once per game tick, before the engine's flush, so
-     * the rebuild that flush asks for waits while a seed is going in.
+     * the rebuild that flush asks for waits while a seed is going in, and a payment line
+     * that came before its planting showed is matched once it has.
      */
     public void watchPlanting() {
         PlayerState state = engine.getPlayerState();
         if (state == null) {
             return;
+        }
+        if (unmatchedPayment != null) {
+            boolean matched = paymentMatched(unmatchedPayment, unmatchedPaymentAt);
+            if (matched || --paymentWaitTicks == 0) {
+                unmatchedPayment = null;
+            }
         }
         boolean was = plantingWatch.holding();
         if (plantingWatch.tick(state, engine.getFarmingTracker().getChanges())) {
@@ -588,6 +635,7 @@ public class FarmingPlanner implements EngineListener {
                 .withPackedThisTrip(tripRecord.getPacked())
                 .withTravelTaken(travelWatch.taken())
                 .withTripStartedAt(tracker.tripStartedAt(nowSec))
+                .withPaid(paid)
                 .withAhead(visits(advice).map(FarmingStopAdvice::getArrival).collect(Collectors.toList()));
     }
 

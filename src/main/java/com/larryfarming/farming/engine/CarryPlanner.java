@@ -14,6 +14,8 @@ import com.larryfarming.snapshot.FarmingCarryItem;
 import com.larryfarming.snapshot.FarmingCarryItem.Availability;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import net.runelite.api.gameval.ItemID;
 
 /**
@@ -97,12 +99,13 @@ public final class CarryPlanner {
             carry.add(tool(ItemID.DIBBER, "Seed dibber", state));
         }
         // A Fertile Soil caster carries the spell's runes and ash instead of compost; see
-        // addTravel and addCompostUpgrades.
+        // addTravel and the ash line below.
         boolean fertile = FertileSoil.inUse(inputs.getPreferences(), state, resolver.getBook());
-        int fertileCasts = fertile ? FertileSoil.castsFor(plans, cropFor) : 0;
+        List<Protection.AtStop> fees = Protection.over(plans, cropFor, inputs, state);
+        int fertileCasts = fertile ? FertileSoil.castsFor(plans, cropFor, fees) : 0;
         CompostBins.Needs bins = CompostBins.over(plans, inputs, state);
         // Otherwise one compost line: the bottomless bucket the trip uses, or loose ultracompost.
-        if (packsBucket(plans, fertile, bins, state)) {
+        if (packsBucket(plans, fees, fertile, bins, state)) {
             // The leprechaun's bucket shows only in its varbits (7915/7916), not as an item.
             boolean stored = BottomlessBucket.usesStored(state);
             int bucket = stored || ItemCounts.ownsAny(state, ItemID.BOTTOMLESS_COMPOST_BUCKET_FILLED)
@@ -112,7 +115,7 @@ public final class CarryPlanner {
                     stored ? Availability.AT_LEPRECHAUN : inTheBag ? Availability.CARRIED : Availability.BANKED,
                     // Carried count is capped at one: a second bottomless bucket is no spare.
                     "", "", inTheBag ? 1 : 0));
-        } else if (packsCompost(plans, fertile)) {
+        } else if (packsCompost(plans, fees, fertile)) {
             carry.add(tool(ItemID.BUCKET_ULTRACOMPOST, "Ultracompost", state));
         }
 
@@ -139,14 +142,30 @@ public final class CarryPlanner {
         }
         Map<StopPlan, List<Map<Rune, Integer>>> patchCasts = addCureTools(carry, plans, state, inputs, purse);
         for (int i = 0; fertile && i < plans.size(); i++) {
-            if (FertileSoil.composts(plans.get(i))) {
-                // Not capped: the player chose the spell, so a shortfall shows as runes to fetch.
+            // Not capped: the player chose the spell, so a shortfall shows as runes to fetch.
+            int casts = FertileSoil.casts(plans.get(i), cropFor.get(i), fees.get(i));
+            if (casts > 0) {
                 patchCasts.computeIfAbsent(plans.get(i), plan -> new ArrayList<>())
-                        .addAll(Collections.nCopies(cropFor.get(i).size(), Teleports.runesFor(Capability.FERTILE_SOIL)));
+                        .addAll(Collections.nCopies(casts, Teleports.runesFor(Capability.FERTILE_SOIL)));
             }
         }
         addDivingGear(carry, plans, state);
-        addProtectionPayments(carry, plans, cropFor, state);
+        // The farmers' fees, one line per fee item for the whole trip: what the stops pay, plus
+        // what they are short of, so a shortfall shows on the item the player would fetch.
+        // Protection pays only from what the player owns, and InventoryDemands keeps a slot for
+        // each item paid.
+        Map<Integer, Protection.Fee> wanted = new LinkedHashMap<>();
+        fees.stream().filter(Objects::nonNull).flatMap(at -> Stream.concat(at.getPaid().stream(), at.getUnpaid().stream()))
+                .forEach(fee -> wanted.merge(fee.getCrop().getFeeItemId(), fee, Protection.Fee::plus));
+        for (Protection.Fee fee : wanted.values()) {
+            CropData item = fee.getCrop();
+            // Drawn noted, as farmers take it, so the stack keeps one slot. A fee with no note
+            // (numulite) has noted id 0, which no one owns.
+            boolean noted = item.getFeeNotedId() != 0;
+            carry.add(item(FarmingCarryItem.Kind.TOOL, noted ? item.getFeeNotedId() : item.getFeeItemId(), item.getFeeName(),
+                    fee.getAmount(), fee.getAmount(), state, item.getFeeItemId(), item.getFeeNotedId())
+                    .withNote(noted ? "Noted, to pay the farmers." : "To pay the farmers."));
+        }
         // What is actually going in the ground, not what the rotation dealt out: a seat can
         // decline its dealt seed, such as a fruit tree left standing because no sapling on
         // hand matches or beats it, as the replant setting asks.
@@ -160,10 +179,55 @@ public final class CarryPlanner {
                 carry.add(seedLine(data, tally.getCount(), state));
             }
         }
-        addFixedSeeds(carry, plans, cropFor, state, inputs);
+        // Seeds for the stops that plant one particular thing: snape grass, a white lily, a
+        // potato cactus, or the crop the player ticked in its place. These stops bypass the
+        // seed allocation, so their seeds are packed here.
+        //
+        // The count is seedsPerPatch times the patches the stop plants, because one stop can
+        // cover several patches (the two seaweed patches are one dive). Those are the patches
+        // dealt a seed, which the stock bounds across the trip, so one crop picked at many
+        // patches packs what is owned and a later stretch asks for no more.
+        Map<Crop, Integer> needed = new LinkedHashMap<>();
+        for (int index = 0; index < plans.size(); index++) {
+            StopPlan plan = plans.get(index);
+            if (!plan.isVisit() || !plan.getStop().isFixedCrop()) {
+                continue;
+            }
+            Crop crop = FixedCrops.cropFor(plan.getStop(), inputs.getPreferences(), state);
+            if (crop == null) {
+                continue;
+            }
+            int open = cropFor.get(index).size();
+            CropData data = CropData.forCrop(crop);
+            if (data != null && open > 0) {
+                needed.merge(crop, data.getSeedsPerPatch() * open, Integer::sum);
+            }
+        }
+        needed.forEach((crop, count) -> carry.add(seedLine(CropData.forCrop(crop), count, state)));
         addTravel(carry, plans, state, patchCasts, purse);
         addCoins(carry, plans, state, work.coins);
-        addCompostUpgrades(carry, bins, fertileCasts * FertileSoil.ASH_PER_CAST, state);
+        // What the finished compost bins and Fertile Soil take to come out ultracompost: the
+        // potion and one ash line for both.
+        int doses = bins.getDoses();
+        if (doses > 0) {
+            // Counted in doses: one slot holds up to four. The sprite is the full vial. The
+            // leprechaun cannot store potions, so there is no AT_LEPRECHAUN branch.
+            int carried = CompostBins.doses(state, true);
+            Availability availability = carried >= doses ? Availability.CARRIED
+                    : CompostBins.doses(state, false) >= doses ? Availability.BANKED : Availability.MISSING;
+            carry.add(new FarmingCarryItem(FarmingCarryItem.Kind.TOOL, ItemID.SUPERCOMPOST_POTION_4, "Compost potion", doses,
+                    availability, "", "", carried).withNote("One dose turns a finished bin of compost into supercompost."));
+        }
+        // The ash Fertile Soil casts take.
+        int fertileAsh = fertileCasts * FertileSoil.ASH_PER_CAST;
+        // The bins empty only on ash the player owns, so with bins to upgrade the bag takes
+        // what is owned and Fertile Soil's last casts give supercompost.
+        int ash = bins.getAsh() > 0 ? Math.min(bins.getAsh() + fertileAsh, ItemCounts.countOwned(state, ItemID.FOSSIL_VOLCANIC_ASH))
+                : fertileAsh;
+        if (ash > 0) {
+            carry.add(item(FarmingCarryItem.Kind.TOOL, ItemID.FOSSIL_VOLCANIC_ASH, "Volcanic ash", ash, ash, state)
+                    .withNote("For ultracompost: 25 per finished bin, two per Fertile Soil cast."));
+        }
         carry.addAll(emptyBuckets(bins, state));
 
         // Less the seeds the player owns none of. The stop that wanted an unowned seed
@@ -221,8 +285,8 @@ public final class CarryPlanner {
     /**
      * Every item id that counts for the same packing-list line as this one: each axe, basket,
      * staff and bucket form, each dose of compost potion, an empty bucket and its note, every
-     * charge tier of a travel item, and a crop's seed, seedlings and sapling. A line names one
-     * id; the bag may hold any of these.
+     * charge tier of a travel item, a crop's seed, seedlings and sapling, and a farmer's fee and
+     * its note. A line names one id; the bag may hold any of these.
      */
     static Set<Integer> formsOf(int itemId) {
         if (BottomlessBucket.ITEM_IDS.contains(itemId)) {
@@ -244,6 +308,9 @@ public final class CarryPlanner {
                 // Seed-planted crops store 0 in their potted columns.
                 planting.remove(0);
                 return planting;
+            }
+            if (data.getFeeNotedId() != 0 && (itemId == data.getFeeItemId() || itemId == data.getFeeNotedId())) {
+                return Set.of(data.getFeeItemId(), data.getFeeNotedId());
             }
         }
         return Set.of(itemId);
@@ -545,30 +612,6 @@ public final class CarryPlanner {
     }
 
     /**
-     * The farmers' fees, for the stops that pay one. {@link Protection} pays only from a fee
-     * the player already owns, so this line never asks for something to gather, and
-     * {@code InventoryDemands} keeps a slot for exactly these.
-     *
-     * @param cropFor what goes in the ground at each stop, which sets the patches paid for
-     */
-    private static void addProtectionPayments(List<FarmingCarryItem> carry,
-            List<StopPlan> plans, List<List<Crop>> cropFor, PlayerState state) {
-        for (int index = 0; index < plans.size(); index++) {
-            StopPlan plan = plans.get(index);
-            if (!plan.isVisit()) {
-                continue;
-            }
-            int planting = cropFor.get(index).size();
-            Protection.Fee fee = Protection.paymentAt(plan.getStop(), planting, state);
-            if (fee == null) {
-                continue;
-            }
-            carry.add(item(FarmingCarryItem.Kind.TOOL, fee.itemId, fee.name,
-                    fee.amount, fee.amount, state).withNote(fee.farmer + "'s protection fee."));
-        }
-    }
-
-    /**
      * Whether the bag packs its compost line, the bottomless bucket or loose ultracompost.
      * The packing list and the bag simulation both ask this, so they agree on the bucket's
      * slot. A trip of only anima plants takes no compost and leaves the line off, and so
@@ -576,8 +619,8 @@ public final class CarryPlanner {
      *
      * @param fertile whether the trip casts Fertile Soil
      */
-    static boolean packsCompost(List<StopPlan> plans, boolean fertile) {
-        return !fertile && plans.stream().anyMatch(FertileSoil::composts);
+    static boolean packsCompost(List<StopPlan> plans, List<Protection.AtStop> fees, boolean fertile) {
+        return !fertile && IntStream.range(0, plans.size()).anyMatch(i -> FertileSoil.composts(plans.get(i), fees.get(i)));
     }
 
     /**
@@ -587,8 +630,9 @@ public final class CarryPlanner {
      * simulation keeps the slot for the whole trip, though the leprechaun's bucket enters the
      * bag only at a farm.
      */
-    static boolean packsBucket(List<StopPlan> plans, boolean fertile, CompostBins.Needs bins, PlayerState state) {
-        return bins.isBucket() || (packsCompost(plans, fertile)
+    static boolean packsBucket(List<StopPlan> plans, List<Protection.AtStop> fees, boolean fertile, CompostBins.Needs bins,
+            PlayerState state) {
+        return bins.isBucket() || (packsCompost(plans, fees, fertile)
                 && (BottomlessBucket.usesStored(state) || ItemCounts.ownsAny(state, ItemID.BOTTOMLESS_COMPOST_BUCKET_FILLED)));
     }
 
@@ -698,33 +742,6 @@ public final class CarryPlanner {
         // and reads READY. This relies on every tree crop having a growth rate.
         long now = inputs.getNowEpochSec();
         return seen.getState() == CropState.GROWING && now > 0 && seen.readinessAt(now) == PatchPrediction.Readiness.GROWING;
-    }
-
-    /**
-     * What the finished compost bins and Fertile Soil take to come out ultracompost: the
-     * potion and one ash line for both.
-     *
-     * @param fertileAsh the ash Fertile Soil casts take
-     */
-    private static void addCompostUpgrades(List<FarmingCarryItem> carry, CompostBins.Needs bins, int fertileAsh, PlayerState state) {
-        int doses = bins.getDoses();
-        if (doses > 0) {
-            // Counted in doses: one slot holds up to four. The sprite is the full vial. The
-            // leprechaun cannot store potions, so there is no AT_LEPRECHAUN branch.
-            int carried = CompostBins.doses(state, true);
-            Availability availability = carried >= doses ? Availability.CARRIED
-                    : CompostBins.doses(state, false) >= doses ? Availability.BANKED : Availability.MISSING;
-            carry.add(new FarmingCarryItem(FarmingCarryItem.Kind.TOOL, ItemID.SUPERCOMPOST_POTION_4, "Compost potion", doses,
-                    availability, "", "", carried).withNote("One dose turns a finished bin of compost into supercompost."));
-        }
-        // The bins empty only on ash the player owns, so with bins to upgrade the bag takes
-        // what is owned and Fertile Soil's last casts give supercompost.
-        int ash = bins.getAsh() > 0 ? Math.min(bins.getAsh() + fertileAsh, ItemCounts.countOwned(state, ItemID.FOSSIL_VOLCANIC_ASH))
-                : fertileAsh;
-        if (ash > 0) {
-            carry.add(item(FarmingCarryItem.Kind.TOOL, ItemID.FOSSIL_VOLCANIC_ASH, "Volcanic ash", ash, ash, state)
-                    .withNote("For ultracompost: 25 per finished bin, two per Fertile Soil cast."));
-        }
     }
 
     /** A stack of empty buckets to store at the leprechaun, asked for when they run low. */
@@ -895,39 +912,6 @@ public final class CarryPlanner {
         int ready = ItemCounts.countOwned(state, stages[0]) + ItemCounts.countOwned(state, stages[1]);
         int toPot = ItemCounts.countOwned(state, seed) + ItemCounts.countOwned(state, stages[2]);
         return ready < count && toPot > 0 ? line.withNote(FarmingCarryItem.POT_SEEDS_FIRST) : line;
-    }
-
-    /**
-     * Seeds for the stops that plant one particular thing: snape grass, a white lily, a
-     * potato cactus, or the crop the player ticked in its place.
-     *
-     * <p>These stops bypass the seed allocation, so their seeds are packed here.
-     *
-     * <p>The count is {@code seedsPerPatch} times the patches the stop plants, because one
-     * stop can cover several patches (the two seaweed patches are one dive). Those are the
-     * patches dealt a seed, which the stock bounds across the trip, so one crop picked at
-     * many patches packs what is owned and a later stretch asks for no more.
-     */
-    private static void addFixedSeeds(List<FarmingCarryItem> carry, List<StopPlan> plans, List<List<Crop>> cropFor, PlayerState state,
-            FarmingInputs inputs) {
-        FarmingPreferences prefs = inputs.getPreferences();
-        Map<Crop, Integer> needed = new LinkedHashMap<>();
-        for (int index = 0; index < plans.size(); index++) {
-            StopPlan plan = plans.get(index);
-            if (!plan.isVisit() || !plan.getStop().isFixedCrop()) {
-                continue;
-            }
-            Crop crop = FixedCrops.cropFor(plan.getStop(), prefs, state);
-            if (crop == null) {
-                continue;
-            }
-            int open = cropFor.get(index).size();
-            CropData data = CropData.forCrop(crop);
-            if (data != null && open > 0) {
-                needed.merge(crop, data.getSeedsPerPatch() * open, Integer::sum);
-            }
-        }
-        needed.forEach((crop, count) -> carry.add(seedLine(CropData.forCrop(crop), count, state)));
     }
 
     /**

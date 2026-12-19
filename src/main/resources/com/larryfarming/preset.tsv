@@ -54,6 +54,8 @@ replantsGrownTrees	yes
 # with an Attas plant growing. Herb runs don't: they are optional below 82, not ruled out, and
 # a player who would rather level on tree runs first ticks the herb run's wait.
 levelWaits	CORAL
+# No farmer is paid: ultracompost is protection enough.
+paysFarmers	-
 # Off: the spell needs the Ash covered tome, which the game does not show.
 compostsWithFertileSoil	-
 # Make more below 300 and stop at 800. Six bins make 90 buckets a herb run, so 800 leaves

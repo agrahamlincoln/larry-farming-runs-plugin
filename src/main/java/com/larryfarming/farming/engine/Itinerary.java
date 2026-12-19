@@ -51,7 +51,7 @@ public final class Itinerary {
      * The trip as one flat list of stops in circuit order, plus how they group into
      * visits.
      *
-     * <p>Flat because downstream code, such as {@code adviseOnGroup}, takes indices into a
+     * <p>Flat because downstream code, such as {@code StopRowWriter.advise}, takes indices into a
      * plan list.
      */
     @Value

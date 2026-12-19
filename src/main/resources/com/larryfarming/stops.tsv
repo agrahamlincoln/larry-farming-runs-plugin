@@ -6,10 +6,10 @@
 # arrival ARRIVAL, then the rungs of its combined chain, if it has one.
 # site KEY FAMILY, with switch CONFIG_KEY LABEL, pick CONFIG_KEY COMPOST_KEY FARM
 #   TITLE CROP_SWITCHES for a patch whose crop the player picks, attributes IMMUNE DIARY TIER
-#   QUEST EASY RESERVED, yieldTier and xpTier DIARY TIER PERCENT, and claim DIARY
-#   TIER PATCH CROP. Then stop BOOKS PATCHES, its actions ACTION... (every stop
-#   names them), and one line for each other change to the stop (at, accessGate,
-#   gate, plants, skipIfUnreachable, ...).
+#   QUEST EASY RESERVED NOFARMER, yieldTier and xpTier DIARY TIER PERCENT, and claim CROP: the
+#   crop the patch keeps once disease-free. Then stop BOOKS PATCHES, its actions
+#   ACTION... (every stop names them), and one line for each other change to the stop
+#   (at, accessGate, gate, plants, skipIfUnreachable, ...).
 # A rung is via REQUIREMENT TEXT, to DESTINATION [REQUIREMENT] TEXT,
 #   swapTo DESTINATION TEXT, and the lines after it change it
 #   (walks TILES COST, banks TILES BANK, banksUpstairs, fare COINS, floor,
@@ -207,7 +207,7 @@ walks	114	CHARGE
 
 site	WEISS	HERB
 switch	visitWeiss	Weiss
-attributes	-	-	-	Making Friends with My Arm	-	-
+attributes	-	-	-	Making Friends with My Arm	-	-	-
 stop	ARCEUUS	WEISS_HERB
 at	WEISS
 accessGate	WEISS_HERB_PATCH
@@ -241,7 +241,7 @@ actions	HARVEST COMPOST PLANT
 
 site	TROLLHEIM	HERB
 switch	visitTrollheim	Trollheim
-attributes	-	-	-	My Arm's Big Adventure	-	-
+attributes	-	-	-	My Arm's Big Adventure	-	-	-
 stop	ARCEUUS	TROLLHEIM_HERB
 at	TROLL_STRONGHOLD
 accessGate	TROLL_STRONGHOLD_HERB_PATCH
@@ -469,7 +469,7 @@ actions	HARVEST COMPOST PLANT
 
 site	FALADOR_HERB	HERB
 switch	visitFaladorHerb	Falador
-attributes	-	-	-	-	-	-
+attributes	-	-	-	-	-	-	-
 xpTier	Falador	Medium	10
 stop	ARCEUUS LUNAR	FALADOR_HERB
 at	FALADOR_FARM
@@ -529,7 +529,7 @@ actions	HARVEST COMPOST PLANT
 
 site	CATHERBY_HERB	HERB
 switch	visitCatherbyHerb	Catherby
-attributes	-	-	-	-	-	-
+attributes	-	-	-	-	-	-	-
 yieldTier	Kandarin	Medium	5
 yieldTier	Kandarin	Hard	10
 yieldTier	Kandarin	Elite	15
@@ -619,7 +619,7 @@ actions	HARVEST COMPOST PLANT
 
 site	HOSIDIUS_HERB	HERB
 switch	visitHosidiusHerb	Hosidius
-attributes	-	Kourend	Easy	-	-	-
+attributes	-	Kourend	Easy	-	-	-	-
 yieldTier	Kourend	Hard	5
 stop	ARCEUUS LUNAR	HOSIDIUS_HERB
 at	HOSIDIUS
@@ -682,7 +682,7 @@ actions	HARVEST COMPOST PLANT
 
 site	HARMONY_HERB	HERB
 switch	visitHarmony	Harmony
-attributes	-	Morytania	Elite	-	-	-
+attributes	-	Morytania	Elite	-	-	-	-
 stop	LUNAR	HARMONY_HERB
 at	HARMONY_ISLAND
 accessGate	HARMONY_ISLAND_ACCESS
@@ -841,6 +841,7 @@ optional	Worked while at the herb patch beside it
 
 site	HOSIDIUS_NORTH_EAST_ALLOTMENT	HERB
 pick	pickHosidiusNorthEast	compostHosidiusNorthEast	Hosidius	Hosidius north-east	-
+attributes	-	Kourend	Easy	-	-	-	-
 stop	ARCEUUS LUNAR	HOSIDIUS_NORTH_EAST_ALLOTMENT
 at	HOSIDIUS
 via	XERICS_TALISMAN	Xeric's talisman to Xeric's Glade
@@ -903,6 +904,7 @@ optional	Worked while at the herb patch beside it
 
 site	HOSIDIUS_SOUTH_WEST_ALLOTMENT	HERB
 pick	pickHosidiusSouthWest	compostHosidiusSouthWest	Hosidius	Hosidius south-west	-
+attributes	-	Kourend	Easy	-	-	-	-
 stop	ARCEUUS LUNAR	HOSIDIUS_SOUTH_WEST_ALLOTMENT
 at	HOSIDIUS
 via	XERICS_TALISMAN	Xeric's talisman to Xeric's Glade
@@ -1780,6 +1782,7 @@ optional	Worked while at the herb patch beside it
 
 site	HARMONY_ALLOTMENT	HERB
 pick	pickHarmony	-	Harmony	Harmony allotment	-
+attributes	-	-	-	-	-	-	nofarmer
 stop	LUNAR	HARMONY_ALLOTMENT
 at	HARMONY_ISLAND
 accessGate	HARMONY_ISLAND_ACCESS
@@ -2354,7 +2357,8 @@ actions	CHECK_HEALTH DIG_UP COMPOST PLANT
 
 site	FALADOR_TREE	REGULAR_TREE
 switch	visitFaladorTree	Falador
-claim	Falador	Elite	FALADOR_TREE	MAGIC
+attributes	-	Falador	Elite	-	-	-	-
+claim	MAGIC
 stop	ANY	FALADOR_TREE
 at	FALADOR_PARK
 via	RING_OF_WEALTH	Ring of wealth to Falador Park
@@ -2837,7 +2841,7 @@ walks	138	CONSUMABLE
 to	VARROCK	CANAL_BARGE	then run east to the barge, barge to the Museum Camp, then row out and dive
 walks	169	CONSUMABLE
 noFallbackGiven
-actions	HARVEST COMPOST PLANT PAY_PROTECTION
+actions	HARVEST COMPOST PLANT
 plants	SEAWEED
 
 site	CORAL_NURSERIES	CORAL
@@ -2859,7 +2863,7 @@ skipIfUnreachable
 actions	HARVEST PLANT
 
 site	GUILD_CONTRACT	CONTRACT
-attributes	-	-	-	-	-	reserved
+attributes	-	-	-	-	-	reserved	-
 yieldTier	Kourend	Hard	5
 stop	ANY	FARMING_GUILD_HERB
 at	FARMING_GUILD

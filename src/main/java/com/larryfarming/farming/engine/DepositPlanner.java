@@ -36,7 +36,7 @@ public final class DepositPlanner {
 
     /** What the trip has packed so far, and the bag it was packed from. */
     @Getter
-    @AllArgsConstructor(access = AccessLevel.PRIVATE)
+    @AllArgsConstructor(access = AccessLevel.PACKAGE)
     public static final class TripRecord {
 
         /** Nothing seen yet. */
@@ -48,11 +48,6 @@ public final class DepositPlanner {
         private final Map<Integer, Integer> lowest;
         /** Whether the advice this record last read was underway. */
         private final boolean underway;
-
-        /** A record as {@link #getPacked}, {@link #getLowest} and {@link #isUnderway} read it. */
-        public static TripRecord of(Set<Integer> packed, Map<Integer, Integer> lowest, boolean underway) {
-            return new TripRecord(Set.copyOf(packed), Map.copyOf(lowest), underway);
-        }
     }
 
     /**
@@ -94,18 +89,7 @@ public final class DepositPlanner {
             // trip's while the bag holds it, so the first bank underway takes it back.
             before.packed.stream().filter(counts::containsKey).forEach(packed::add);
         }
-        Set<Integer> asked = askedFor(built);
-        for (Map.Entry<Integer, Integer> held : counts.entrySet()) {
-            int itemId = held.getKey();
-            if (itemId != ItemID.COINS && asked.contains(itemId) && held.getValue() > lowest.getOrDefault(itemId, 0)) {
-                packed.add(itemId);
-            }
-        }
-        return TripRecord.of(packed, lowest, built.isUnderway());
-    }
-
-    /** Every form of everything the packing list and the bank rows name. */
-    private static Set<Integer> askedFor(FarmingAdvice built) {
+        // Every form of everything the packing list and the bank rows name.
         List<FarmingCarryItem> lines = new ArrayList<>(built.getCarry() == null ? List.of() : built.getCarry());
         for (FarmingStopAdvice stop : built.getStops() == null ? List.<FarmingStopAdvice>of() : built.getStops()) {
             if (stop.getWithdraw() != null) {
@@ -116,7 +100,13 @@ public final class DepositPlanner {
         for (FarmingCarryItem line : lines) {
             asked.addAll(CarryPlanner.formsOf(line.getItemId()));
         }
-        return asked;
+        for (Map.Entry<Integer, Integer> held : counts.entrySet()) {
+            int itemId = held.getKey();
+            if (itemId != ItemID.COINS && asked.contains(itemId) && held.getValue() > lowest.getOrDefault(itemId, 0)) {
+                packed.add(itemId);
+            }
+        }
+        return new TripRecord(Set.copyOf(packed), Map.copyOf(lowest), built.isUnderway());
     }
 
     /**

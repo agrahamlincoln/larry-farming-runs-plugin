@@ -73,13 +73,19 @@ public final class CapabilityResolver {
     @With(AccessLevel.PRIVATE)
     private final TravelTaken taken;
 
-    /** The longest walk a route may ask for, in tiles. See {@link #limitingWalks}. */
-    @With(AccessLevel.PRIVATE)
+    /**
+     * The longest walk a route may ask for, in tiles. Its {@code with} copy is the same
+     * resolver, offering no route that walks further than this many tiles.
+     */
+    @With
     @Getter
     private final int longestWalk;
 
-    /** The longest walk a route on a run that grows slowly may ask for. See {@link #limitedFor}. */
-    @With(AccessLevel.PRIVATE)
+    /**
+     * The longest walk a route on a run that grows slowly may ask for. Its {@code with} copy is
+     * the same resolver, with this limit kept for the runs that grow slowly. See {@link #limitedFor}.
+     */
+    @With
     private final int longestTreeWalk;
 
     /** Cooldown teleports an earlier journey on the trip casts. See {@link #claiming}. */
@@ -164,24 +170,14 @@ public final class CapabilityResolver {
         return withClaimed(Set.copyOf(spent));
     }
 
-    /** The same resolver, offering no route that walks further than this many tiles. */
-    public CapabilityResolver limitingWalks(int tiles) {
-        return withLongestWalk(tiles);
-    }
-
-    /** The same resolver, with this limit kept for the runs that grow slowly. See {@link #limitedFor}. */
-    public CapabilityResolver limitingTreeWalks(int tiles) {
-        return withLongestTreeWalk(tiles);
-    }
-
     /** The same resolver, limiting walks to the loosest limit among the runs these patches are on. */
     public CapabilityResolver limitedForAny(List<PatchType> types) {
-        return limitingWalks(types.stream().mapToInt(type -> limitedFor(type).longestWalk).max().orElse(0));
+        return withLongestWalk(types.stream().mapToInt(type -> limitedFor(type).longestWalk).max().orElse(0));
     }
 
     /** The same resolver, limiting walks as the player asks for the run this patch is on. */
     public CapabilityResolver limitedFor(PatchType type) {
-        return type != null && type.growsSlowly() ? limitingWalks(longestTreeWalk) : this;
+        return type != null && type.growsSlowly() ? withLongestWalk(longestTreeWalk) : this;
     }
 
     /**

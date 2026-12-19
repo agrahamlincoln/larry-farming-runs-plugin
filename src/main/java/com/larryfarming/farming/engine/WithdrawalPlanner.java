@@ -51,8 +51,6 @@ public final class WithdrawalPlanner {
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
     public static final class Withdrawals {
 
-        private static final Withdrawals NONE = new Withdrawals(List.of(), Map.of(), Map.of(), List.of(), List.of(), false);
-
         /** What to set off carrying, or empty where the packing list already says it. */
         @Getter
         private final List<FarmingCarryItem> beforeSettingOff;
@@ -79,11 +77,6 @@ public final class WithdrawalPlanner {
         /** Whether the bag lacks room without those deposits. */
         @Getter
         private final boolean depositsUrgent;
-
-        /** Nothing anywhere, for a caller that has not worked any of this out. */
-        public static Withdrawals none() {
-            return NONE;
-        }
 
         /** What to take out at the bank that opens this leg. */
         public List<FarmingCarryItem> atLeg(int leg) {
@@ -118,7 +111,7 @@ public final class WithdrawalPlanner {
         // round, the bag left the bank long ago, and the starting row alone says what the
         // rest of the trip is short of.
         if (chances.size() < 2 && !underway) {
-            return Withdrawals.none();
+            return new Withdrawals(List.of(), Map.of(), Map.of(), List.of(), List.of(), false);
         }
         // The bag as the player fills it, carried across the whole walk so a tool is asked
         // for once.

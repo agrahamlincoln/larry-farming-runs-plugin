@@ -137,7 +137,8 @@ final class StopSkipRules {
                     && !RunScheduler.knowsAseedFor(run, stop, state, inputs.getPreferences())) {
                 skip = StopPlan.skip(stop, "", FarmingSkipReason.NO_SEED, 0L);
             }
-            kept.add(skip != null ? skip : plan);
+            // A crop planted here and owed a fee keeps the stop until the farmer is paid.
+            kept.add(skip != null && !Protection.owesAt(stop, inputs, state) ? skip : plan);
         }
         return kept;
     }

@@ -234,4 +234,19 @@ public class FarmingStopAdvice {
      */
     @Builder.Default
     String leprechaun = "";
+
+    /**
+     * The fees to pay the farmer here once the planting is in, since the farmer protects
+     * what has gone in: "Pay the farmer: coconut ×25". Empty when nothing is paid here.
+     */
+    @Builder.Default
+    String payment = "";
+
+    /**
+     * The patches here left unprotected for want of the farmer's fee, though the run pays its
+     * farmers: "Not protected: needs coconut ×25". Drawn on the row, so the player sees it
+     * before setting off. Empty when every fee is paid.
+     */
+    @Builder.Default
+    String unprotected = "";
 }

@@ -169,6 +169,11 @@ final class RunPlanning {
             for (int index : group) {
                 replanOne(settled, index, planner, state, reached, allowance.covers(settled.get(index).getStop()), start);
             }
+            // The first farm the player stands at is a journey whatever leads it, as the row
+            // walk draws it.
+            if (allowance.covers(settled.get(group.get(0)).getStop()) && standsIn(group, settled, state)) {
+                standAt(group, settled);
+            }
             // Spent after the whole group: the stops at one arrival are one journey, and
             // only when the drawn row is a visit. A visit under a skipped lead is no journey,
             // so it spends nothing and reaches nothing.
@@ -182,6 +187,22 @@ final class RunPlanning {
             start = CloakToTheRings.after(start, group, settled, planner.resolver(), state);
         }
         return settled;
+    }
+
+    /** Whether the player stands in the map region of a patch this arrival visits. */
+    static boolean standsIn(List<Integer> group, List<StopPlan> plans, PlayerState state) {
+        return state != null && StopRowWriter.visitsIn(group, plans).stream().anyMatch(plan -> plan.getStop().isIn(state.getRegionId()));
+    }
+
+    /** Each visit at this arrival made from where the player stands: no route, no teleport, nothing it leans on. */
+    static void standAt(List<Integer> group, List<StopPlan> plans) {
+        for (int index : group) {
+            StopPlan plan = plans.get(index);
+            if (plan.isVisit()) {
+                plans.set(index, new StopPlan(plan.getStop(), StopPlan.Outcome.VISIT, null, CapabilityState.HAVE, "", null,
+                        plan.getReadyAtEpochSec(), Set.of(), null));
+            }
+        }
     }
 
     /**
@@ -205,7 +226,7 @@ final class RunPlanning {
     /**
      * The crops, less the ones allocated to a stop that has since lost its route.
      *
-     * <p>{@code adviseOnGroup}'s planting tally counts every stop at an arrival whose lead is
+     * <p>{@code StopRowWriter.advise}'s planting tally counts every stop at an arrival whose lead is
      * visited, so a stranded stop beside a visited one would otherwise print "plant a yew"
      * for a patch the row is not working. Every re-planning pass needs this.
      */

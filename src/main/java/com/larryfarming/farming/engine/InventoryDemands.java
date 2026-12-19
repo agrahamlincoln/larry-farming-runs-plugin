@@ -11,6 +11,7 @@ import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.FarmingCarryItem;
 import java.util.*;
+import java.util.stream.Collectors;
 import net.runelite.api.gameval.ItemID;
 
 /**
@@ -46,17 +47,19 @@ final class InventoryDemands {
      *                 bank stop
      * @param plans    every planned stop, indexed by the numbers in {@code visits}
      * @param cropFor  what each stop is planting, index-aligned with {@code plans}
-     * @param state    the player, whose owned payments decide which farmers are paid
+     * @param fees     each visited stop's payments in walk order ({@code visits} flattened), from
+     *                 {@link Protection#over}
      * @param resolver decides the travel items, as it does for the packing list
      * @param purse    pays for the teleports. Runes for the spells cast at patches are not charged
      */
-    static List<InventorySim.Demand> forTrip(List<List<Integer>> visits, List<StopPlan> plans,
-            List<List<Crop>> cropFor, FarmingInputs inputs, PlayerState state, CapabilityResolver resolver, RunePurse purse) {
+    static List<InventorySim.Demand> forTrip(List<List<Integer>> visits, List<StopPlan> plans, List<List<Crop>> cropFor,
+            List<Protection.AtStop> fees, FarmingInputs inputs, PlayerState state, CapabilityResolver resolver, RunePurse purse) {
         purse.refill();
         List<InventorySim.Demand> demands = new ArrayList<>(visits.size());
         boolean pouched = ItemCounts.ownsAny(state, RunePouch.POUCH_ITEM_IDS);
         // The packing list's noted empty buckets, which come out at the first bank.
         boolean bringsBuckets = CarryPlanner.bringsBuckets(CompostBins.over(plans, inputs, state), state);
+        List<Integer> walk = visits.stream().flatMap(List::stream).collect(Collectors.toList());
         for (List<Integer> visit : visits) {
             List<StopPlan> here = StopPlan.pick(plans, visit);
             // The packing list's own lines, so the bag charges what it is told to carry.
@@ -87,7 +90,7 @@ final class InventoryDemands {
             Arrival at = here.get(0).getStop().getArrival();
             Set<Crop> seeds = EnumSet.noneOf(Crop.class);
             Set<Crop> produce = EnumSet.noneOf(Crop.class);
-            Set<PatchType> protections = EnumSet.noneOf(PatchType.class);
+            Set<Integer> protections = new HashSet<>();
             int saplings = 0;
             int bankTiles = TravelOption.UNMEASURED;
             boolean bankUpstairs = false;
@@ -126,14 +129,10 @@ final class InventoryDemands {
                         produce.add(seen.getCrop());
                     }
                 }
-                // Paid by patch type rather than by patch, because a farmer takes a noted
+                // Paid by fee item rather than by patch, because a farmer takes a noted
                 // payment: eight allotments across the trip is one slot of noted produce, not
-                // eight. Only where something is planted and the player owns a fee for it (see
-                // Protection), since the payment is not worth gathering for the trip. A stop's
-                // patches share one type, and a fee is only known for a type that resolves.
-                if (Protection.paymentAt(stop, cropFor.get(index).size(), state) != null) {
-                    protections.add(stop.patchType());
-                }
+                // eight. Only the fees paid, claimed in the walk's order as the rows claim them.
+                fees.get(walk.indexOf(index)).getPaid().forEach(fee -> protections.add(fee.getCrop().getFeeItemId()));
                 // The cheapest bank the player passes while here. A visit works every patch
                 // at its arrival, so a bank on the way to any one of them serves the visit.
                 // Unmeasured rungs are skipped, which can only overstate the cost.
@@ -178,8 +177,8 @@ final class InventoryDemands {
      * <p>The axe and the travel items are not fixtures. {@link #forTrip} puts them on the
      * arrivals that use them, so each is charged only from the leg that first needs it.
      */
-    static Set<InventorySim.Fixture> fixturesFor(PlayerState state, CapabilityResolver resolver, List<StopPlan> plans, FarmingInputs inputs,
-            boolean basketInTheBag) {
+    static Set<InventorySim.Fixture> fixturesFor(PlayerState state, CapabilityResolver resolver, List<StopPlan> plans,
+            List<Protection.AtStop> fees, FarmingInputs inputs, boolean basketInTheBag) {
         Set<InventorySim.Fixture> carried = EnumSet.of(InventorySim.Fixture.SPADE);
         // Barbarian Training allows bare-handed planting. Anything short of a definite HAVE
         // carries the dibber: an unknown costs a slot here, never a skipped patch.
@@ -192,7 +191,7 @@ final class InventoryDemands {
         // CarryPlanner.packsBucket decides the bucket for the packing list too.
         boolean fertile = FertileSoil.inUse(inputs.getPreferences(), state, resolver.getBook());
         CompostBins.Needs bins = CompostBins.over(plans, inputs, state);
-        if (CarryPlanner.packsBucket(plans, fertile, bins, state)) {
+        if (CarryPlanner.packsBucket(plans, fees, fertile, bins, state)) {
             carried.add(InventorySim.Fixture.BOTTOMLESS_BUCKET);
         }
         if (ItemCounts.ownsAny(state, RunePouch.POUCH_ITEM_IDS)) {
@@ -207,7 +206,7 @@ final class InventoryDemands {
         // The ash and the potion are errands, not owned savings. Each is charged on the same
         // condition CarryPlanner uses to list it, and one ash stack serves the bins and
         // Fertile Soil alike.
-        if (bins.getAsh() > 0 || fertile && FertileSoil.treatsAny(plans)) {
+        if (bins.getAsh() > 0 || fertile && FertileSoil.treatsAny(plans, fees)) {
             carried.add(InventorySim.Fixture.VOLCANIC_ASH);
         }
         if (bins.getDoses() > 0) {

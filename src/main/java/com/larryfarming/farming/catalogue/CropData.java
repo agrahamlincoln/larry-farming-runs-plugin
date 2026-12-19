@@ -62,6 +62,15 @@ public final class CropData {
     private final String gridTag;
     /** Item Identification's tag on the potted forms, or "" for a crop planted from seed. */
     private final String saplingTag;
+    /** What a farmer takes to protect one patch of it, named as the packing list names it, or "" for none. */
+    private final String feeName;
+    /** How many of the fee item one patch takes, or 0 where no farmer protects the crop. */
+    private final int feeAmount;
+    private final int feeItemId;
+    /** The fee item noted, which farmers also take, or 0 for a stackable item with no note. */
+    private final int feeNotedId;
+    /** What in the farm's flower patch protects this allotment crop, so no fee is due: a flower once fully grown, or a scarecrow. */
+    private final List<Crop> guardedBy;
 
     private CropData(Tables.Row row) {
         this.crop = row.constant(Crop.class, 0);
@@ -75,6 +84,11 @@ public final class CropData {
         this.saplingItemId = optionalId(row, 11);
         this.gridTag = row.text(14);
         this.saplingTag = row.text(15);
+        this.feeName = row.text(16);
+        this.feeAmount = optionalId(row, 17);
+        this.feeItemId = optionalId(row, 18);
+        this.feeNotedId = optionalId(row, 20);
+        this.guardedBy = row.constants(Crop.class, 22);
     }
 
     private static int optionalId(Tables.Row row, int column) {
@@ -84,7 +98,7 @@ public final class CropData {
     private static List<CropData> load() {
         List<CropData> rows = new ArrayList<>();
         Set<Crop> seen = EnumSet.noneOf(Crop.class);
-        for (Tables.Row row : Tables.read("/com/larryfarming/crop-data.tsv", 16)) {
+        for (Tables.Row row : Tables.read("/com/larryfarming/crop-data.tsv", 23)) {
             CropData data = new CropData(row);
             if (!seen.add(data.crop)) {
                 throw row.error("a second row for " + data.crop);
@@ -229,13 +243,5 @@ public final class CropData {
         return BY_CROP.get(crop);
     }
 
-    private static final Map<Crop, CropData> BY_CROP = byCrop();
-
-    private static Map<Crop, CropData> byCrop() {
-        Map<Crop, CropData> rows = new EnumMap<>(Crop.class);
-        for (CropData data : ALL) {
-            rows.put(data.crop, data);
-        }
-        return Collections.unmodifiableMap(rows);
-    }
+    private static final Map<Crop, CropData> BY_CROP = new EnumMap<>(ALL.stream().collect(Collectors.toMap(CropData::getCrop, data -> data)));
 }

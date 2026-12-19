@@ -27,6 +27,7 @@ package com.larryfarming.engine.farming;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Value;
@@ -272,12 +273,21 @@ public class FarmingTracker {
      * <p>Kept in seconds rather than RuneLite's whole minutes: the transmit varbit
      * is sampled every game tick, so the moment of the tick is known to 600ms, and
      * rounding that away would leave every prediction up to a minute early.
+     *
+     * <p>Only a transition from {@code prev} to {@code cur} that is an exact farming-tick
+     * boundary teaches anything: a growing crop seen a stage on, diseased, or ready where no
+     * health check stands between. Follows RuneLite's {@code isObservedGrowthTick} without
+     * its DISEASED->DEAD arm, which is unreachable because DISEASED has tick rate 0.
      */
     private void learnOffset(DecodedPatch prev, DecodedPatch cur, PatchType type, long nowEpochSec) {
-        if (!isObservedGrowthTick(prev, cur, type)) {
+        int prevTickRate = prev.tickRateMinutes();
+        CropState curState = cur.getState();
+        if (prev.getState() != CropState.GROWING || prev.getCrop() == Crop.WEEDS || cur.getCrop() != prev.getCrop()
+                || prevTickRate <= 0
+                || !((curState == CropState.GROWING && cur.getStage() - prev.getStage() == 1) || curState == CropState.DISEASED
+                || (curState == CropState.HARVESTABLE && !type.isHealthCheckRequired()))) {
             return;
         }
-        int prevTickRate = prev.tickRateMinutes();
         long tickSeconds = (long) prevTickRate * 60L;
         // All offsets are negative but stored as positive: distance back to the tick grid.
         int offsetSeconds = (int) Math.abs((nowEpochSec % tickSeconds) - tickSeconds);
@@ -298,23 +308,6 @@ public class FarmingTracker {
             tickOffsetResolutionSeconds = OFFSET_RESOLUTION_SECONDS;
             offsetDirty = true;
         }
-    }
-
-    /**
-     * True when the transition from {@code prev} to {@code cur} is an exact
-     * farming-tick boundary we can read the offset from: a growing crop seen a stage on,
-     * diseased, or ready where no health check stands between. Follows RuneLite's
-     * {@code isObservedGrowthTick} without its DISEASED->DEAD arm, which is unreachable
-     * because DISEASED has tick rate 0.
-     */
-    private boolean isObservedGrowthTick(DecodedPatch prev, DecodedPatch cur, PatchType type) {
-        if (prev.getState() != CropState.GROWING || prev.getCrop() == Crop.WEEDS || cur.getCrop() != prev.getCrop()
-                || prev.tickRateMinutes() <= 0) {
-            return false;
-        }
-        CropState curState = cur.getState();
-        return (curState == CropState.GROWING && cur.getStage() - prev.getStage() == 1) || curState == CropState.DISEASED
-                || (curState == CropState.HARVESTABLE && !type.isHealthCheckRequired());
     }
 
     // --- Prediction ---
@@ -342,26 +335,31 @@ public class FarmingTracker {
         //
         // One exception: a sighting taken after the estimate expired, of a value that still
         // has a tick ahead of it, proves the estimate wrong. Both edges are then re-measured
-        // from that sighting (see sightingPastTheEstimate). Otherwise the near edge would sit
-        // in the past and a crop seen growing would read as LIKELY_READY. This depends on the
-        // stored sighting, not the current second, so it holds while an open interface pauses
-        // the per-tick scan. While the player stands at such a patch the anchor advances a
-        // second per second, so the panel's countdown holds steady.
+        // from that sighting, so they stay consistent. Otherwise the near edge would sit in the
+        // past and a crop seen growing would read as LIKELY_READY. This depends on the stored
+        // sighting, not the current second, so it holds while an open interface pauses the
+        // per-tick scan. While the player stands at such a patch the anchor advances a second
+        // per second, so the panel's countdown holds steady.
         //
         // Its near edge is the earliest wall-clock second the patch could already have
         // finished. It is raised to the last sighting, because still seeing stage N at T1
         // rules out the part of the window already gone by, and clamped to the far edge.
-        long latest = latestDone(obs);
+        //
+        // The far edge's origin is the first sighting: the crop cannot need more than one full
+        // tick per remaining stage, wherever the beat falls.
+        long latest = doneFrom(obs, obs.firstSeenAtEpochSec);
         long earliest = 0;
         long doneEstimate = 0;
         if (latest > 0) {
-            long outlived = sightingPastTheEstimate(patch, obs);
-            if (outlived > 0) {
-                doneEstimate = doneFrom(obs, outlived);
-                earliest = Math.min(earliestFrom(obs, outlived), doneEstimate);
+            long anchor = anchorFor(patch, obs);
+            // The sighting that proved the estimate wrong: one taken at or after the arithmetic
+            // finish, of a value that still has a tick ahead of it.
+            if (stagesRemain(decoded) && latest <= anchor) {
+                doneEstimate = doneFrom(obs, anchor);
+                earliest = Math.min(earliestBefore(tickRate, doneEstimate), doneEstimate);
             } else {
                 doneEstimate = latest;
-                earliest = Math.min(Math.max(earliestFrom(obs, obs.firstSeenAtEpochSec), anchorFor(patch, obs)), latest);
+                earliest = Math.min(Math.max(earliestBefore(tickRate, latest), anchor), latest);
             }
         }
 
@@ -386,22 +384,8 @@ public class FarmingTracker {
     }
 
     /**
-     * The sighting that proved the estimate wrong, or 0 where none has.
-     *
-     * <p>A sighting taken at or after the arithmetic finish, of a value that still has a
-     * tick ahead of it. Both window edges re-measure from it, so they stay consistent.
-     */
-    private long sightingPastTheEstimate(FarmingWorldMap.PatchDef patch, Observation obs) {
-        if (!stagesRemain(obs.decoded)) {
-            return 0;
-        }
-        long anchor = anchorFor(patch, obs);
-        return latestDone(obs) <= anchor ? anchor : 0;
-    }
-
-    /**
-     * The far edge measured from a given origin: at most one tick per remaining stage, on
-     * the learned grid wherever there is one.
+     * The far edge measured from a given origin, or 0 when the patch carries no timer: at
+     * most one tick per remaining stage, on the learned grid wherever there is one.
      *
      * <p>Without the grid the edge could land up to a whole tick past the real beat (over
      * ten hours for a hardwood).
@@ -421,19 +405,15 @@ public class FarmingTracker {
     }
 
     /**
-     * The near edge measured from a given origin, on the arithmetic alone. {@link #predict}
-     * also folds in what a later sighting proves.
+     * The near edge that goes with a far edge {@link #doneFrom} measured, on the arithmetic
+     * alone. {@link #predict} also folds in what a later sighting proves. Only for a patch
+     * with a timer, which a far edge above zero proves.
      *
      * <p>With the farming beat pinned down this is the estimate itself. Without it, all
      * that is known is that the next tick falls somewhere in the tick-length window before
      * the far edge, which puts the finish anywhere in there.
      */
-    private long earliestFrom(Observation obs, long origin) {
-        int tickRate = obs.decoded.tickRateMinutes();
-        if (tickRate <= 0) {
-            return 0;
-        }
-        long latest = doneFrom(obs, origin);
+    private long earliestBefore(int tickRate, long latest) {
         if (offsetCovers(tickRate)) {
             // A minute-granular offset sits up to a minute ahead of the true beat,
             // which biases the estimate early by exactly that much and no more.
@@ -461,24 +441,11 @@ public class FarmingTracker {
      * a growth tick it visibly has not taken.
      *
      * <p>Anchors <em>stage</em> prediction and the near edge of the finish window. The far
-     * edge is fixed by the first sighting instead, except in the case
-     * {@link #sightingPastTheEstimate} handles.
+     * edge is fixed by the first sighting instead, except after a sighting past the estimate
+     * (see {@link #predict}).
      */
     private long anchorFor(FarmingWorldMap.PatchDef patch, Observation obs) {
         return Math.max(lastSeen.getOrDefault(patch, 0L), obs.observedAtEpochSec);
-    }
-
-    /**
-     * Latest wall-clock second the patch's pending timer can still be running, or 0
-     * when it carries no timer. Bounded by the first sighting regardless of where the
-     * beat falls: the crop cannot need more than one full tick per remaining stage.
-     *
-     * <p>The origin is always the first sighting, so it is not a parameter. Measuring from
-     * any other origin goes through {@link #doneFrom}, and only
-     * {@link #sightingPastTheEstimate} supplies one.
-     */
-    private long latestDone(Observation obs) {
-        return doneFrom(obs, obs.firstSeenAtEpochSec);
     }
 
     /** True when the learned offset is precise enough to align this tick rate's grid. */
@@ -556,11 +523,9 @@ public class FarmingTracker {
 
     /** Snapshot for saving to config. */
     public Collection<PersistedEntry> exportForPersist() {
-        List<PersistedEntry> out = new ArrayList<>();
-        for (Map.Entry<FarmingWorldMap.PatchDef, Observation> e : data.entrySet()) {
-            out.add(new PersistedEntry(e.getKey().configKey(), e.getValue().varbitValue, e.getValue().observedAtEpochSec));
-        }
-        return out;
+        return data.entrySet().stream()
+                .map(e -> new PersistedEntry(e.getKey().configKey(), e.getValue().varbitValue, e.getValue().observedAtEpochSec))
+                .collect(Collectors.toList());
     }
 
     /**

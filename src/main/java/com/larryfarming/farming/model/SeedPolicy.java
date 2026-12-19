@@ -20,14 +20,12 @@ import lombok.Value;
 public class SeedPolicy {
 
     /**
-     * A crop that replaces the usual choice at one patch once a diary tier is done. For
-     * example, Falador Elite makes the Falador tree patch disease-free, so it takes magic
-     * saplings while other patches keep yew.
+     * A crop one patch keeps for itself once disease cannot touch it there. The elite
+     * Falador diary makes the Falador tree patch disease-free, so it takes magic saplings
+     * while other patches keep yew.
      */
     @Value
-    public static class DiaryOverride {
-        String diaryArea;
-        String diaryTier;
+    public static class Claim {
         PatchRef patch;
         Crop crop;
     }
@@ -35,7 +33,7 @@ public class SeedPolicy {
     /** Best to worst by experience. */
     List<Crop> herbTierList;
 
-    List<DiaryOverride> diaryOverrides;
+    List<Claim> claims;
 
     /**
      * How many good seeds a run plants. The rest of the patches take filler.

@@ -12,7 +12,6 @@ import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.*;
 import java.util.*;
 import java.util.stream.Collectors;
-import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 
 /**
@@ -22,10 +21,10 @@ import lombok.AllArgsConstructor;
  * <p>Everything here is already decided by the time it is called. {@link FarmingAdviceBuilder}
  * plans the run and the trip and hands each arrival over, as indices into its plans.
  *
- * <p>An instance holds one arrival while its row is written; every method other classes
- * call is static.
+ * <p>An instance holds one arrival while its row is written. Other classes build one to call
+ * {@link #advise}; every other method they call is static.
  */
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@AllArgsConstructor
 final class StopRowWriter {
 
     /** The arrival, as indices into {@link #plans}. */
@@ -39,8 +38,16 @@ final class StopRowWriter {
      */
     private final Map<PatchRef, Crop> plantedIn;
     private final FarmingInputs inputs;
-    /** The player, or null to skip the level and stock checks. */
+    /**
+     * The player, which names the crop a fixed-crop stop plants when it plants nothing this
+     * trip; null skips the level and stock checks behind that choice.
+     */
     private final PlayerState state;
+    /**
+     * The trip's fee stock, from which a visited row pays its farmers. Claimed row by row in
+     * the order the rows are written.
+     */
+    private final Protection.Stock fees;
 
     /**
      * One arrival, rendered: where it is, how to get there, and everything to plant.
@@ -49,15 +56,8 @@ final class StopRowWriter {
      *     icons, nothing else. Null reads them from the lead stop. Non-null only for a visit
      *     working several patches at an arrival whose stops rank their routes differently.
      *     Which patches are worked always comes from the lead.
-     * @param state the player, which names the crop a fixed-crop stop plants when it plants
-     *     nothing this trip; null skips the level and stock checks behind that choice
      */
-    static FarmingStopAdvice adviseOnGroup(List<Integer> group, List<StopPlan> plans,
-            List<List<Crop>> cropFor, Map<PatchRef, Crop> plantedIn, FarmingInputs inputs, StopPlan routing, PlayerState state) {
-        return new StopRowWriter(group, plans, cropFor, plantedIn, inputs, state).advise(routing);
-    }
-
-    private FarmingStopAdvice advise(StopPlan routing) {
+    FarmingStopAdvice advise(StopPlan routing) {
         StopPlan lead = leadOf(group, plans);
         StopPlan travel = routing != null ? routing : lead;
         // The two enums name the same four outcomes.
@@ -110,27 +110,40 @@ final class StopRowWriter {
         // The bin first: emptying it stocks the bucket for the patches here, and a full bin
         // closed at once starts rotting sooner.
         actions.addAll(0, bin.getLines());
+        // One entry per fee item across the farm's patches. The fees claim the trip's stock in
+        // the same order Protection.over gives the bag and the packing list, so the line and
+        // the packed fee always match.
+        Map<Integer, Protection.Fee> paid = new LinkedHashMap<>();
+        Map<Integer, Protection.Fee> unpaid = new LinkedHashMap<>();
         if (visiting) {
-            // Last, because the farmer protects what has gone in. Protection decides the
-            // payment from the same planting the bag reads, so the act and the packed fee
-            // always match.
             for (int index : group) {
                 StopPlan plan = plans.get(index);
-                if (!plan.isVisit()) {
-                    continue;
-                }
-                Protection.Fee fee = Protection.paymentAt(plan.getStop(), cropFor.get(index).size(), state);
-                if (fee != null) {
-                    actions.add("Pay " + fee.farmer + " " + fee.amount + " " + fee.name.toLowerCase(Locale.ROOT) + " for " + fee.patches
-                            + (fee.patches == 1 ? " patch" : " patches"));
+                if (plan.isVisit()) {
+                    Protection.AtStop paying = fees.pay(plan.getStop(), cropFor.get(index));
+                    paying.getPaid().forEach(fee -> paid.merge(fee.getCrop().getFeeItemId(), fee, Protection.Fee::plus));
+                    paying.getUnpaid().forEach(fee -> unpaid.merge(fee.getCrop().getFeeItemId(), fee, Protection.Fee::plus));
                 }
             }
         }
         // The errand goes first: Jane names the next contract's crop, and planting the guild
         // patches before hearing her can fill the very patch it wants. The sentence is
         // borrowed from RunScheduler so the two never disagree.
+        //
+        // Not when the row's own work line is already saying what the contract's line would:
+        // when the contract's instruction is about a guild patch this row is already working
+        // or planting, borrowing it prints the same act twice.
+        //
+        // Two halves. The runs list says whether the instruction is about the patch at all
+        // (a hand-in to Jane names the crop too, and must survive). This row says whether the
+        // arrival is working that patch.
+        //
+        // Matched on the crop, not the act: both come from one prediction of one patch, but a
+        // health check and a harvest word the same tree differently. An act covering two crops
+        // names neither, so the contract's line survives.
+        Crop contracted = inputs.getContractCrop();
         if (visiting && visitsIn(group, plans).stream().anyMatch(plan -> plan.getStop().isErrand())
-                && !theWorkLineAlreadySaysIt(waiting, patchesPerCrop.keySet())
+                && !(contracted != null && inputs.contractIsAboutThePatch()
+                        && (patchesPerCrop.containsKey(contracted) || waiting.stream().anyMatch(work -> work.crop == contracted)))
                 && !inputs.contractDetail().isEmpty() && !inputs.contractDetail().startsWith(RunScheduler.HERB_PATCH_WORK)) {
             actions.add(0, capitalise(inputs.contractDetail()));
         }
@@ -167,32 +180,18 @@ final class StopRowWriter {
                 // The lead's clock, matching the rest of the heading.
                 .readyAtEpochSec(lead.getReadyAtEpochSec()).uncertain(uncertain)
                 .plants(plants).setAside(setAside).travelItemId(travelItemOf(travel)).travelSpriteId(travelSpriteOf(travel))
-                .landing(landing == null ? null : landing.name()).note(note).assumption(visiting ? assumptionAt() : "").build();
+                .landing(landing == null ? null : landing.name()).note(note).assumption(visiting ? assumptionAt() : "")
+                .payment(feeLine("Pay the farmer: ", paid)).unprotected(feeLine("Not protected: needs ", unpaid)).build();
+    }
+
+    /** "Pay the farmer: coconut ×25, papaya fruit ×15", or empty for no fee. */
+    private static String feeLine(String lead, Map<Integer, Protection.Fee> fees) {
+        return fees.isEmpty() ? "" : lead + fees.values().stream().map(Protection.Fee::inSentence).collect(Collectors.joining(", "));
     }
 
     /** The stops at this arrival the player is visiting, in the arrival's order. */
     static List<StopPlan> visitsIn(List<Integer> group, List<StopPlan> plans) {
         return StopPlan.pick(plans, group).stream().filter(StopPlan::isVisit).collect(Collectors.toList());
-    }
-
-    /**
-     * Whether the row's own work line is already saying what the contract's line would.
-     *
-     * <p>When the contract's instruction is about a guild patch this row is already working
-     * or planting, borrowing it prints the same act twice.
-     *
-     * <p>Two halves. The runs list says whether the instruction is about the patch at all
-     * (a hand-in to Jane names the crop too, and must survive). This row says whether the
-     * arrival is working that patch.
-     *
-     * <p>Matched on the crop, not the act: both come from one prediction of one patch, but a
-     * health check and a harvest word the same tree differently. An act covering two crops
-     * names neither, so the contract's line survives.
-     */
-    private boolean theWorkLineAlreadySaysIt(List<Work> waiting, Collection<Crop> planting) {
-        Crop contracted = inputs.getContractCrop();
-        return contracted != null && inputs.contractIsAboutThePatch()
-                && (planting.contains(contracted) || waiting.stream().anyMatch(work -> work.crop == contracted));
     }
 
     /**
@@ -559,6 +558,9 @@ final class StopRowWriter {
      * {@link RunStop#getOptionalReason()} says it is worth working in passing, not worth the
      * journey.
      *
+     * <p>Except where the player stands: there every visit is a reason, so planting the herb
+     * first does not drop the farm with its allotments still to work.
+     *
      * <p>Any skip outranks an optional visit, except a skip of a picked patch, which is
      * worked beside the herb patch: at Ortus Farm, whose herb patch has no fixed place in
      * the run, a growing allotment leaves the ready herb patch to speak.
@@ -570,7 +572,9 @@ final class StopRowWriter {
         for (int index : group) {
             StopPlan plan = plans.get(index);
             if (plan.isVisit()) {
-                if (plan.getStop().isOptional()) {
+                // A visit with no route is one the player stands at: a farm they are working
+                // keeps its row until its work is done, extras included.
+                if (plan.getStop().isOptional() && plan.getRoute() != null) {
                     if (inPassing == null) {
                         inPassing = plan;
                     }

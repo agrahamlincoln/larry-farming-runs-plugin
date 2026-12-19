@@ -35,7 +35,7 @@ public class FarmingPlantAdvice {
     @With
     boolean said;
 
-    /** A patch count as every stop row writes it after the crop: " ×3", nothing for one. */
+    /** A count as the stop rows write it after a name: " ×3", nothing for one. */
     public static String countOf(int patches) {
         return patches > 1 ? " ×" + patches : "";
     }

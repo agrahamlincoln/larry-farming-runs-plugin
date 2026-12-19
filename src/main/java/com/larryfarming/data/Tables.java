@@ -184,19 +184,11 @@ public final class Tables {
         /** The cell as ints separated by single spaces; an {@link #EMPTY} cell is no ints. */
         public int[] integers(int column) {
             String cell = text(column);
-            if (cell.isEmpty()) {
-                return new int[0];
+            try {
+                return cell.isEmpty() ? new int[0] : Arrays.stream(cell.split(" ")).mapToInt(Integer::parseInt).toArray();
+            } catch (NumberFormatException e) {
+                throw error(columnName(column) + " is not a list of numbers: " + cell);
             }
-            String[] parts = cell.split(" ");
-            int[] values = new int[parts.length];
-            for (int i = 0; i < parts.length; i++) {
-                try {
-                    values[i] = Integer.parseInt(parts[i]);
-                } catch (NumberFormatException e) {
-                    throw error(columnName(column) + " is not a list of numbers: " + cell);
-                }
-            }
-            return values;
         }
 
         /** The cell as a constant of {@code type}, by exact name. */

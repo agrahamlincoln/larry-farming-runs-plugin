@@ -78,15 +78,8 @@ public final class FarmingCatalogue {
         return SITE_KEYS.getOrDefault(run, List.of());
     }
 
-    private static final Map<RunId, List<String>> SITE_KEYS = collectSiteKeys();
-
-    private static Map<RunId, List<String>> collectSiteKeys() {
-        Map<RunId, List<String>> keys = new EnumMap<>(RunId.class);
-        for (RunId run : RunId.values()) {
-            keys.put(run, siteSwitches(run).stream().map(SiteSwitch::getKey).collect(Collectors.toUnmodifiableList()));
-        }
-        return Collections.unmodifiableMap(keys);
-    }
+    private static final Map<RunId, List<String>> SITE_KEYS = Arrays.stream(RunId.values()).collect(Collectors.toMap(run -> run,
+            run -> siteSwitches(run).stream().map(SiteSwitch::getKey).collect(Collectors.toUnmodifiableList())));
 
     /**
      * The key of the switchable site this patch belongs to, or null when it has none. A herb

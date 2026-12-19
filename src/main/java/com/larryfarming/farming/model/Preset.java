@@ -106,6 +106,7 @@ public final class Preset {
                 .fruitTreesWaitForSaplings(row.of("fruitTreesWaitForSaplings").flag(1, YES))
                 .replantsGrownTrees(row.of("replantsGrownTrees").flag(1, YES))
                 .levelWaits(setOf(row.of("levelWaits"), RunId.class))
+                .paysFarmers(setOf(row.of("paysFarmers"), RunId.class))
                 .compostsWithFertileSoil(row.of("compostsWithFertileSoil").flag(1, YES))
                 .makeCompostBelow(row.of("makeCompostBelow").integer(1))
                 .stopCompostAt(row.of("stopCompostAt").integer(1))

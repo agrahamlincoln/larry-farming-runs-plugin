@@ -548,23 +548,19 @@ public final class CapabilitySources {
                         : unlit.detect(state);
     }
 
-    /** The verdict for this capability, never null. Anything without a rule is UNKNOWN. */
-    public static CapabilityVerdict resolve(Capability capability, PlayerState state) {
-        return resolve(capability, state, PatchSight.blind());
-    }
-
     /**
-     * The same, for a caller that can say what is growing in the player's patches. Pass it
-     * wherever available; see {@link PatchSight#blind()}.
+     * The verdict for this capability, never null, for a caller with no patch or house to
+     * offer. Anything without a rule is UNKNOWN.
      */
-    public static CapabilityVerdict resolve(Capability capability, PlayerState state, PatchSight sight) {
-        return resolve(capability, state, sight, HouseSight.unseen(), Set.of());
+    public static CapabilityVerdict resolve(Capability capability, PlayerState state) {
+        return resolve(capability, state, PatchSight.blind(), HouseSight.unseen(), Set.of());
     }
 
     /**
-     * The same, also knowing what the player's house was seen to hold (a null house is one
-     * never seen) and which house items the player has declared built. A declaration counts
-     * only for an item the house has not been seen to settle.
+     * The same, for a caller that can say what is growing in the player's patches (pass it
+     * wherever available; see {@link PatchSight#blind()}), what the player's house was seen to
+     * hold (a null house is one never seen) and which house items the player has declared
+     * built. A declaration counts only for an item the house has not been seen to settle.
      *
      * @param houseDeclared the declared house capabilities, never null
      */
@@ -798,7 +794,12 @@ public final class CapabilitySources {
         Detector permission = questProgressAtLeast("Fairytale II - Cure a Queen", FAIRY_RING_PERMISSION_STAGE, "the fairy ring network");
         Detector staff = items("a dramen or lunar staff", Loadouts.DRAMEN_STAFF, Loadouts.LUNAR_STAFF);
         return state -> {
-            CapabilityVerdict opened = allOf(growingPains.detect(state), permission.detect(state));
+            // Both quests gate the rings. A known LACK outranks an unread gate, because one shut
+            // gate shuts the whole. With neither shut, the first unread gate gives the answer.
+            CapabilityVerdict grown = growingPains.detect(state);
+            CapabilityVerdict permitted = permission.detect(state);
+            CapabilityVerdict opened = grown.getState() == CapabilityState.LACK
+                    || grown.getState() == CapabilityState.UNKNOWN && permitted.getState() != CapabilityState.LACK ? grown : permitted;
             if (opened.getState() != CapabilityState.HAVE) {
                 return opened;
             }
@@ -813,24 +814,6 @@ public final class CapabilitySources {
             // list still names the staff, so a player who has one is not sent off without it.
             return opened;
         };
-    }
-
-    /**
-     * Every gate held. A known LACK outranks an unread gate, because one shut gate shuts
-     * the whole. With none shut, the first unread gate gives the answer.
-     */
-    private static CapabilityVerdict allOf(CapabilityVerdict... gates) {
-        for (CapabilityVerdict gate : gates) {
-            if (gate.getState() == CapabilityState.LACK) {
-                return gate;
-            }
-        }
-        for (CapabilityVerdict gate : gates) {
-            if (gate.getState() != CapabilityState.HAVE) {
-                return gate;
-            }
-        }
-        return gates[gates.length - 1];
     }
 
     /** Strips a leading article, so "a ring of dueling" reads "you have no ring of dueling". */

@@ -306,19 +306,21 @@ public final class FarmingAdviceBuilder {
         RunPlanner.Start start = null;
         // The trip's plans, less the way to the first arrival when the player already stands there.
         List<StopPlan> tripPlans = new ArrayList<>(trip.getPlans());
+        // The farmers' fees, claimed by the visited rows in the order they are written: the
+        // order of the walk the packing list and the bag claim them in (Protection.over).
+        Protection.Stock fees = new Protection.Stock(inputs, state);
         for (List<Integer> visit : trip.getVisits()) {
             RunPlanning.routeAroundClaims(visit, tripPlans, cropFor, claimed, claiming, state, reached, start);
             // When the player stands in the first arrival made (in the map region of a patch it
             // visits), its visits need no route to read and no teleport to pack, so the row
             // leads with its work.
-            boolean here = mayStandHere && StopRowWriter.isJourney(visit, tripPlans) && state != null
-                    && StopRowWriter.visitsIn(visit, tripPlans).stream().anyMatch(plan -> plan.getStop().isIn(state.getRegionId()));
+            boolean here = mayStandHere && RunPlanning.standsIn(visit, tripPlans, state);
             if (here) {
-                visit.forEach(index -> tripPlans.set(index, standingAt(tripPlans.get(index))));
+                RunPlanning.standAt(visit, tripPlans);
             }
             StopPlan route = merged && !here ? StopRowWriter.routeForVisit(visit, tripPlans,
                     StopRowWriter.leadOf(visit, tripPlans), claiming, state, reached, mayStandHere, start) : null;
-            FarmingStopAdvice row = StopRowWriter.adviseOnGroup(visit, tripPlans, cropFor, plantedIn, inputs, route, state);
+            FarmingStopAdvice row = new StopRowWriter(visit, tripPlans, cropFor, plantedIn, inputs, state, fees).advise(route);
             start = CloakToTheRings.after(start, visit, tripPlans, resolver, state);
             stops.add(row);
             // Only VISIT rows feed the bag and the reached patches. The sim banks at any
@@ -356,7 +358,20 @@ public final class FarmingAdviceBuilder {
 
         // The bag is simulated over the arrivals made, the bank stops spliced in, and
         // everything the panel shows around the rows added.
-        List<StopPlan> plans = onTheJourneys(tripPlans, made);
+        //
+        // The plans with every visit off the arrivals made turned into a skip. A visit under a
+        // skipped lead, such as an allotment beside a herb patch with no seed, sends nobody to
+        // its farm (StopRowWriter.isJourney), so the bag packs no teleport, seed or compost
+        // for it.
+        List<StopPlan> plans = new ArrayList<>(tripPlans.size());
+        for (StopPlan plan : tripPlans) {
+            plans.add(plan.isVisit() ? StopPlan.skip(plan.getStop(), "", FarmingSkipReason.NOT_WORTH_TRIP, plan.getReadyAtEpochSec()) : plan);
+        }
+        for (List<Integer> visit : made) {
+            for (int index : visit) {
+                plans.set(index, tripPlans.get(index));
+            }
+        }
         // One answer for the loadout and the bag simulation. The packing list names the
         // basket either way.
         CarryPlanner.BasketPlace basket = CarryPlanner.basketPlace(plans, cropFor, state, inputs);
@@ -364,9 +379,12 @@ public final class FarmingAdviceBuilder {
         // runes as it pays, and the bank rows name the same ones.
         List<Integer> walk = made.stream().flatMap(List::stream).collect(Collectors.toList());
         RunePurse purse = new RunePurse(state, resolver.runesToFetch());
-        List<FarmingCarryItem> carry = CarryPlanner.plan(StopPlan.pick(plans, walk), StopPlan.pick(cropFor, walk), state, resolver, inputs, purse);
-        InventorySim.Plan bag = InventorySim.plan(InventoryDemands.forTrip(made, plans, cropFor, inputs, state, resolver, purse),
-                InventoryDemands.fixturesFor(state, resolver, plans, inputs, basket == CarryPlanner.BasketPlace.BAG));
+        List<StopPlan> walked = StopPlan.pick(plans, walk);
+        List<List<Crop>> walkedCrops = StopPlan.pick(cropFor, walk);
+        List<Protection.AtStop> payments = Protection.over(walked, walkedCrops, inputs, state);
+        List<FarmingCarryItem> carry = CarryPlanner.plan(walked, walkedCrops, state, resolver, inputs, purse);
+        InventorySim.Plan bag = InventorySim.plan(InventoryDemands.forTrip(made, plans, cropFor, payments, inputs, state, resolver, purse),
+                InventoryDemands.fixturesFor(state, resolver, walked, payments, inputs, basket == CarryPlanner.BasketPlace.BAG));
         // Whether a visited stop teleports by the Explorer's ring. The planner offers such a rung
         // only while the ring has a teleport left today, so this also says one is left.
         boolean byExplorersRing = plans.stream().filter(StopPlan::isVisit).flatMap(plan -> plan.getNeeds().stream())
@@ -376,7 +394,7 @@ public final class FarmingAdviceBuilder {
         WithdrawalPlanner.Withdrawals withdrawals = WithdrawalPlanner.forBankStops(bag, made,
                 plans, cropFor, state, resolver, inputs, underway, purse);
         int fertileAsh = FertileSoil.inUse(inputs.getPreferences(), state, resolver.getBook())
-                ? FertileSoil.castsFor(plans, cropFor) * FertileSoil.ASH_PER_CAST : 0;
+                ? FertileSoil.castsFor(walked, walkedCrops, payments) * FertileSoil.ASH_PER_CAST : 0;
         // The rows get their card notes: the tools to leave with the leprechaun at the last
         // stop that uses each, and what the next stop needs that the bag lacks and the packing
         // list does not fetch.
@@ -401,25 +419,6 @@ public final class FarmingAdviceBuilder {
                 .upgrades(LoadoutPlanner.upgrades(loadout)).carry(carry).herbNote(untickedHerbNote(state, inputs, plans))
                 .respawnAction(respawnAction(respawnFor, state, resolver)).carryFor(planFor.name())
                 .spellbookOpen(openBookOf(state).name()).build();
-    }
-
-    /**
-     * The plans with every visit off the arrivals made turned into a skip. A visit under a
-     * skipped lead, such as an allotment beside a herb patch with no seed, sends nobody to
-     * its farm ({@link StopRowWriter#isJourney}), so the bag packs no teleport, seed or
-     * compost for it.
-     */
-    private static List<StopPlan> onTheJourneys(List<StopPlan> plans, List<List<Integer>> made) {
-        List<StopPlan> going = new ArrayList<>(plans.size());
-        for (StopPlan plan : plans) {
-            going.add(plan.isVisit() ? StopPlan.skip(plan.getStop(), "", FarmingSkipReason.NOT_WORTH_TRIP, plan.getReadyAtEpochSec()) : plan);
-        }
-        for (List<Integer> visit : made) {
-            for (int index : visit) {
-                going.set(index, plans.get(index));
-            }
-        }
-        return going;
     }
 
     /**
@@ -468,12 +467,6 @@ public final class FarmingAdviceBuilder {
     /** Run ids as the snapshot speaks them, immutable, in the given (circuit) order. */
     private static List<String> namesOf(Collection<RunId> runs) {
         return runs.stream().map(RunId::name).collect(Collectors.toUnmodifiableList());
-    }
-
-    /** A visit made from where the player stands: no route, no teleport, nothing it leans on. */
-    private static StopPlan standingAt(StopPlan plan) {
-        return plan.isVisit() ? new StopPlan(plan.getStop(), StopPlan.Outcome.VISIT, null, CapabilityState.HAVE, "", null,
-                plan.getReadyAtEpochSec(), Set.of(), null) : plan;
     }
 
     /**

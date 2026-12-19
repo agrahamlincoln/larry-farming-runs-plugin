@@ -5,6 +5,7 @@ import com.larryfarming.farming.model.GearPick;
 import com.larryfarming.farming.model.LoadoutSlot;
 import com.larryfarming.model.EquipmentSlot;
 import java.util.*;
+import java.util.stream.Collectors;
 import net.runelite.api.gameval.ItemID;
 
 /**
@@ -48,12 +49,8 @@ public final class Loadouts {
     private static final Map<String, LoadoutSlot> SLOTS = read(Tables.read("/com/larryfarming/loadouts.tsv"));
 
     private static Map<String, LoadoutSlot> read(List<Tables.Row> rows) {
-        Map<String, List<Tables.Row>> byKey = new LinkedHashMap<>();
-        for (Tables.Row row : rows) {
-            byKey.computeIfAbsent(row.text(1), k -> new ArrayList<>()).add(row);
-        }
-        Map<String, LoadoutSlot> slots = new LinkedHashMap<>();
-        byKey.forEach((key, group) -> slots.put(key, slot(group)));
+        Map<String, LoadoutSlot> slots = rows.stream().collect(Collectors.groupingBy(row -> row.text(1), LinkedHashMap::new,
+                Collectors.collectingAndThen(Collectors.toList(), Loadouts::slot)));
         if (!slots.keySet().containsAll(CHOSEN)) {
             throw new IllegalStateException("loadouts.tsv: needs a slot for each of " + CHOSEN);
         }

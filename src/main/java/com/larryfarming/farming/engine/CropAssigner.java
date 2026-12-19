@@ -28,7 +28,7 @@ final class CropAssigner {
      * <p>A reserved patch otherwise takes a filler seed, but not while the next contract's
      * crop is unknown: planting then would occupy the patch Jane is about to ask for. The
      * guild visit hands in the contract and takes the next before planting (see
-     * {@link StopRowWriter#adviseOnGroup}), so the hold usually lasts one conversation.
+     * {@link StopRowWriter#advise}), so the hold usually lasts one conversation.
      */
     static boolean heldForTheNextContract(PatchRef patch, PlayerState state) {
         return PatchPriority.isReservedForContracts(patch) && RunScheduler.nextContractCropUnknown(state);
@@ -498,13 +498,10 @@ final class CropAssigner {
      *     matters
      */
     static int[] walkPositions(List<StopPlan> plans, Spellbook tripBook) {
-        int[] position = new int[plans.size()];
         if (tripBook != null) {
-            for (int i = 0; i < plans.size(); i++) {
-                position[i] = Arrivals.seat(plans.get(i).getStop().getArrival());
-            }
-            return position;
+            return plans.stream().mapToInt(plan -> Arrivals.seat(plan.getStop().getArrival())).toArray();
         }
+        int[] position = new int[plans.size()];
         // The drawn order, which lifts woven-in extras beside their stop.
         List<Integer> order = TripOrder.inTripOrder(plans);
         for (int seat = 0; seat < order.size(); seat++) {

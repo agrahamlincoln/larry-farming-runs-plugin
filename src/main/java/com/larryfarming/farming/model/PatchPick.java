@@ -8,7 +8,7 @@ import lombok.Value;
 
 /**
  * An allotment or flower patch at a herb farm whose crop the player picks: the site it is,
- * the keys its pick and its For compost are saved under, and its names in the settings.
+ * the keys its pick and its "For compost" box are saved under, and its names in the settings.
  */
 @Value
 public class PatchPick {

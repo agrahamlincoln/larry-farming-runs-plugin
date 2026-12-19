@@ -116,6 +116,9 @@ public final class FarmingPreferences {
     /** The runs that wait for their {@link Preset#WAIT_LEVELS} Farming level. */
     private final Set<RunId> levelWaits;
 
+    /** The runs whose farmers are paid to protect what goes in; see {@link FarmingKeys#PAYS}. */
+    private final Set<RunId> paysFarmers;
+
     /**
      * Whether patches are treated with Fertile Soil cast with volcanic ash, which needs the
      * Ash covered tome read, instead of carried ultracompost.
@@ -201,7 +204,7 @@ public final class FarmingPreferences {
     private FarmingPreferences(Set<Crop> enabled, boolean picksFruitInPassing, Set<TravelMethod> travelOff, Set<String> sitesOff,
             Set<String> sitesShut, Set<Capability> houseDeclared, Crop favouriteHerb,
             boolean plantsBestSeedsEverywhere, boolean herbRunFirst, boolean waitsForEveryPatch, boolean fruitTreesWaitForSaplings,
-            boolean replantsGrownTrees, Set<RunId> levelWaits, boolean compostsWithFertileSoil, Map<String, Crop> picks,
+            boolean replantsGrownTrees, Set<RunId> levelWaits, Set<RunId> paysFarmers, boolean compostsWithFertileSoil, Map<String, Crop> picks,
             Set<String> forCompost, Set<String> picksChosen, Set<String> picksQuiet, int makeCompostBelow, int stopCompostAt,
             int longestRunSeconds, int longestTreeRunSeconds) {
         this.longestRunSeconds = Math.max(RUN_LEAST_SECONDS, Math.min(RUN_MOST_SECONDS, longestRunSeconds));
@@ -225,6 +228,7 @@ public final class FarmingPreferences {
         this.fruitTreesWaitForSaplings = fruitTreesWaitForSaplings;
         this.replantsGrownTrees = replantsGrownTrees;
         this.levelWaits = copy(RunId.class, levelWaits);
+        this.paysFarmers = copy(RunId.class, paysFarmers);
         this.compostsWithFertileSoil = compostsWithFertileSoil;
         // The pair stays valid whatever was saved: the low threshold leaves room for one
         // step above it, and the high one is always above the low one.

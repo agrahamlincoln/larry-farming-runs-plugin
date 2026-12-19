@@ -34,7 +34,7 @@ public final class LoadoutPlanner {
      * Item names that start with a proper noun keep their capital mid-sentence ("your
      * Explorer's ring 2"). Every other name is lower-cased there ("your dramen staff").
      */
-    private static final Set<String> PROPER_FIRST_WORDS = Set.of("Farming", "Ardougne", "Explorer's", "Xeric's", "Farmer's");
+    private static final Set<String> PROPER_FIRST_WORDS = Set.of("Farming", "Ardougne", "Explorer's", "Xeric's", "Farmer's", "Yanillian");
 
     /**
      * Every slot worth filling, in catalogue order.
@@ -99,12 +99,7 @@ public final class LoadoutPlanner {
 
     /** An item name for mid-sentence, as the game writes it there. */
     static String inSentence(String name) {
-        int space = name.indexOf(' ');
-        String first = space < 0 ? name : name.substring(0, space);
-        if (PROPER_FIRST_WORDS.contains(first)) {
-            return name;
-        }
-        return Character.toLowerCase(name.charAt(0)) + name.substring(1);
+        return PROPER_FIRST_WORDS.contains(name.split(" ", 2)[0]) ? name : Character.toLowerCase(name.charAt(0)) + name.substring(1);
     }
 
     /** These items' names mid-sentence: "spade, seed dibber and ultracompost". */

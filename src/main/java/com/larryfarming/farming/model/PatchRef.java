@@ -13,7 +13,7 @@ import lombok.*;
  * constant for the same patch.
  */
 @Value
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(staticName = "of")
 public class PatchRef {
 
     int regionId;
@@ -21,10 +21,6 @@ public class PatchRef {
 
     @EqualsAndHashCode.Exclude
     String label;
-
-    public static PatchRef of(int regionId, int varbitId, String label) {
-        return new PatchRef(regionId, varbitId, label);
-    }
 
     /**
      * The patch the registry keys {@code key}, such as {@code WEISS_HERB}, labelled with its

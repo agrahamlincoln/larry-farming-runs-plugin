@@ -1,6 +1,5 @@
 package com.larryfarming.farming;
 
-import com.larryfarming.LarryConfig;
 import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.farming.detection.*;
 import com.larryfarming.farming.engine.DailyTeleportLedger;
@@ -23,8 +22,6 @@ import lombok.RequiredArgsConstructor;
  */
 @RequiredArgsConstructor
 public class FarmingPlannerPersistence {
-
-    private static final String CONFIG_GROUP = LarryConfig.GROUP;
 
     private static final String KEY_FARMING_CONTRACT = "farmingContract";
     private static final String KEY_DAILY_TELEPORT_PREFIX = "farming.dailyTeleport.";
@@ -56,15 +53,15 @@ public class FarmingPlannerPersistence {
 
     /** This RS profile's value for {@code key}, or null when unset. */
     private String get(String key) {
-        return store.getRSProfileConfiguration(CONFIG_GROUP, key);
+        return store.getRSProfileConfiguration(key);
     }
 
     /** Saves {@code value} under {@code key} for this RS profile; null clears the key. */
     private void put(String key, Object value) {
         if (value == null) {
-            store.unsetRSProfileConfiguration(CONFIG_GROUP, key);
+            store.unsetRSProfileConfiguration(key);
         } else {
-            store.setRSProfileConfiguration(CONFIG_GROUP, key, value.toString());
+            store.setRSProfileConfiguration(key, value.toString());
         }
     }
 
@@ -262,7 +259,7 @@ public class FarmingPlannerPersistence {
      * @param key one of the flag keys above, such as {@link #SHOW_SKIPPED}
      */
     public void saveFlag(String key, boolean on) {
-        store.setConfiguration(CONFIG_GROUP, key, Boolean.toString(on));
+        store.setConfiguration(key, Boolean.toString(on));
     }
 
     /**
@@ -275,7 +272,7 @@ public class FarmingPlannerPersistence {
      * @param key one of the flag keys above, such as {@link #SHOW_SKIPPED}
      */
     public boolean flag(String key) {
-        String saved = store.getConfiguration(CONFIG_GROUP, key);
+        String saved = store.getConfiguration(key);
         return SHOW_BANKS.equals(key) ? !"false".equalsIgnoreCase(saved) : Boolean.parseBoolean(saved);
     }
 

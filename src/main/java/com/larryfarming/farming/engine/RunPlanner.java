@@ -169,7 +169,7 @@ public final class RunPlanner {
         CapabilityResolver asked = (mayStandHere ? resolver : blind).limitedFor(stop.patchType());
         // A player already standing at the patches has made the run, however long it was.
         if (mayStandHere && state != null && stop.isIn(state.getRegionId())) {
-            asked = asked.limitingWalks(Integer.MAX_VALUE);
+            asked = asked.withLongestWalk(Integer.MAX_VALUE);
         }
         StopPlan routed = routeBy(stop, stop.getTravel(), start, state, reached, asked);
         if (routed != null) {
@@ -178,7 +178,7 @@ public final class RunPlanner {
         // Reachable, but only by a run longer than the player allows. A rung within the limit
         // that wants only a restock names that instead: runes for Catherby Teleport tell the
         // player more than a long fairy ring walk does.
-        if (routeBy(stop, stop.getTravel(), start, state, reached, asked.limitingWalks(Integer.MAX_VALUE)) != null) {
+        if (routeBy(stop, stop.getTravel(), start, state, reached, asked.withLongestWalk(Integer.MAX_VALUE)) != null) {
             String because = "every way here runs longer than " + (asked.getLongestWalk() * 3 + 9) / 10 + " seconds. See Travel";
             for (TravelOption rung : ladderFor(stop.getTravel(), start, state, reached, asked)) {
                 if (asked.gapTo(rung.getRequires(), state) == CapabilityResolver.Gap.RESTOCK) {

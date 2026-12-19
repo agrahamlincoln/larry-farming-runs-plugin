@@ -1,7 +1,6 @@
 package com.larryfarming.persistence;
 
 import com.google.gson.*;
-import com.larryfarming.LarryConfig;
 import com.larryfarming.engine.farming.FarmingTracker;
 import com.larryfarming.engine.farming.FarmingWorldMap;
 import com.larryfarming.model.ItemStack;
@@ -20,8 +19,6 @@ import java.util.*;
  */
 @Slf4j
 public class StatePersistence {
-
-    private static final String CONFIG_GROUP = LarryConfig.GROUP;
 
     private static final String KEY_PLAYER_STATE = "playerState";
     /** {@code PlayerState}'s own field, which a save replaces with {@link #KEY_BANK_HELD}. */
@@ -57,7 +54,7 @@ public class StatePersistence {
 
     /** The current RS profile's saved player state, or null when it has none or it is unreadable. */
     public PlayerState loadPlayerState() {
-        String json = store.getRSProfileConfiguration(CONFIG_GROUP, KEY_PLAYER_STATE);
+        String json = store.getRSProfileConfiguration(KEY_PLAYER_STATE);
         if (json == null || json.isEmpty()) {
             return null;
         }
@@ -125,7 +122,7 @@ public class StatePersistence {
             JsonObject tree = gson.toJsonTree(playerState).getAsJsonObject();
             tree.remove(KEY_BANK);
             tree.add(KEY_BANK_HELD, compactBank(playerState.getBank()));
-            store.setRSProfileConfiguration(CONFIG_GROUP, KEY_PLAYER_STATE, gson.toJson(tree));
+            store.setRSProfileConfiguration(KEY_PLAYER_STATE, gson.toJson(tree));
             lastSaveTime = System.currentTimeMillis();
             dirty = false;
         } catch (RuntimeException e) {
@@ -201,7 +198,7 @@ public class StatePersistence {
         for (long value : values) {
             joined.add(String.valueOf(value));
         }
-        store.setRSProfileConfiguration(CONFIG_GROUP, key, joined.toString());
+        store.setRSProfileConfiguration(key, joined.toString());
     }
 
     /**
@@ -209,7 +206,7 @@ public class StatePersistence {
      * unset, malformed, or not as many as {@code absent} holds.
      */
     private long[] numbers(String key, long... absent) {
-        String stored = store.getRSProfileConfiguration(CONFIG_GROUP, key);
+        String stored = store.getRSProfileConfiguration(key);
         String[] parts = stored == null ? new String[0] : stored.split(":");
         if (parts.length != absent.length) {
             return absent;

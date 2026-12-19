@@ -54,6 +54,13 @@ public final class FarmingKeys {
     /** Each run's switch to wait for its {@link Preset#WAIT_LEVELS} level. Booleans. */
     public static final Map<RunId, String> LEVEL_WAITS = Map.of(RunId.HERB, "herbRunsWaitForLevel",
             RunId.CORAL, "coralWaitsForLevel");
+    /**
+     * Each run's switch to pay the farmers to protect what it plants. Booleans. The herb run's
+     * covers its allotments, bushes and cactus.
+     */
+    public static final Map<RunId, String> PAYS = Map.of(RunId.REGULAR_TREE, "treeRunPays", RunId.FRUIT_TREE, "fruitTreeRunPays",
+            RunId.HARDWOOD, "hardwoodRunPays", RunId.CALQUAT, "calquatRunPays", RunId.HERB, "herbRunPays",
+            RunId.SEAWEED, "seaweedRunPays", RunId.CORAL, "coralRunPays");
 
     // The compost thresholds hold whole numbers.
     public static final String MAKE_COMPOST_BELOW = "makeCompostBelow";
@@ -86,7 +93,7 @@ public final class FarmingKeys {
     private static Map<Crop, String> cropKeys() {
         Map<Crop, String> keys = new EnumMap<>(Crop.class);
         Set<String> seen = new HashSet<>();
-        for (Tables.Row row : Tables.read("/com/larryfarming/crop-data.tsv", 16)) {
+        for (Tables.Row row : Tables.read("/com/larryfarming/crop-data.tsv", 23)) {
             String key = row.text(13);
             if (key.isEmpty()) {
                 continue;
@@ -116,7 +123,7 @@ public final class FarmingKeys {
 
     /**
      * The stops table's pick lines, each under the site it picks for: the pick's key, the
-     * For compost key or - for a patch with no bin, the farm, the picker's title, and the crop
+     * "For compost" key or - for a patch with no bin, the farm, the picker's title, and the crop
      * switches read while the pick is unsaved.
      */
     private static Map<String, PatchPick> picks(List<Tables.Row> stops) {
@@ -149,6 +156,7 @@ public final class FarmingKeys {
         }
         all.addAll(SITES);
         all.addAll(LEVEL_WAITS.values());
+        all.addAll(PAYS.values());
         for (PatchPick pick : PICKS.values()) {
             all.add(pick.getKey());
             if (pick.getCompostKey() != null) {

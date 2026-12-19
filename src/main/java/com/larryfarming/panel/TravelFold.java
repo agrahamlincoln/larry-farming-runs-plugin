@@ -2,10 +2,7 @@ package com.larryfarming.panel;
 
 import com.larryfarming.snapshot.FarmingAdvice;
 import com.larryfarming.snapshot.FarmingSettingGroup;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.function.BiConsumer;
 
 /**

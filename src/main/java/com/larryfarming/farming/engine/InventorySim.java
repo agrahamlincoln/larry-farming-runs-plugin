@@ -2,7 +2,6 @@ package com.larryfarming.farming.engine;
 
 import com.larryfarming.engine.SeedBox;
 import com.larryfarming.engine.farming.Crop;
-import com.larryfarming.engine.farming.PatchType;
 import com.larryfarming.farming.model.*;
 import java.util.*;
 import lombok.*;
@@ -116,10 +115,10 @@ public final class InventorySim {
         /** Distinct kinds of thing picked here. One slot each, once noted. */
         private final Set<Crop> produce;
         /**
-         * Patch types paid for here. One slot per kind of payment, since a farmer takes a
-         * noted one. Never herbs or flowers, which no farmer will protect.
+         * The fee items paid to farmers here, by item id. One slot each, since a farmer takes
+         * a noted one, held until the leg's last stop to pay with it.
          */
-        private final Set<PatchType> protections;
+        private final Set<Integer> protections;
         @Getter(AccessLevel.NONE)
         private final int bankTiles;
         @Getter(AccessLevel.NONE)
@@ -153,7 +152,7 @@ public final class InventorySim {
          *                      spends one
          */
         public Demand(Arrival at, Set<Crop> seeds, int saplings, Set<Crop> produce,
-                Set<PatchType> protections, int bankTiles, boolean bankUpstairs, Bank bank,
+                Set<Integer> protections, int bankTiles, boolean bankUpstairs, Bank bank,
                 Set<Integer> tools, Set<Integer> travel, Set<Integer> spentOnTheWay) {
             this.tools = copyOf(tools);
             this.travel = copyOf(travel);
@@ -467,13 +466,12 @@ public final class InventorySim {
         // turn that setting off and nothing reports it. Assuming the pots gone would plan
         // legs that overflow in the field; assuming they stay costs at most a spare bank stop.
         Set<Crop> seedsLeft = EnumSet.noneOf(Crop.class);
-        Set<PatchType> paymentsLeft = EnumSet.noneOf(PatchType.class);
         int saplings = 0;
         for (int i = from; i <= to; i++) {
             seedsLeft.addAll(stops.get(i).getSeeds());
-            paymentsLeft.addAll(stops.get(i).getProtections());
             saplings += stops.get(i).getSaplings();
         }
+        Set<Integer> paymentsLeft = paymentsFrom(stops, from, to);
 
         List<Integer> itemsGoneAt = itemsGoneAt(stops, to);
         Set<Crop> picked = EnumSet.noneOf(Crop.class);
@@ -491,9 +489,18 @@ public final class InventorySim {
 
             // Spent on the way out. Nothing below raises the total, so the peak is not re-read.
             seedsLeft.removeAll(stop.getSeeds());
-            paymentsLeft.removeAll(stop.getProtections());
+            paymentsLeft = paymentsFrom(stops, i + 1, to);
         }
         return peak;
+    }
+
+    /** The fee items paid from stop {@code from} to stop {@code to}: a stack stays until its last fee. */
+    private static Set<Integer> paymentsFrom(List<Demand> stops, int from, int to) {
+        Set<Integer> fees = new HashSet<>();
+        for (int i = from; i <= to; i++) {
+            fees.addAll(stops.get(i).getProtections());
+        }
+        return fees;
     }
 
     /**
@@ -577,35 +584,26 @@ public final class InventorySim {
      * <p>Not gated on how full the bag is. These rows are offers: banking is convenient when
      * passing, and the player judges whether to take one.
      *
-     * <p>Only banks the trip genuinely walks past are offered; see {@link #offeredHere}.
+     * <p>Only banks the trip genuinely walks past are offered. A measured route is judged on
+     * its walked tiles, the floor change included, against {@link #OFFERED_WITHIN_TILES}.
+     * Offering a bank needs the figure, not the grade: the {@code FAR} grade spans banks on the
+     * way and banks that are an errand, and choosing where the trip breaks can work in grades.
+     * An unmeasured bank is offered only when the arrival's constant says it is on the way,
+     * because that constant grades the whole arrival.
+     *
+     * <p>This narrows only what is <em>offered</em>. A forced break still uses
+     * {@link #latestBankIn}, which may pick a real detour.
      */
     private static List<Opportunity> passableBanksIn(List<Demand> stops, int from, int to) {
         List<Opportunity> passed = new ArrayList<>();
         for (int i = from + 1; i <= to; i++) {
             Demand stop = stops.get(i);
-            if (offeredHere(stop)) {
+            if (stop.isBankMeasured() ? Arrival.BankProximity.costInTiles(stop.bankTiles, stop.bankUpstairs) <= OFFERED_WITHIN_TILES
+                    : stop.getBank().onTheWay()) {
                 passed.add(new Opportunity(i, stop.isBankMeasured() ? stop.getBank() : null, stop.getBankPlace()));
             }
         }
         return List.copyOf(passed);
-    }
-
-    /**
-     * Whether this arrival's bank is worth putting a row in front of the player.
-     *
-     * <p>A measured route is judged on its walked tiles, the floor change included, against
-     * {@link #OFFERED_WITHIN_TILES}. Offering a bank needs the figure, not the grade: the
-     * {@code FAR} grade spans banks on the way and banks that are an errand, and choosing
-     * where the trip breaks can work in grades. An unmeasured bank is offered only when the
-     * arrival's constant says it is on the way, because that constant grades the whole
-     * arrival.
-     *
-     * <p>This narrows only what is <em>offered</em>. A forced break still uses
-     * {@link #latestBankIn}, which may pick a real detour.
-     */
-    private static boolean offeredHere(Demand stop) {
-        return stop.isBankMeasured() ? Arrival.BankProximity.costInTiles(stop.bankTiles, stop.bankUpstairs) <= OFFERED_WITHIN_TILES
-                : stop.getBank().onTheWay();
     }
 
     /**

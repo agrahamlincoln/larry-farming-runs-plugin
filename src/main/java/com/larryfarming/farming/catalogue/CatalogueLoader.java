@@ -112,7 +112,7 @@ final class CatalogueLoader {
         private Tables.Row attributes;
         private final List<PatchAttributes.BonusTier> yieldTiers = new ArrayList<>();
         private final List<PatchAttributes.BonusTier> xpTiers = new ArrayList<>();
-        private SeedPolicy.DiaryOverride claim;
+        private Crop claim;
         private Tables.Row siteSwitch;
         private boolean picked;
 
@@ -180,7 +180,7 @@ final class CatalogueLoader {
                     break;
                 case "attributes":
                     openSite(row);
-                    attributes = row.requireWidth(7);
+                    attributes = row.requireWidth(8);
                     break;
                 case "yieldTier":
                 case "xpTier":
@@ -193,8 +193,7 @@ final class CatalogueLoader {
                     break;
                 case "claim":
                     openSite(row);
-                    claim = new SeedPolicy.DiaryOverride(row.requireWidth(5).text(1), row.text(2),
-                            PatchRef.named(row.text(3)), row.constant(Crop.class, 4));
+                    claim = row.requireWidth(2).constant(Crop.class, 1);
                     break;
 
                 // --- A stop, one RunStop.Builder call a line ------------------------
@@ -337,7 +336,7 @@ final class CatalogueLoader {
             }
             PatchAttributes.Entry entry = attributes == null ? null : new PatchAttributes.Entry(attributes.flag(1, "immune"),
                             attributes.optionalText(2), attributes.optionalText(3), attributes.optionalText(4), List.copyOf(yieldTiers),
-                            List.copyOf(xpTiers), attributes.flag(5, "easy"), attributes.flag(6, "reserved"));
+                            List.copyOf(xpTiers), attributes.flag(5, "easy"), attributes.flag(6, "reserved"), attributes.flag(7, "nofarmer"));
             try {
                 sites.add(new Site(siteKey, family, siteStops, entry, claim, siteSwitch == null ? null : siteSwitch.text(1),
                         siteSwitch == null ? null : siteSwitch.text(2)));

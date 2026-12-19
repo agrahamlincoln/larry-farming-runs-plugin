@@ -167,7 +167,7 @@ public enum Arrival {
          *
          * <p>For a bank with no figure, where the grade is all there is. {@link #FAR} spans
          * twenty-five to ninety tiles, so it could mean either end. A measured route is
-         * judged on its tiles instead; see {@code InventorySim.offeredHere}.
+         * judged on its tiles instead; see {@code InventorySim.passableBanksIn}.
          */
         public boolean onTheWay() {
             return this == AT_ARRIVAL || this == SHORT_WALK;
