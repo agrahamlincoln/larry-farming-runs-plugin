@@ -1,26 +1,13 @@
 package com.larryfarming.farming.engine;
 
 import com.larryfarming.engine.ItemCounts;
-import com.larryfarming.engine.farming.Crop;
-import com.larryfarming.engine.farming.CropState;
-import com.larryfarming.engine.farming.PatchPrediction;
-import com.larryfarming.engine.farming.PatchType;
+import com.larryfarming.engine.farming.*;
 import com.larryfarming.farming.catalogue.CropData;
 import com.larryfarming.farming.catalogue.FarmingCatalogue;
-import com.larryfarming.farming.catalogue.PatchAttributes;
-import com.larryfarming.farming.model.FarmingRun;
-import com.larryfarming.farming.model.PatchRef;
-import com.larryfarming.farming.model.RunId;
-import com.larryfarming.farming.model.RunStop;
+import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.FarmingPlantAdvice;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -250,10 +237,9 @@ public final class Protection {
         }
     }
 
-    /** Whether a farmer here takes a fee from this player: a run pays for the patch, it has a farmer, and disease can touch it. */
+    /** Whether a gardener here takes a fee from this player: a run pays for the patch, it has a gardener, and disease can touch it. */
     private static boolean protectable(RunStop stop, PlayerState state) {
-        PatchAttributes.Entry patch = PatchAttributes.of(stop.primaryPatch());
-        return boxFor(stop.patchType()) != null && (patch == null || !patch.isNoFarmer())
+        return boxFor(stop.patchType()) != null && !stop.primaryPatch().resolve().getGardener().isEmpty()
                 && !PatchPriority.diseaseFree(stop.primaryPatch(), state);
     }
 }

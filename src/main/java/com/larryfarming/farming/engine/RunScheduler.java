@@ -91,28 +91,15 @@ public final class RunScheduler {
             statuses.add(statusOf(choice.getRun(), state, given, choice.getPlans(), resolver, nowEpochSec));
         }
         FarmingPreferences prefs = given.getPreferences();
-        statuses.sort(Comparator.comparingInt(status -> rankOf(status, prefs)));
+        // Due runs first, then everything waiting, then the unseen, then the locked, last
+        // because the player can do nothing about them on the run today. Within a group, the
+        // player's run priority decides.
+        statuses.sort(Comparator.comparingInt(status -> {
+            RunStatus verdict = RunStatus.valueOf(status.getStatus());
+            return prefs.priorityOf(RunId.valueOf(status.getRunId()))
+                    + (verdict == RunStatus.DUE ? 0 : verdict == RunStatus.PENDING ? 100 : verdict == RunStatus.UNSEEN ? 200 : 300);
+        }));
         return statuses;
-    }
-
-    /**
-     * Due runs first in priority order, then everything waiting in the order it will come
-     * ready, then the unseen, then the locked, last because the player can do nothing about
-     * them on the run today. Within a group, the player's run priority decides.
-     */
-    private static int rankOf(FarmingRunStatus status, FarmingPreferences prefs) {
-        RunStatus state = RunStatus.valueOf(status.getStatus());
-        int priority = prefs.priorityOf(RunId.valueOf(status.getRunId()));
-        switch (state) {
-            case DUE:
-                return priority;
-            case PENDING:
-                return 100 + priority;
-            case UNSEEN:
-                return 200 + priority;
-            default:
-                return 300 + priority;
-        }
     }
 
     private static FarmingRunStatus statusOf(FarmingRun run, PlayerState state,
@@ -163,8 +150,13 @@ public final class RunScheduler {
         // observation records where they have actually been. A route proper never seen is
         // nothing to be halfway round, however fresh an extra.
         Tally extras = walkPatches(run, plans, inputs, state, true);
+        // A planting still owed a fee counts on its own: the run's last planting takes it out
+        // of DUE before the gardener is paid. It needs no recency of its own. A fee is owed
+        // only for a crop seen going in this session, and only while the player stands at
+        // its farm with the fee in the bag, which is when the stop's row is kept too.
         boolean unfinished = tally.seen > 0 && extras.actionable > 0
-                && seenThisTrip(Math.max(tally.lastSeen, extras.lastSeen), nowEpochSec);
+                && seenThisTrip(Math.max(tally.lastSeen, extras.lastSeen), nowEpochSec)
+                || run.getStops().stream().anyMatch(stop -> Protection.owesAt(stop, inputs, state));
 
         // Waiting for every patch, one still growing holds the run back. Only a growing
         // crop can: an unseen patch and a seedless empty one have nothing to wait for, so

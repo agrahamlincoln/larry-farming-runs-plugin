@@ -3,7 +3,7 @@ package com.larryfarming;
 import net.runelite.client.config.*;
 
 /**
- * The plugin's one settings-page item. The farming settings live in the same group, under the
+ * The plugin's settings-page items. The farming settings live in the same group, under the
  * keys in {@link com.larryfarming.farming.model.FarmingKeys}, but the side panel edits them
  * and none is declared here: an unsaved key reads as the preset's value.
  */
@@ -20,6 +20,17 @@ public interface LarryConfig extends Config
 		position = 1
 	)
 	default boolean showFarmingAdvisor()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "shortestPath",
+		name = "Show the Way with Shortest Path",
+		description = "Once you have packed for a run, draw the way to each stop with the Shortest Path plugin. Needs Shortest Path installed.",
+		position = 2
+	)
+	default boolean shortestPath()
 	{
 		return true;
 	}

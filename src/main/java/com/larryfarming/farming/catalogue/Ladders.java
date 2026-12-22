@@ -24,18 +24,10 @@ final class Ladders {
 
     /** The ladder ranked, each rung leaning on one of these approaches kept in its place. */
     static List<TravelOption> ranked(List<TravelOption> ladder, Collection<Approach> approaches) {
-        return List.copyOf(RungOrder.rank(ladder, new RungOrder.Figures() {
-            @Override
-            public int walk(int rung) {
-                TravelOption option = ladder.get(rung);
-                return option.hasWalkFigure() && approaches.stream().anyMatch(approach -> option.getRequires().contains(approach.getWay()))
-                        ? TravelOption.UNMEASURED : option.getWalk();
-            }
-
-            @Override
-            public TravelOption.Cost cost(int rung) {
-                return ladder.get(rung).getCost();
-            }
-        }));
+        return List.copyOf(RungOrder.rank(ladder, rung -> {
+            TravelOption option = ladder.get(rung);
+            return option.hasWalkFigure() && approaches.stream().anyMatch(approach -> option.getRequires().contains(approach.getWay()))
+                    ? TravelOption.UNMEASURED : option.getWalk();
+        }, rung -> ladder.get(rung).getCost()));
     }
 }

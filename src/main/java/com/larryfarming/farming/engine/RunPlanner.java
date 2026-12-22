@@ -156,7 +156,7 @@ public final class RunPlanner {
             if (access.getState() == CapabilityState.LACK) {
                 // The gate's own words, unprefixed: the heading already says "no way in".
                 return new StopPlan(stop, StopPlan.Outcome.UNREACHABLE, null, CapabilityState.LACK, access.getBecause(),
-                        FarmingSkipReason.NO_ROUTE, 0L, Collections.emptySet(), null);
+                        FarmingSkipReason.NO_ROUTE, 0L, Collections.emptySet(), null, null);
             }
         }
         // Position answers only for the stop the player is heading to. A route that is free
@@ -187,7 +187,7 @@ public final class RunPlanner {
                 }
             }
             return new StopPlan(stop, StopPlan.Outcome.SKIP, null, CapabilityState.LACK, because,
-                    FarmingSkipReason.NOT_WORTH_TRIP, 0L, Collections.emptySet(), null);
+                    FarmingSkipReason.NOT_WORTH_TRIP, 0L, Collections.emptySet(), null, null);
         }
         // No route yet where the one rung that might hold states an account fact not read
         // yet. Its confidence is UNKNOWN, not LACK: the rung may well hold once the fact is
@@ -195,10 +195,37 @@ public final class RunPlanner {
         for (TravelOption option : stop.getTravel()) {
             if (option.isCertainOnly() && asked.evaluate(option.getRequires(), state, reached) == CapabilityState.UNKNOWN) {
                 return new StopPlan(stop, StopPlan.Outcome.UNROUTED, null, CapabilityState.UNKNOWN, unreadFact(option, state, asked),
-                        FarmingSkipReason.NO_ROUTE_LISTED, 0L, Collections.emptySet(), null);
+                        FarmingSkipReason.NO_ROUTE_LISTED, 0L, Collections.emptySet(), null, null);
             }
         }
-        return giveUp(stop, state, asked);
+        // What the chain says to do when the player has none of the routes. The three
+        // terminals mean different things. "Drop it" means the patch is reachable but not worth
+        // the walk. "No alternative" means the stop is shut. No terminal means the chain gives
+        // no advice, which says nothing about the patch. All three carry the bare shortfall,
+        // and the heading is written from FarmingSkipReason.
+        //
+        // Lost for want of a ring when a ring rung would reach the stop but for a way to stand
+        // at a ring. Not when the network itself is shut (Fairytale II, or no staff): that
+        // rung reads LACK even with the approach granted, so its own reason stands.
+        boolean noRing = withAwayToAring(stop, state, asked) != CapabilityState.LACK;
+        String shortfall = noRing ? NO_RING_BECAUSE : shortfallOf(stop, state, asked);
+        StopPlan.Outcome outcome;
+        FarmingSkipReason reason;
+        switch (stop.getTerminal()) {
+            case SKIP_PATCH:
+                outcome = StopPlan.Outcome.SKIP;
+                reason = FarmingSkipReason.NOT_WORTH_TRIP;
+                break;
+            case NO_ALTERNATIVE:
+                outcome = StopPlan.Outcome.UNREACHABLE;
+                reason = FarmingSkipReason.NO_ROUTE;
+                break;
+            default:
+                outcome = StopPlan.Outcome.UNROUTED;
+                reason = FarmingSkipReason.NO_ROUTE_LISTED;
+        }
+        return new StopPlan(stop, outcome, null, CapabilityState.LACK, shortfall,
+                noRing ? FarmingSkipReason.NO_FAIRY_RING_ROUTE : reason, 0L, Collections.emptySet(), null, null);
     }
 
     /**
@@ -223,8 +250,9 @@ public final class RunPlanner {
      *
      * <p>A stop's chain ranks routes by their cost to reach <em>that</em> patch. Where an
      * arrival's patches are far apart, the best route to one is the worst to the other, so
-     * {@code Arrivals} carries a third chain ranked for the pair. The plan comes back on
-     * the lead stop; only the rung, the sentence and the teleport are the arrival's.
+     * {@code FarmingCatalogue.combinedRoute} gives a third chain ranked for the pair. The
+     * plan comes back on the lead stop; only the rung, the sentence and the teleport are the
+     * arrival's.
      *
      * <p>The walk limit is the loosest among the runs of the patches {@code worked}: the
      * player allows that walk for one of them, and the visit serves them all.
@@ -307,17 +335,7 @@ public final class RunPlanner {
         if (kept.size() < 2) {
             return kept;
         }
-        return RungOrder.rank(kept, new RungOrder.Figures() {
-            @Override
-            public int walk(int rung) {
-                return walks.get(rung);
-            }
-
-            @Override
-            public TravelOption.Cost cost(int rung) {
-                return costs.get(rung);
-            }
-        });
+        return RungOrder.rank(kept, walks::get, costs::get);
     }
 
     /** The resolver every stop is asked with, before position is withheld. */
@@ -408,7 +426,7 @@ public final class RunPlanner {
         boolean alreadyThere = arriving != null && means == null && arriving.getState() == CapabilityState.HAVE;
         return new StopPlan(stop, StopPlan.Outcome.VISIT, option, confidence,
                 sayWhatItLeansOn(option.instructionFor(means, alreadyThere), option, reached),
-                null, 0L, asked.reliedOn(option.getRequires(), state, reached), means);
+                null, 0L, asked.reliedOn(option.getRequires(), state, reached), means, null);
     }
 
     /**
@@ -444,39 +462,6 @@ public final class RunPlanner {
             return because.contains(name) ? because + ", if you stopped there" : because + ", if you stopped at the " + name + " patch";
         }
         return because;
-    }
-
-    /**
-     * What the chain says to do when the player has none of the routes.
-     *
-     * <p>The three terminals mean different things. "Drop it" means the patch is reachable
-     * but not worth the walk. "No alternative" means the stop is shut. No terminal means
-     * the chain gives no advice, which says nothing about the patch. All three carry the
-     * bare shortfall, and the heading is written from {@link FarmingSkipReason}.
-     */
-    private StopPlan giveUp(RunStop stop, PlayerState state, CapabilityResolver asked) {
-        // Lost for want of a ring when a ring rung would reach the stop but for a way to stand
-        // at a ring. Not when the network itself is shut (Fairytale II, or no staff): that
-        // rung reads LACK even with the approach granted, so its own reason stands.
-        boolean noRing = withAwayToAring(stop, state, asked) != CapabilityState.LACK;
-        String shortfall = noRing ? NO_RING_BECAUSE : shortfallOf(stop, state, asked);
-        StopPlan.Outcome outcome;
-        FarmingSkipReason reason;
-        switch (stop.getTerminal()) {
-            case SKIP_PATCH:
-                outcome = StopPlan.Outcome.SKIP;
-                reason = FarmingSkipReason.NOT_WORTH_TRIP;
-                break;
-            case NO_ALTERNATIVE:
-                outcome = StopPlan.Outcome.UNREACHABLE;
-                reason = FarmingSkipReason.NO_ROUTE;
-                break;
-            default:
-                outcome = StopPlan.Outcome.UNROUTED;
-                reason = FarmingSkipReason.NO_ROUTE_LISTED;
-        }
-        return new StopPlan(stop, outcome, null, CapabilityState.LACK, shortfall,
-                noRing ? FarmingSkipReason.NO_FAIRY_RING_ROUTE : reason, 0L, Collections.emptySet(), null);
     }
 
     private static final String NO_RING_BECAUSE = "nothing you own and have switched on reaches a fairy ring. " + "See Travel";

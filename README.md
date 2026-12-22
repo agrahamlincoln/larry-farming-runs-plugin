@@ -35,13 +35,16 @@ He learns your teleports and unlocks as you play, so there's nothing to set up.
 - Each stop names its teleport and the way from the landing to the patch.
 - Each stop lists the work waiting there (harvest, check a tree, chop one down) and what to plant.
 - Finished stops drop off, and the next stop moves to the top in gold.
+- With the Shortest Path plugin installed, Shortest Path draws the way to each stop once you
+  have packed for a run. You can turn this off in Larry's settings.
 
 ## When the haul won't fit
 
 <img src="images/later-banks.png" width="235" alt="What to withdraw at each bank on the way"> <img src="images/bank-stop.png" width="235" alt="A bank stop in the route">
 
 - Larry plans bank stops when the run needs more than one inventory.
-- Each bank stop says what to withdraw there and how far out of the way it is.
+- Each bank stop says what to withdraw there. Where Larry knows the walk, it also says whether
+  the bank is on the way, a short detour or a long one.
 
 ## Nothing due?
 
@@ -72,10 +75,6 @@ as which runs to do. One button puts them all back to the default route.
 3. Pack what the carry list asks for.
 4. Follow the next stop.
 
-## Planned
-
-Handing the next stop to Shortest Path.
-
 ## Credits
 
 - Larry's default settings follow the farming route in the
@@ -89,7 +88,7 @@ Handing the next stop to Shortest Path.
 - **The [Old School RuneScape Wiki](https://oldschool.runescape.wiki/)**, for item, patch and
   teleport facts.
 - The [Shortest Path](https://github.com/Skretzo/shortest-path) plugin, whose transport tables
-  helped place teleport landing tiles.
+  helped place teleport landing tiles, and whose bank table supplies the bank tiles.
 
 Licenses and full attributions: [NOTICE](NOTICE). Larry is BSD 2-Clause ([LICENSE](LICENSE)).
 

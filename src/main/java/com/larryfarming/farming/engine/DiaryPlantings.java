@@ -40,11 +40,7 @@ final class DiaryPlantings {
 
     /** The crops kept for a claim's patch, which every other patch goes without. */
     static Set<Crop> withheld(PlayerState state, FarmingPreferences prefs) {
-        Set<Crop> withheld = EnumSet.noneOf(Crop.class);
-        for (SeedPolicy.Claim claim : inForce(state, prefs)) {
-            withheld.add(claim.getCrop());
-        }
-        return withheld;
+        return inForce(state, prefs).stream().map(SeedPolicy.Claim::getCrop).collect(Collectors.toSet());
     }
 
     /**

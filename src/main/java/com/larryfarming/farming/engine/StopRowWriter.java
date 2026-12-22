@@ -110,17 +110,22 @@ final class StopRowWriter {
         // The bin first: emptying it stocks the bucket for the patches here, and a full bin
         // closed at once starts rotting sooner.
         actions.addAll(0, bin.getLines());
-        // One entry per fee item across the farm's patches. The fees claim the trip's stock in
-        // the same order Protection.over gives the bag and the packing list, so the line and
-        // the packed fee always match.
-        Map<Integer, Protection.Fee> paid = new LinkedHashMap<>();
+        // Fees paid are one entry per gardener and fee item; fees short are one per fee item
+        // across the farm's patches. The fees claim the trip's stock in the same order
+        // Protection.over gives the bag and the packing list, so the line and the packed fee
+        // always match.
+        // Paid by the gardener who takes it: one farm can have two, as Catherby's allotments
+        // and fruit tree do.
+        Map<String, Map<Integer, Protection.Fee>> paid = new LinkedHashMap<>();
         Map<Integer, Protection.Fee> unpaid = new LinkedHashMap<>();
         if (visiting) {
             for (int index : group) {
                 StopPlan plan = plans.get(index);
                 if (plan.isVisit()) {
                     Protection.AtStop paying = fees.pay(plan.getStop(), cropFor.get(index));
-                    paying.getPaid().forEach(fee -> paid.merge(fee.getCrop().getFeeItemId(), fee, Protection.Fee::plus));
+                    Map<Integer, Protection.Fee> toGardener = paid.computeIfAbsent(plan.getStop().primaryPatch().resolve().getGardener(),
+                            gardener -> new LinkedHashMap<>());
+                    paying.getPaid().forEach(fee -> toGardener.merge(fee.getCrop().getFeeItemId(), fee, Protection.Fee::plus));
                     paying.getUnpaid().forEach(fee -> unpaid.merge(fee.getCrop().getFeeItemId(), fee, Protection.Fee::plus));
                 }
             }
@@ -170,6 +175,8 @@ final class StopRowWriter {
 
         // The place this route's teleport lands at, or null for a route written as an item.
         Destination landing = travel.isVisit() && travel.getRoute() != null ? travel.getRoute().getDestination() : null;
+        // An extra visited at a skipped arrival is worked only in passing, so no way leads there.
+        List<StopPlan> worked = visiting ? visitsIn(group, plans) : List.of();
         return FarmingStopAdvice.builder().patchName(nameOfGroup()).arrival(lead.getStop().getArrival().name()).outcome(outcome)
                 // The planner's composed sentence. A destination-named rung stores only its
                 // tail ("then run east"); the teleport clause is added at planning time.
@@ -181,10 +188,13 @@ final class StopRowWriter {
                 .readyAtEpochSec(lead.getReadyAtEpochSec()).uncertain(uncertain)
                 .plants(plants).setAside(setAside).travelItemId(travelItemOf(travel)).travelSpriteId(travelSpriteOf(travel))
                 .landing(landing == null ? null : landing.name()).note(note).assumption(visiting ? assumptionAt() : "")
-                .payment(feeLine("Pay the farmer: ", paid)).unprotected(feeLine("Not protected: needs ", unpaid)).build();
+                .payment(paid.entrySet().stream().filter(gardener -> !gardener.getValue().isEmpty())
+                        .map(gardener -> feeLine("Pay " + gardener.getKey() + ": ", gardener.getValue())).collect(Collectors.joining("; "))).unprotected(feeLine("Not protected: needs ", unpaid))
+                .targets(worked.stream().flatMap(plan -> plan.getStop().getPatches().stream())
+                        .map(patch -> patch.resolve().getStand()).distinct().collect(Collectors.toList())).build();
     }
 
-    /** "Pay the farmer: coconut ×25, papaya fruit ×15", or empty for no fee. */
+    /** "Pay Heskel: coconut ×25", or empty for no fee. */
     private static String feeLine(String lead, Map<Integer, Protection.Fee> fees) {
         return fees.isEmpty() ? "" : lead + fees.values().stream().map(Protection.Fee::inSentence).collect(Collectors.joining(", "));
     }

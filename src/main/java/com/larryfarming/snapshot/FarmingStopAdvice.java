@@ -3,6 +3,7 @@ package com.larryfarming.snapshot;
 import java.util.List;
 import lombok.Builder;
 import lombok.Value;
+import net.runelite.api.coords.WorldPoint;
 
 /**
  * One line of a farming walkthrough: where to go, and how to get there or why not to.
@@ -43,26 +44,28 @@ public class FarmingStopAdvice {
         /** A place with patches at it. */
         PATCH,
         /**
-         * The bank stop the trip most recommends, placed by {@code InventorySim} where the
-         * bag gets tightest for this player's load.
+         * A bank the trip stops at: the one {@code InventorySim} places where the bag gets
+         * tightest for this player's load, or, partway round, a bank the trip passes that
+         * holds something the stops after it want.
          *
-         * <p><b>Recommended, not required.</b> The tool leprechaun at every patch notes
-         * produce, so a farm run's bag never truly fills. This and {@link #BANK_OPTIONAL}
-         * sit on one scale of recommendation, so neither is worded as an order.
+         * <p>The first is recommended, not required: the tool leprechaun at every patch notes
+         * produce, so a farm run's bag never truly fills. It and {@link #BANK_OPTIONAL} sit on
+         * one scale of recommendation, so neither is worded as an order.
          */
         BANK,
         /**
-         * A bank the trip walks past that the planner graded but did not pick. Shown so the
-         * player can choose to unload early. Drawn quieter than a {@link #BANK} so the
-         * recommended stop stays findable.
+         * A bank the trip walks past that the planner graded but did not pick, with nothing
+         * the player set off without. Shown so the player can choose to unload early. Drawn
+         * quieter than a {@link #BANK} so the recommended stop stays findable.
          */
         BANK_OPTIONAL,
         /**
          * The bank the player is already standing at, and what to take out of it. Partway
-         * round a trip, the next bank they open, whichever that is.
+         * round a trip, the next bank they open: while it lists something to take out it is
+         * named, with its tiles, where a bank is known for it.
          *
-         * <p>Not a journey, so it takes no number in the sequence and does not count toward
-         * the header's stop tally. Otherwise drawn like a {@link #BANK}: the same margin mark,
+         * <p>It takes no number in the sequence and does not count toward the header's stop
+         * tally, even where it is named. Otherwise drawn like a {@link #BANK}: the same margin mark,
          * the same white heading, and never hidden by the offered-banks switch.
          */
         BANK_START,
@@ -236,8 +239,8 @@ public class FarmingStopAdvice {
     String leprechaun = "";
 
     /**
-     * The fees to pay the farmer here once the planting is in, since the farmer protects
-     * what has gone in: "Pay the farmer: coconut ×25". Empty when nothing is paid here.
+     * The fees to pay the gardeners here once the planting is in: "Pay Heskel: coconut ×25",
+     * with "; " between two gardeners. Empty when nothing is paid here.
      */
     @Builder.Default
     String payment = "";
@@ -249,4 +252,12 @@ public class FarmingStopAdvice {
      */
     @Builder.Default
     String unprotected = "";
+
+    /**
+     * The tiles for Shortest Path to walk to: beside the patches worked here, or in front of
+     * the bank on a row that sends the player to a known bank: a {@link Kind#BANK}, or the
+     * starting row partway round while it lists something to take out. Empty on any other row.
+     */
+    @Builder.Default
+    List<WorldPoint> targets = List.of();
 }

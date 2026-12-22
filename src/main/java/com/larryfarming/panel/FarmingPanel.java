@@ -2,6 +2,7 @@ package com.larryfarming.panel;
 
 import com.larryfarming.farming.engine.CropNames;
 import com.larryfarming.snapshot.*;
+import com.larryfarming.snapshot.FarmingStopAdvice.Kind;
 import com.larryfarming.snapshot.FarmingStopAdvice.Outcome;
 import java.awt.*;
 import java.time.Instant;
@@ -53,9 +54,9 @@ public class FarmingPanel extends StretchPanel
 	static final Color COLOR_DUE = new Color(255, 200, 50);
 
 	/**
-	 * The packing list's heading, shown only before the trip. Partway round, the bank row
-	 * "Bank first" lists what is still missing, and "Next time you bank" what to put back,
-	 * instead.
+	 * The packing list's heading, shown only before the trip. Partway round, the starting bank
+	 * row lists what is still missing, headed by the bank to use or "Bank first", and "Next
+	 * time you bank" what to put back, instead.
 	 */
 	private static final String CARRY_HEADING = "Take with you";
 
@@ -550,7 +551,7 @@ public class FarmingPanel extends StretchPanel
 		// while patches are set aside.
 		showSkippedBox.setText("Show " + (foldedStops + foldedPatches) + " skipped");
 		// The optional banks still ahead. Recommended bank stops are always drawn.
-		int banks = countFrom(advice, from, stop -> stop.getKind() == FarmingStopAdvice.Kind.BANK_OPTIONAL);
+		int banks = countFrom(advice, from, stop -> stop.getKind() == Kind.BANK_OPTIONAL);
 
 		boolean suggesting = showNote(respawnNote, advice.getRespawnAction());
 		boolean untickedSeeds = showNote(herbNote, advice.getHerbNote());
@@ -633,18 +634,18 @@ public class FarmingPanel extends StretchPanel
 				number++;
 			}
 			// The starting bank row stays: it names what to fetch at the next bank opened.
-			if (index < from && stop.getKind() != FarmingStopAdvice.Kind.BANK_START)
+			if (index < from && stop.getKind() != Kind.BANK_START)
 			{
 				continue;
 			}
-			if (stop.getKind() == FarmingStopAdvice.Kind.BANK_OPTIONAL)
+			if (stop.getKind() == Kind.BANK_OPTIONAL)
 			{
 				if (!drawBanks)
 				{
 					continue;
 				}
 			}
-			else if (stop.getKind() == FarmingStopAdvice.Kind.BANK_START)
+			else if (stop.getKind() == Kind.BANK_START)
 			{
 				// Before the trip, the packing grid above already lists what to withdraw.
 				if (phase == Phase.PACKING)
@@ -659,7 +660,7 @@ public class FarmingPanel extends StretchPanel
 			JPanel row = buildStopRow(stop, number, icons, drawSkipped);
 			// Partway round, a starting row with something to fetch is fetched before the next
 			// stop, so it sits above that stop's card rather than among the stops after it.
-			if (stop.getKind() == FarmingStopAdvice.Kind.BANK_START && !haveNow && !stop.getWithdraw().isEmpty())
+			if (stop.getKind() == Kind.BANK_START && !haveNow && !stop.getWithdraw().isEmpty())
 			{
 				nowContainer.add(sized(row, width));
 				continue;
@@ -705,8 +706,8 @@ public class FarmingPanel extends StretchPanel
 		{
 			for (FarmingStopAdvice stop : stops)
 			{
-				boolean later = stop.getKind() == FarmingStopAdvice.Kind.BANK
-					|| (drawBanks && stop.getKind() == FarmingStopAdvice.Kind.BANK_OPTIONAL);
+				boolean later = stop.getKind() == Kind.BANK
+					|| (drawBanks && stop.getKind() == Kind.BANK_OPTIONAL);
 				if (!later || stop.getWithdraw().isEmpty())
 				{
 					continue;
@@ -862,7 +863,7 @@ public class FarmingPanel extends StretchPanel
 	 * availability describes the bag at departure, not at this bank.
 	 *
 	 * <p>Exception: {@code IN_SEED_BOX} items leave the grid and become one "check your seed
-	 * box" line underneath ({@code CarryPlanner.theBoxWouldFinishIt} sets that state only
+	 * box" line underneath ({@code CarryPlanner.item} sets that state only
 	 * where fetching would be unnecessary).
 	 *
 	 * @param captioned whether to head the grid "Withdraw". The starting row's heading says
@@ -916,7 +917,7 @@ public class FarmingPanel extends StretchPanel
 	 */
 	private static boolean isUnnumberedBankRow(FarmingStopAdvice stop)
 	{
-		return stop.getKind() == FarmingStopAdvice.Kind.BANK_OPTIONAL || stop.getKind() == FarmingStopAdvice.Kind.BANK_START;
+		return stop.getKind() == Kind.BANK_OPTIONAL || stop.getKind() == Kind.BANK_START;
 	}
 
 	/**
@@ -1011,7 +1012,7 @@ public class FarmingPanel extends StretchPanel
 		// distorts it). A row planting nothing shows the crop it harvests, and a bank row
 		// the minimap bank symbol. A skipped stop gets no crop.
 		Component margin = marginOf(stop, visiting, icons);
-		if (margin == null && visiting && stop.getKind() == FarmingStopAdvice.Kind.PATCH)
+		if (margin == null && visiting && stop.getKind() == Kind.PATCH)
 		{
 			// No crop to show (a contract errand alone, say). Reserve the margin so every visited
 			// patch row's text shares one left edge. Other non-patch rows keep full width.
@@ -1029,7 +1030,7 @@ public class FarmingPanel extends StretchPanel
 		// A wrapping area, not a JLabel: a skipped stop's heading is long and a JLabel
 		// would truncate it with an ellipsis.
 		// An offered bank is a choice, not a step, so it reads quieter than the stops.
-		boolean step = visiting && stop.getKind() != FarmingStopAdvice.Kind.BANK_OPTIONAL;
+		boolean step = visiting && stop.getKind() != Kind.BANK_OPTIONAL;
 		JTextArea name = PanelText.textArea(headingOf(stop, number), headingColour(stop),
 			step ? FontManager.getRunescapeBoldFont() : FontManager.getRunescapeSmallFont());
 		text.add(name);
@@ -1121,22 +1122,26 @@ public class FarmingPanel extends StretchPanel
 		}
 		// While packing, a later bank's withdrawals stand in its band at the top; drawing
 		// them here too would show the same grid twice.
-		boolean inABand = laterBandsDrawn && (stop.getKind() == FarmingStopAdvice.Kind.BANK
-			|| stop.getKind() == FarmingStopAdvice.Kind.BANK_OPTIONAL);
+		boolean inABand = laterBandsDrawn && (stop.getKind() == Kind.BANK
+			|| stop.getKind() == Kind.BANK_OPTIONAL);
 		if (!inABand)
 		{
 			// Before setting off the starting row's heading says "Withdraw" already.
-			addWithdrawals(text, stop, icons, stop.getKind() != FarmingStopAdvice.Kind.BANK_START || drawingUnderway);
+			addWithdrawals(text, stop, icons, stop.getKind() != Kind.BANK_START || drawingUnderway);
 		}
 
-		// One line for every crop, counted in patches, not seeds (an allotment takes three seeds
-		// but is one planting), leaving out the crops an act line already replants. A builder
-		// that sets no plants leaves the field null, as it does the set-aside list; a stop's
-		// acts, withdrawals and deposits default to empty lists, so they are read directly.
-		List<FarmingPlantAdvice> plants = PanelText.listOf(stop.getPlants()).stream().filter(plant -> !plant.isSaid()).collect(Collectors.toList());
-		if (!plants.isEmpty())
+		// One planting line, each crop counted in patches as the act lines are, not in seeds (an
+		// allotment takes three seeds but is one planting): "Plant toadflax", "Plant toadflax,
+		// limpwurt, watermelon ×2". It leaves out the crops an act line already replants, and the
+		// crops read lower case mid-sentence, as the game writes them. A builder that sets no
+		// plants leaves the field null, as it does the set-aside list; a stop's acts, withdrawals
+		// and deposits default to empty lists, so they are read directly.
+		String planting = PanelText.listOf(stop.getPlants()).stream().filter(plant -> !plant.isSaid())
+			.map(plant -> CropNames.inSentence(plant.getName()) + FarmingPlantAdvice.countOf(plant.getPatches()))
+			.collect(Collectors.joining(", "));
+		if (!planting.isEmpty())
 		{
-			text.add(PanelText.small(plantingOf(plants), COLOR_DUE));
+			text.add(PanelText.small("Plant " + planting, COLOR_DUE));
 		}
 
 		// After the plantings, because the farmer protects what has gone in.
@@ -1184,18 +1189,6 @@ public class FarmingPanel extends StretchPanel
 	}
 
 	/**
-	 * The planting line, each crop counted in patches as the act lines are: "Plant toadflax",
-	 * "Plant toadflax, limpwurt, watermelon ×2". The crops read lower case mid-sentence, as the
-	 * game writes them.
-	 */
-	static String plantingOf(List<FarmingPlantAdvice> plants)
-	{
-		return "Plant " + plants.stream()
-			.map(plant -> CropNames.inSentence(plant.getName()) + FarmingPlantAdvice.countOf(plant.getPatches()))
-			.collect(Collectors.joining(", "));
-	}
-
-	/**
 	 * A stop's margin: the bank symbol on a bank row; on a visit, one crop per planting
 	 * stacked top to bottom, or the crop it harvests when it plants nothing. Null for a
 	 * skipped stop or a visit with nothing to picture.
@@ -1203,7 +1196,7 @@ public class FarmingPanel extends StretchPanel
 	private static JComponent marginOf(FarmingStopAdvice stop, boolean visiting, IconProvider icons)
 	{
 		// Every kind of bank row gets the same margin mark.
-		if (stop.getKind() == FarmingStopAdvice.Kind.BANK || isUnnumberedBankRow(stop))
+		if (stop.getKind() == Kind.BANK || isUnnumberedBankRow(stop))
 		{
 			return marginLabel(icons == null ? null : icons.getSpriteIcon(SpriteID.Mapfunction.BANK, 16, true));
 		}
@@ -1300,12 +1293,12 @@ public class FarmingPanel extends StretchPanel
 	{
 		// Checked before the outcome: an overflow row is a VISIT (so the fold never hides
 		// it) and would otherwise draw white like an ordinary stop.
-		if (stop.getKind() == FarmingStopAdvice.Kind.OVERFLOW)
+		if (stop.getKind() == Kind.OVERFLOW)
 		{
 			return COLOR_SHORTFALL;
 		}
 		// Optional banks draw light, not grey: grey means "nobody is going here".
-		if (stop.getKind() == FarmingStopAdvice.Kind.BANK_OPTIONAL)
+		if (stop.getKind() == Kind.BANK_OPTIONAL)
 		{
 			return PanelColors.ROUTE;
 		}

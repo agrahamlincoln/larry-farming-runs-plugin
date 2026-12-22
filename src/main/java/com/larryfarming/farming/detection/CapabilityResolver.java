@@ -609,8 +609,7 @@ public final class CapabilityResolver {
     private Gap gapToPlace(Requirement place, PlayerState state) {
         Destination destination = place.getDestination();
         boolean tablets = tabletsOff(destination) == null;
-        TeleportPlanner.Choice choice = place.isBySwap() ? bySwap(destination, state) : teleport(destination, state);
-        if (choice.getState() == CapabilityState.HAVE) {
+        if (evaluate(place, state, null) == CapabilityState.HAVE) {
             return Gap.NONE;
         }
         if (place.isBySwap()) {

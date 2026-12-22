@@ -4,6 +4,7 @@ import java.awt.*;
 import java.util.Objects;
 import java.util.function.Consumer;
 import javax.swing.*;
+import lombok.Setter;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 
@@ -30,6 +31,11 @@ class SpellbookPicker extends JPanel
 
 	private final JPanel books;
 
+	/**
+	 * Receives the player's choice of book. Clicking the open book sends null, meaning
+	 * "follow the book I am on".
+	 */
+	@Setter
 	private Consumer<String> spellbookCallback;
 
 	/**
@@ -47,15 +53,6 @@ class SpellbookPicker extends JPanel
 		books = PanelText.panel(new FlowLayout(FlowLayout.RIGHT, 3, 0));
 
 		add(books);
-	}
-
-	/**
-	 * Receives the player's choice of book. Clicking the open book sends null, meaning
-	 * "follow the book I am on".
-	 */
-	void setSpellbookCallback(Consumer<String> callback)
-	{
-		this.spellbookCallback = callback;
 	}
 
 	/**

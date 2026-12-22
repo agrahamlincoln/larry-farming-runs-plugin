@@ -119,11 +119,11 @@ public final class BankList {
             row = slot.getKind();
             ids.add(slot.getMark() == Mark.GONE ? -1 : slot.getItemId());
         }
-        return ids.stream().mapToInt(Integer::intValue).toArray();
+        return Ints.toArray(ids);
     }
 
     /** The lines the panel lists for the bank the player opens next. */
-    private static List<FarmingCarryItem> linesOf(FarmingAdvice advice) {
+    public static List<FarmingCarryItem> linesOf(FarmingAdvice advice) {
         List<FarmingStopAdvice> stops = advice.getStops();
         if (stops.stream().noneMatch(stop -> stop.getKind() == FarmingStopAdvice.Kind.PATCH
                 && stop.getOutcome() == FarmingStopAdvice.Outcome.VISIT)) {

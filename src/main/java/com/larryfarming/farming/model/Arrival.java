@@ -21,7 +21,7 @@ import lombok.Getter;
  * farm and Monastery bushes share one cloak but sit 150 tiles apart, so they are two
  * arrivals.
  *
- * <p>Each arrival's name and bank grade come from the arrivals table.
+ * <p>Each arrival's name, bank grade and bank come from the arrivals table.
  */
 @Getter
 public enum Arrival {
@@ -210,11 +210,18 @@ public enum Arrival {
      */
     private final String displayName;
     private final BankProximity bank;
+    /**
+     * The bank a player standing here walks to, at whatever distance, or null where no route
+     * here was walked to one. A rung's own bank outranks it: this is for a player whose rung
+     * passes no bank.
+     */
+    private final Bank bankPlace;
 
     Arrival() {
         Tables.Row row = Rows.TABLE.of(name());
         this.displayName = row.text(1);
         this.bank = row.constant(BankProximity.class, 2);
+        this.bankPlace = row.optionalConstant(Bank.class, 3);
     }
 
     /**
@@ -222,6 +229,6 @@ public enum Arrival {
      * {@link Tables#byName}.
      */
     private static final class Rows {
-        static final Tables.Named TABLE = Tables.byName("/com/larryfarming/arrivals.tsv", 3);
+        static final Tables.Named TABLE = Tables.byName("/com/larryfarming/arrivals.tsv", 4);
     }
 }

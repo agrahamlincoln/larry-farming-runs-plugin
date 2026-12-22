@@ -344,7 +344,7 @@ public final class RunSettings {
      */
     private FarmingRunSettings oneCrop(Crop crop) {
         if (sites.isEmpty() && ownSwitches().isEmpty()) {
-            return settings(FarmingRunSettings.Shape.SWITCH, List.of(), null).runSwitch(toggle(crop, null)).build();
+            return settings(FarmingRunSettings.Shape.SWITCH, List.of(), null).runSwitch(toggle(crop, CropData.forCrop(crop).getSeedItemId(), null)).build();
         }
         return seeds(List.of(toggle(crop, crop.getItemId(), null))).build();
     }
@@ -361,7 +361,8 @@ public final class RunSettings {
     private List<FarmingSettingChoice> storedTagToggles(Collection<Crop> crops) {
         List<FarmingSettingChoice> toggles = new ArrayList<>(crops.size());
         for (Crop crop : crops) {
-            toggles.add(toggle(crop, CropData.forCrop(crop).getStoredTag()));
+            CropData data = CropData.forCrop(crop);
+            toggles.add(toggle(crop, data.getSeedItemId(), data.getStoredTag()));
         }
         return toggles;
     }
@@ -395,11 +396,7 @@ public final class RunSettings {
         return own;
     }
 
-    /** One crop's tick, drawn as its seed: a click writes the opposite of what is set. */
-    private FarmingSettingChoice toggle(Crop crop, String tag) {
-        return toggle(crop, CropData.forCrop(crop).getSeedItemId(), tag);
-    }
-
+    /** One crop's tick, drawn as the item given: a click writes the opposite of what is set. */
     private FarmingSettingChoice toggle(Crop crop, int itemId, String tag) {
         CropData data = CropData.forCrop(crop);
         boolean on = prefs.allows(crop);

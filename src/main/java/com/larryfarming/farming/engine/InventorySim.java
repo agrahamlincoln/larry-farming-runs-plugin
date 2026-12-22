@@ -157,12 +157,6 @@ public final class InventorySim {
             this.tools = copyOf(tools);
             this.travel = copyOf(travel);
             this.spentOnTheWay = copyOf(spentOnTheWay);
-            if (!this.travel.containsAll(this.spentOnTheWay)) {
-                throw new IllegalArgumentException("only a travel item is spent on the way");
-            }
-            if (at == null) {
-                throw new IllegalArgumentException("a demand belongs to an arrival");
-            }
             if (saplings < 0) {
                 throw new IllegalArgumentException("saplings cannot be negative");
             }
@@ -331,9 +325,17 @@ public final class InventorySim {
     public static final class Plan {
 
         private final List<Leg> legs;
+        /**
+         * The bank ahead at the first arrival, or null when it has none. Partway round, the
+         * trip does not start at a bank, and this is the one the player reaches next.
+         * {@link #plan} gives the bank passed on the way in; where the rung passes none, a
+         * caller partway round may put in its place a bank the player already stands at.
+         */
+        private final Bank firstBank;
 
-        Plan(List<Leg> legs) {
+        Plan(List<Leg> legs, Bank firstBank) {
             this.legs = List.copyOf(legs);
+            this.firstBank = firstBank;
         }
     }
 
@@ -432,7 +434,9 @@ public final class InventorySim {
             bankPlace = stops.get(cut).getBankPlace();
             broughtForward = cut < latest;
         }
-        return new Plan(legs);
+        // Only the first arrival: from -1, since passableBanksIn skips the one it starts from.
+        List<Opportunity> first = passableBanksIn(stops, -1, stops.isEmpty() ? -1 : 0);
+        return new Plan(legs, first.isEmpty() ? null : first.get(0).getBankPlace());
     }
 
     /**

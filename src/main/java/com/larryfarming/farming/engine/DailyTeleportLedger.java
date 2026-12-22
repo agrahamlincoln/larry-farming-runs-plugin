@@ -12,7 +12,7 @@ import java.util.*;
  * clients. Otherwise uses are counted with {@link #recordUse} as they are seen. Uses made
  * while the plugin is not watching go unseen, so a counted allowance can look healthier
  * than it is. That error is the safe one: the player tries a spent teleport and moves down
- * the chain, where an undercount would silently skip a patch they could have farmed.
+ * the chain, where counting too many uses would silently skip a patch they could have farmed.
  *
  * <p>Counts belong to the tier the player <em>holds</em>, not the tier a chain asks for: a
  * chain naming an Explorer's ring 2 may be served by a held ring 3, which has no daily

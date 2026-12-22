@@ -124,14 +124,9 @@ public final class Teleports {
 
     private static Map<Destination, TeleportMeans> bySwap() {
         Map<Destination, TeleportMeans> swaps = new EnumMap<>(Destination.class);
-        for (Map.Entry<Destination, List<TeleportMeans>> place : MEANS.entrySet()) {
-            for (TeleportMeans means : place.getValue()) {
-                if (means.isSpell() && means.getSpellbook() != SPELLBOOK_SWAP.getSpellbook()) {
-                    swaps.put(place.getKey(), TeleportMeans.afterSwap(SPELLBOOK_SWAP, means));
-                    break;
-                }
-            }
-        }
+        MEANS.forEach((place, list) -> list.stream()
+                .filter(means -> means.isSpell() && means.getSpellbook() != SPELLBOOK_SWAP.getSpellbook()).findFirst()
+                .ifPresent(means -> swaps.put(place, TeleportMeans.afterSwap(SPELLBOOK_SWAP, means))));
         return Collections.unmodifiableMap(swaps);
     }
 

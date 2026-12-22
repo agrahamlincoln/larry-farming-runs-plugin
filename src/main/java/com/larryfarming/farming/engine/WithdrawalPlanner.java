@@ -25,7 +25,8 @@ import net.runelite.api.gameval.ItemID;
  * <p><b>Every bank row on the way is a chance to fetch</b>, whether the bag simulation
  * prescribed it or only offered it. A trip whose bag never fills (most herb runs) has no prescribed bank after
  * the first, yet still walks past banks. An offered bank counts only while the panel draws
- * it, and only when it is on the way or a short detour.
+ * it. A long detour counts only partway round, and then only with no bank ahead of it on its
+ * leg: otherwise its items come out of the bank before it.
  *
  * <p>Each stretch between bank rows is planned as its own little trip, and the answers are
  * walked in order against a running picture of the bag. An item wanted early and again later
@@ -105,7 +106,7 @@ public final class WithdrawalPlanner {
             List<StopPlan> plans, List<List<Crop>> cropFor,
             PlayerState state, CapabilityResolver resolver, FarmingInputs inputs, boolean underway, RunePurse purse) {
         Trip trip = new Trip(made, plans, cropFor, state, resolver, inputs, purse);
-        List<Chance> chances = bankStopsIn(bag, !inputs.isOfferedBanksHidden());
+        List<Chance> chances = bankStopsIn(bag, !inputs.isOfferedBanksHidden(), underway);
         // With only the starting bank, its list would repeat the packing list. With any later
         // bank, the starting row is drawn even if the later banks want nothing. Partway
         // round, the bag left the bank long ago, and the starting row alone says what the
@@ -179,7 +180,9 @@ public final class WithdrawalPlanner {
         if (underway) {
             // Which bank comes next is not known, so the whole remaining trip counts as after
             // it: an item a stop before that bank uses stays too, the safe way.
-            deposits = DepositPlanner.atNextBank(state, inputs.getPackedThisTrip(), trip.wholeTrip(), chances.size() < 2);
+            // A long detour is a bank the player may skip, so it does not count as a later one.
+            deposits = DepositPlanner.atNextBank(state, inputs.getPackedThisTrip(), trip.wholeTrip(),
+                    bankStopsIn(bag, !inputs.isOfferedBanksHidden(), false).size() < 2);
             urgent = !deposits.isEmpty() && DepositPlanner.bagWouldFill(state, start);
         }
         return new Withdrawals(start, atLeg, offeredAt, firstStretch, deposits, urgent);
@@ -269,15 +272,10 @@ public final class WithdrawalPlanner {
      * @param held  the trip's kinds the box was read to hold already
      */
     private static Set<Integer> kindsToBox(Set<Integer> types, Set<Integer> held, Trip trip) {
-        Set<Integer> boxed = new LinkedHashSet<>();
-        List<Integer> loose = new ArrayList<>();
-        for (int type : types) {
-            if (held.contains(type)) {
-                boxed.add(type);
-            } else {
-                loose.add(type);
-            }
-        }
+        Set<Integer> boxed = new LinkedHashSet<>(types);
+        boxed.retainAll(held);
+        List<Integer> loose = new ArrayList<>(types);
+        loose.removeAll(held);
         int room = SeedBox.KINDS_HELD - held.size();
         if (loose.size() <= room) {
             boxed.addAll(loose);
@@ -319,7 +317,8 @@ public final class WithdrawalPlanner {
 
     /**
      * Every bank row the walkthrough draws that is worth fetching at, in the order it draws
-     * them: the prescribed banks, and the offered ones unless a long detour.
+     * them: the prescribed banks, and the offered ones. A long detour counts only partway
+     * round, on a leg with no bank ahead of it.
      *
      * <p>A prescribed bank, and an offered bank on the way in, are spliced <em>before</em>
      * their arrival and pack for it. An offered bank graded only by its arrival is spliced
@@ -329,12 +328,18 @@ public final class WithdrawalPlanner {
      *
      * @param offered whether the walkthrough draws the banks the route only passes. A row
      *     the player never sees is no chance to fetch, so its stretch joins the one before.
-     *     A long-detour offer is skipped either way
+     *     A long-detour offer is skipped either way before setting off
+     * @param underway whether the player is partway round, when a long-detour offer counts
+     *     unless its leg has a bank ahead of it
      */
-    private static List<Chance> bankStopsIn(InventorySim.Plan bag, boolean offered) {
+    private static List<Chance> bankStopsIn(InventorySim.Plan bag, boolean offered, boolean underway) {
         List<Chance> chances = new ArrayList<>();
         for (int index = 0; index < bag.getLegs().size(); index++) {
             InventorySim.Leg leg = bag.getLegs().get(index);
+            // Whether this leg has a bank ahead of the offers on it: the one that opens it, or
+            // on the opening leg the trip's first bank. A long detour's list never moves to
+            // another leg's bank: the bag was fitted per leg, and that bank's leg may not hold it.
+            boolean ahead = index == 0 ? bag.getFirstBank() != null : leg.getBankAt() != null;
             if (index == 0) {
                 // The trip starts at a bank whatever else it does — the player packs there.
                 chances.add(new Chance(0, -1, -1, false));
@@ -347,10 +352,13 @@ public final class WithdrawalPlanner {
             for (InventorySim.Opportunity passed : leg.getPassableBanks()) {
                 // A long detour is no place to send the player for something they could
                 // have packed: its items come out of the bank before it instead. The row
-                // still stands as an offer.
-                if (passed.getCost() == Arrival.BankProximity.FAR) {
+                // still stands as an offer. Partway round, the bank before it may be behind
+                // the player, so it gives up its list only to a bank ahead on its leg, and
+                // keeps it where there is none.
+                if (passed.getCost() == Arrival.BankProximity.FAR && (!underway || ahead)) {
                     continue;
                 }
+                ahead = true;
                 chances.add(passed.isOnTheWayIn() ? new Chance(passed.getIndex(), -1, passed.getIndex(), true)
                         : new Chance(passed.getIndex() + 1, -1, passed.getIndex(), false));
             }

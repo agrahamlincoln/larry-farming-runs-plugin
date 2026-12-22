@@ -99,6 +99,7 @@ public class FarmingPlanner implements EngineListener {
      * What Larry asked for that has been in this account's bag this trip, and the bag's low
      * marks: state no setting holds.
      */
+    @Getter
     private DepositPlanner.TripRecord tripRecord = DepositPlanner.TripRecord.EMPTY;
 
     /** What the contract asks for, or null while the contract slot is empty. */

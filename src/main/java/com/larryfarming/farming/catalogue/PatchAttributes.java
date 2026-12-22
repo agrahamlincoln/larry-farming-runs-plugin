@@ -56,8 +56,6 @@ public final class PatchAttributes {
          * all.
          */
         boolean reservedForContracts;
-        /** No farmer watches the patch, so none can be paid to protect it. */
-        boolean noFarmer;
     }
 
     private static final Map<PatchRef, Entry> BY_PATCH = table();

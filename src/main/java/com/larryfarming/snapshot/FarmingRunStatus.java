@@ -44,7 +44,8 @@ public class FarmingRunStatus {
     /**
      * True when the player is out on this run right now and one of its woven-in extras is
      * still to do (an empty Ortus Farm patch, whiteberries ready at the Monastery), with
-     * the run proper already worked out.
+     * the run proper already worked out, or a planting of its own waits on a fee the player
+     * carries.
      *
      * <p>Kept apart from {@link #getStatus()}: extras are things to do while out there, not
      * reasons to go, so they must not make a run due. This flag tells a finished trip from

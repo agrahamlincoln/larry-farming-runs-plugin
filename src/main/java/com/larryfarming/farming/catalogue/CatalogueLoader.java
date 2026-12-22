@@ -36,8 +36,6 @@ final class CatalogueLoader {
 
     /** Every approach a rung's walk leaves out, by the name rungs cite it by, in file order. */
     final Map<String, Approach> approaches;
-    /** The same approaches, in the same order. */
-    final List<Approach> approachList;
     /** The way of the {@link #FAIRY_RING_APPROACH}, the instance every ring rung holds. */
     final Requirement toAfairyRing;
     /** Every arrival, in circuit order. */
@@ -63,7 +61,6 @@ final class CatalogueLoader {
         }
         parser.finishSite();
         approaches = Collections.unmodifiableMap(parser.approaches);
-        approachList = List.copyOf(approaches.values());
         Approach ring = approaches.get(FAIRY_RING_APPROACH);
         if (ring == null) {
             throw new IllegalStateException(resource + ": no approach " + FAIRY_RING_APPROACH);
@@ -180,7 +177,7 @@ final class CatalogueLoader {
                     break;
                 case "attributes":
                     openSite(row);
-                    attributes = row.requireWidth(8);
+                    attributes = row.requireWidth(7);
                     break;
                 case "yieldTier":
                 case "xpTier":
@@ -336,7 +333,7 @@ final class CatalogueLoader {
             }
             PatchAttributes.Entry entry = attributes == null ? null : new PatchAttributes.Entry(attributes.flag(1, "immune"),
                             attributes.optionalText(2), attributes.optionalText(3), attributes.optionalText(4), List.copyOf(yieldTiers),
-                            List.copyOf(xpTiers), attributes.flag(5, "easy"), attributes.flag(6, "reserved"), attributes.flag(7, "nofarmer"));
+                            List.copyOf(xpTiers), attributes.flag(5, "easy"), attributes.flag(6, "reserved"));
             try {
                 sites.add(new Site(siteKey, family, siteStops, entry, claim, siteSwitch == null ? null : siteSwitch.text(1),
                         siteSwitch == null ? null : siteSwitch.text(2)));

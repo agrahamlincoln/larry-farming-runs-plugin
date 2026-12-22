@@ -311,9 +311,6 @@ public final class FarmingPreferences {
      * run open on its own. False for no sites, and while none is dropped.
      */
     public boolean dropsEverySiteOf(List<String> sites) {
-        if (sites.isEmpty() || sitesOff.isEmpty()) {
-            return false;
-        }
         boolean anyDropped = false;
         for (String site : sites) {
             if (sitesOff.contains(site)) {

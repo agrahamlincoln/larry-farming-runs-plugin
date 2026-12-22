@@ -18,7 +18,7 @@ import lombok.Getter;
  * (fruit trees, bushes, allotments) counts <em>up</em> toward {@code getStages() - 1}: the
  * stage is how much produce is on the plant, and a picked-clean fruit tree reads 0 of 7. A
  * crop picked a fixed number of times (herbs, hops) counts the remaining lives
- * <em>down</em>. {@link PatchPrediction#readinessAt} and {@code FarmingTracker.stagesRemain}
+ * <em>down</em>. {@link PatchPrediction#readinessAt} and {@link FarmingTracker#predict}
  * assume the count-up reading.
  */
 @Getter

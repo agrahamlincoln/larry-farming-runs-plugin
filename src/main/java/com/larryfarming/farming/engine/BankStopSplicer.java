@@ -41,11 +41,13 @@ final class BankStopSplicer {
      *     into the wrong place.
      * @param withdrawals what each bank row says to take out, empty where the caller has not
      *     worked them out
-     * @param underway whether the player is partway round, which changes only how the
-     *     starting row is headed and lets it stand on a trip with no bank to splice
+     * @param underway whether the player is partway round: the starting row is then named
+     *     for the bank ahead and stands on a trip with no bank to splice, and an offered bank
+     *     with something to hand over becomes a stop
+     * @param near the bank the starting row names partway round, or null where none is known
      */
     static List<FarmingStopAdvice> withBankStops(List<FarmingStopAdvice> stops, InventorySim.Plan bag, List<Integer> rowOf,
-            WithdrawalPlanner.Withdrawals withdrawals, boolean underway) {
+            WithdrawalPlanner.Withdrawals withdrawals, boolean underway, Bank near) {
         // Asks what the legs say, not how many there are: a single leg can still be an
         // arrival nobody could carry. Partway round, the starting row can be the only bank
         // row there is, so the walk below still runs to place it. Offered banks count: a trip
@@ -70,16 +72,25 @@ final class BankStopSplicer {
                 // slot count, unlike a prescribed bank's row. The bag fits without this
                 // stop, so a comfortable number would only make the row look like a weaker
                 // prescribed bank. Outcome VISIT because the bank sits at an arrival already on
-                // the circuit. The kind makes it read as optional: the panel draws it muted and
-                // unnumbered.
+                // the circuit. Before setting off the kind makes it read as optional: the panel
+                // draws it muted and unnumbered.
                 String cost = costOfDetour(passed.getCost());
                 // Named by the bank, as a prescribed bank's row is. Offered banks carry withdrawals
                 // too. Most trips never fill the bag, so every bank row on them is an offered one.
-                // A long detour carries none: WithdrawalPlanner sends its items out with the bank
-                // before it.
+                // A long detour carries none before setting off, nor partway round with a bank
+                // ahead of it: WithdrawalPlanner sends its items out with the bank before it.
+                //
+                // Partway round, a bank with something to hand over is no longer the player's
+                // to skip: they set off without it and the stops after the bank want it. It is
+                // a stop like a prescribed bank, with tiles to walk to. Before setting off it
+                // stays an offer, since everything can still be packed at the start.
+                List<FarmingCarryItem> take = withdrawals.offeredAt(passed.getIndex());
+                Bank place = passed.getBankPlace();
+                boolean needed = underway && !take.isEmpty();
                 (passed.isOnTheWayIn() ? offeredBefore : offeredAfter).put(rowOf.get(passed.getIndex()),
-                        row(FarmingStopAdvice.Kind.BANK_OPTIONAL, bankNamed(passed.getBankPlace()), cost.isEmpty() ? "" : cost + ".")
-                                .withdraw(withdrawals.offeredAt(passed.getIndex())).build());
+                        row(needed ? FarmingStopAdvice.Kind.BANK : FarmingStopAdvice.Kind.BANK_OPTIONAL, bankNamed(place),
+                                cost.isEmpty() ? "" : cost + ".").withdraw(take)
+                                .targets(needed && place != null ? place.tiles() : List.of()).build());
             }
         }
 
@@ -95,16 +106,17 @@ final class BankStopSplicer {
         //
         // Headed "Withdraw before you set off" because nothing has been routed yet, so there is
         // no bank to name. Partway round, the row stands for whichever bank the player opens
-        // next: "Bank first" while it lists something to fetch, which the panel draws ahead of
-        // the next stop, and "Next time you bank" for deposits alone. It stays unnamed there
-        // too: a stop skipped as growing carries no route, so the bank the player last passed
-        // is not known here.
+        // next: while it lists something to fetch the panel draws it ahead of the next stop,
+        // named for the bank the caller found near, with its tiles, or "Bank first" where it
+        // found none; and "Next time you bank" for deposits alone.
         List<FarmingCarryItem> first = withdrawals.getBeforeSettingOff();
+        Bank ahead = underway && !first.isEmpty() ? near : null;
         // Partway round, deposits alone are reason enough for the row.
         if (!first.isEmpty() || !withdrawals.getDeposits().isEmpty()) {
             withBanks.add(row(FarmingStopAdvice.Kind.BANK_START, !underway ? SETTING_OFF_HEADING
-                            : first.isEmpty() ? NEXT_BANK_HEADING : BANK_FIRST_HEADING, "").withdraw(first).deposit(withdrawals.getDeposits())
-                    .depositUrgent(withdrawals.isDepositsUrgent()).build());
+                            : first.isEmpty() ? NEXT_BANK_HEADING : ahead == null ? BANK_FIRST_HEADING : ahead.getRowTitle(), "")
+                    .withdraw(first).deposit(withdrawals.getDeposits()).depositUrgent(withdrawals.isDepositsUrgent())
+                    .targets(ahead == null ? List.of() : ahead.tiles()).build());
         }
         // The bank or overflow row at each leg's break, by the row it stands before. Legs
         // partition the arrivals, so no two break at one row.
@@ -123,7 +135,8 @@ final class BankStopSplicer {
                 // Named by the bank, never by the arrival: Ortus Farm has no bank, and its
                 // rungs bank at the Hunter Guild or in Civitas illa Fortis.
                 atBreak.put(breaksAt, row(FarmingStopAdvice.Kind.BANK, bankNamed(leg.getBankPlace()),
-                        leg.getPeakSlots() + " of " + InventorySim.SLOTS + " slots full." + whyHere(leg)).withdraw(withdrawals.atLeg(index)).build());
+                        leg.getPeakSlots() + " of " + InventorySim.SLOTS + " slots full." + whyHere(leg)).withdraw(withdrawals.atLeg(index))
+                        .targets(leg.getBankPlace() == null ? List.of() : leg.getBankPlace().tiles()).build());
             } else if (leg.getOverflow() != null) {
                 // The leg the bag does not survive and no bank can be reached on. Outcome VISIT,
                 // so the fold never hides it behind the skipped patches.
@@ -153,8 +166,9 @@ final class BankStopSplicer {
     static final String NEXT_BANK_HEADING = "Next time you bank";
 
     /**
-     * The starting row's heading partway round when it lists withdrawals. They are for the
-     * stretch the player is on, which no bank row splits, so they are fetched before going on.
+     * The starting row's heading partway round when it lists withdrawals and no bank is known
+     * for them. They are for the stretch the player is on, which no bank row splits, so they
+     * are fetched before going on.
      */
     static final String BANK_FIRST_HEADING = "Bank first";
 

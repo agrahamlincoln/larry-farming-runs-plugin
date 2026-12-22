@@ -1,6 +1,8 @@
 package com.larryfarming.farming.model;
 
 import java.util.*;
+import java.util.function.IntFunction;
+import java.util.function.IntUnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -31,24 +33,18 @@ public final class RungOrder {
     }
 
     /**
-     * What ranking reads from one rung, by its index in the ladder.
+     * The ladder ranked by the figures given, which may differ from the rungs' own.
      *
-     * <p>A walk is tiles, {@link TravelOption#UNMEASURED} or {@link TravelOption#FLOOR}; a
-     * measured walk has a cost.
+     * @param walk each rung's walk by its index in the ladder: tiles,
+     *     {@link TravelOption#UNMEASURED} or {@link TravelOption#FLOOR}
+     * @param cost each rung's cost by its index; a measured walk has one
      */
-    public interface Figures {
-        int walk(int rung);
-
-        TravelOption.Cost cost(int rung);
-    }
-
-    /** The ladder ranked by the figures given, which may differ from the rungs' own. */
-    public static List<TravelOption> rank(List<TravelOption> ladder, Figures figures) {
+    public static List<TravelOption> rank(List<TravelOption> ladder, IntUnaryOperator walk, IntFunction<TravelOption.Cost> cost) {
         int size = ladder.size();
         int[] walks = new int[size];
         List<Integer> measured = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
-            walks[i] = figures.walk(i);
+            walks[i] = walk.applyAsInt(i);
             if (walks[i] != TravelOption.UNMEASURED && walks[i] != TravelOption.FLOOR) {
                 measured.add(i);
             }
@@ -61,7 +57,7 @@ public final class RungOrder {
             while (to < measured.size() && walks[measured.get(to)] - anchor <= TIE_BAND) {
                 to++;
             }
-            measured.subList(from, to).sort(Comparator.<Integer>comparingInt(i -> figures.cost(i).ordinal()).thenComparingInt(i -> i));
+            measured.subList(from, to).sort(Comparator.<Integer>comparingInt(i -> cost.apply(i).ordinal()).thenComparingInt(i -> i));
             from = to;
         }
         // The measured rungs are in rank. Each rung gets a place to sort by: a measured rung

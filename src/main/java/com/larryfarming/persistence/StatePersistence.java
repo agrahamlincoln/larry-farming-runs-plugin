@@ -62,43 +62,22 @@ public class StatePersistence {
             JsonObject tree = gson.fromJson(json, JsonObject.class);
             JsonElement held = tree.remove(KEY_BANK_HELD);
             if (held != null && held.isJsonArray()) {
-                tree.add(KEY_BANK, expandBank(held.getAsJsonArray()));
+                // The saved id, quantity pairs as the stacks PlayerState reads, unnamed.
+                JsonArray pairs = held.getAsJsonArray();
+                JsonArray stacks = new JsonArray();
+                for (int i = 0; i + 1 < pairs.size(); i += 2) {
+                    JsonObject stack = new JsonObject();
+                    stack.addProperty("itemId", pairs.get(i).getAsInt());
+                    stack.addProperty("quantity", pairs.get(i + 1).getAsInt());
+                    stacks.add(stack);
+                }
+                tree.add(KEY_BANK, stacks);
             }
             return gson.fromJson(tree, PlayerState.class);
         } catch (RuntimeException e) {
             log.warn("Failed to read the saved account state, starting fresh", e);
             return null;
         }
-    }
-
-    /**
-     * The bank as flat id, quantity pairs: {@code [952,1,5343,1]}.
-     *
-     * <p>A bank holds up to 1,250 stacks, and their names alone would run a save to 60 KB of
-     * config that RuneLite syncs on every write. Names come back the next time the bank
-     * opens. Placeholders hold nothing, so they are left out.
-     */
-    static JsonArray compactBank(List<ItemStack> bank) {
-        JsonArray pairs = new JsonArray();
-        for (ItemStack stack : bank) {
-            if (stack.getQuantity() > 0) {
-                pairs.add(stack.getItemId());
-                pairs.add(stack.getQuantity());
-            }
-        }
-        return pairs;
-    }
-
-    /** {@link #compactBank}'s pairs as the stacks {@code PlayerState} reads, unnamed. */
-    private static JsonArray expandBank(JsonArray pairs) {
-        JsonArray stacks = new JsonArray();
-        for (int i = 0; i + 1 < pairs.size(); i += 2) {
-            JsonObject stack = new JsonObject();
-            stack.addProperty("itemId", pairs.get(i).getAsInt());
-            stack.addProperty("quantity", pairs.get(i + 1).getAsInt());
-            stacks.add(stack);
-        }
-        return stacks;
     }
 
     /** Mark state dirty; the write happens on the next debounced save or {@link #forceSave}. */
@@ -121,7 +100,18 @@ public class StatePersistence {
         try {
             JsonObject tree = gson.toJsonTree(playerState).getAsJsonObject();
             tree.remove(KEY_BANK);
-            tree.add(KEY_BANK_HELD, compactBank(playerState.getBank()));
+            // The bank as flat id, quantity pairs: [952,1,5343,1]. A bank holds up to 1,250
+            // stacks, and their names alone would run a save to 60 KB of config that RuneLite
+            // syncs on every write. Names come back the next time the bank opens. Placeholders
+            // hold nothing, so they are left out.
+            JsonArray pairs = new JsonArray();
+            for (ItemStack stack : playerState.getBank()) {
+                if (stack.getQuantity() > 0) {
+                    pairs.add(stack.getItemId());
+                    pairs.add(stack.getQuantity());
+                }
+            }
+            tree.add(KEY_BANK_HELD, pairs);
             store.setRSProfileConfiguration(KEY_PLAYER_STATE, gson.toJson(tree));
             lastSaveTime = System.currentTimeMillis();
             dirty = false;

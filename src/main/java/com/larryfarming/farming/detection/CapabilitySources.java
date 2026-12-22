@@ -235,6 +235,15 @@ public final class CapabilitySources {
     private static final Map<Capability, HouseRule> HOUSE_RULES = new EnumMap<>(Capability.class);
 
     /**
+     * The capabilities that are farming patches, answered from the patch.
+     *
+     * <p>The spirit-tree rules treat an unseen patch as empty, unlike
+     * {@code FarmingInputs.patchAt}'s "no reason to change the plan". A wrong no costs a
+     * slower route until the player next walks past. {@link #weissHerbPatch} is the exception.
+     */
+    private static final Map<Capability, PatchDetector> PATCH_RULES = new EnumMap<>(Capability.class);
+
+    /**
      * Each teleport whose use starts a cooldown: the varp holding its last use, in minutes
      * since the epoch, and the cooldown's length in minutes.
      */
@@ -284,8 +293,13 @@ public final class CapabilitySources {
                             : new HouseRule(floor, null, row.integer(2), what + " in your Portal Nexus",
                                     "your Portal Nexus is attuned to " + what, "your Portal Nexus isn't attuned to " + what));
                     break;
+                case "spiritTree":
+                    Capability tree = row.requireWidth(4).constant(Capability.class, 1);
+                    PATCH_RULES.put(tree, grownSpiritTree(tree, row.integer(2), row.text(3)));
+                    break;
             }
         }
+        PATCH_RULES.put(Capability.WEISS_HERB_PATCH, weissHerbPatch());
         USES_SPENT_BY_VARBIT = Map.copyOf(usesSpent);
     }
 
@@ -375,27 +389,6 @@ public final class CapabilitySources {
     }
 
     private static final Map<Capability, Detector> RULES = rules();
-
-    private static final Map<Capability, PatchDetector> PATCH_RULES = patchRules();
-
-    /**
-     * The capabilities that are farming patches, answered from the patch.
-     *
-     * <p>The spirit-tree rules treat an unseen patch as empty, unlike
-     * {@code FarmingInputs.patchAt}'s "no reason to change the plan". A wrong no costs a
-     * slower route until the player next walks past. {@link #weissHerbPatch} is the exception.
-     */
-    private static Map<Capability, PatchDetector> patchRules() {
-        Map<Capability, PatchDetector> rules = new EnumMap<>(Capability.class);
-        for (Tables.Row row : TABLE) {
-            if (row.text(0).equals("spiritTree")) {
-                Capability tree = row.requireWidth(4).constant(Capability.class, 1);
-                rules.put(tree, grownSpiritTree(tree, row.integer(2), row.text(3)));
-            }
-        }
-        rules.put(Capability.WEISS_HERB_PATCH, weissHerbPatch());
-        return rules;
-    }
 
     /** How a player who has not been seen with a house item can make it count. */
     private static final String TICK_IT = " or tick it under Your house";
@@ -614,7 +607,7 @@ public final class CapabilitySources {
         // The table's diary row answers whether the staff is needed.
         rules.put(Capability.FAIRY_RINGS, fairyRings(rules.get(Capability.STAFFLESS_FAIRY_RINGS)));
         // House items and planted trees are answered from the house and the patch; see
-        // HOUSE_RULES and patchRules().
+        // HOUSE_RULES and PATCH_RULES.
         return Collections.unmodifiableMap(rules);
     }
 

@@ -2,9 +2,7 @@ package com.larryfarming.farming.engine;
 
 import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.farming.catalogue.FarmingCatalogue;
-import com.larryfarming.farming.detection.CapabilityResolver;
-import com.larryfarming.farming.detection.CapabilitySources;
-import com.larryfarming.farming.detection.CapabilityState;
+import com.larryfarming.farming.detection.*;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import java.util.*;
@@ -127,7 +125,7 @@ final class RunPlanning {
         // riding the Grand Tree's spirit tree is wrong once that still-growing patch is no
         // longer a stop.
         //
-        // Only visits that wantsReplanning are re-asked; a stop skipped for its ground stays
+        // replanOne picks which visits to plan again; a stop skipped for its ground stays
         // skipped. Walked in order with the reached set rebuilt as it goes, so a rung is never
         // satisfied by a later stop. One pass, not to a fixed point: no chain in the
         // catalogue is three deep.
@@ -194,13 +192,16 @@ final class RunPlanning {
         return state != null && StopRowWriter.visitsIn(group, plans).stream().anyMatch(plan -> plan.getStop().isIn(state.getRegionId()));
     }
 
-    /** Each visit at this arrival made from where the player stands: no route, no teleport, nothing it leans on. */
+    /**
+     * Each visit at this arrival made from where the player stands: no route, no teleport,
+     * nothing it leans on. The route dropped is kept as the one walked.
+     */
     static void standAt(List<Integer> group, List<StopPlan> plans) {
         for (int index : group) {
             StopPlan plan = plans.get(index);
             if (plan.isVisit()) {
                 plans.set(index, new StopPlan(plan.getStop(), StopPlan.Outcome.VISIT, null, CapabilityState.HAVE, "", null,
-                        plan.getReadyAtEpochSec(), Set.of(), null));
+                        plan.getReadyAtEpochSec(), Set.of(), null, plan.getRoute() != null ? plan.getRoute() : plan.getWalked()));
             }
         }
     }
@@ -210,6 +211,15 @@ final class RunPlanning {
      * changed since it was routed: it leans on a stop, a position or a teleport already spent
      * on the way, or the journey before it left the player at the start of a route
      * ({@code start} not null).
+     *
+     * <p>Re-asking can give a different answer in four ways: the run has changed underneath a
+     * stop this one leans on; this pass gives the position allowance to a different stop than
+     * the first did; a teleport already spent on the way answers for it; or the journey
+     * before ends where one of its routes starts.
+     *
+     * <p>Asked of the whole chain, not the chosen route, because the question runs both ways:
+     * a rung that leaned and no longer can must be taken back, and one that could not lean
+     * and now can must be offered. The latter's chosen route names no patch.
      */
     private static void replanOne(List<StopPlan> settled, int index, RunPlanner planner,
             PlayerState state, Map<PatchRef, CapabilityState> reached, boolean mayStandHere, RunPlanner.Start start) {
@@ -218,7 +228,12 @@ final class RunPlanning {
         // second look could reach it: the standing-crop gates, seed checks and crop
         // allocation never read a non-visit's ground, so resurrecting one would draw a full
         // visit to a patch nothing has checked.
-        if (plan.isVisit() && (start != null || wantsReplanning(plan.getStop(), planner.resolver()))) {
+        //
+        // Position covers a zone named outright and a reach(...) leaf to a place whose ground
+        // is known. TravelOption.to always builds such a leaf, so the declared destination
+        // needs no separate check.
+        if (plan.isVisit() && (start != null || plan.getStop().getTravel().stream().anyMatch(rung -> !rung.getRequires().leafPatches().isEmpty()
+                || rung.getRequires().readableFromPosition() || planner.resolver().leansOnTravelTaken(rung.getRequires())))) {
             settled.set(index, planner.planStop(plan.getStop(), state, reached, mayStandHere, start));
         }
     }
@@ -238,26 +253,6 @@ final class RunPlanning {
             }
         }
         return kept;
-    }
-
-    /**
-     * Whether re-asking this stop can give a different answer from the one it already has.
-     *
-     * <p>Two ways it can: it leans on another stop and the run has changed underneath it, or
-     * it is answerable from where the player stands, or from a teleport already spent on the
-     * way there, and this pass may hand the position allowance to a different stop than the
-     * first pass did.
-     *
-     * <p>Asked of the whole chain, not the chosen route, because the question runs both ways:
-     * a rung that leaned and no longer can must be taken back, and one that could not lean
-     * and now can must be offered. The second stop's chosen route names no patch.
-     */
-    private static boolean wantsReplanning(RunStop stop, CapabilityResolver resolver) {
-        // Position covers a zone named outright and a reach(...) leaf to a place whose ground
-        // is known. TravelOption.to always builds such a leaf, so the declared destination
-        // needs no separate check.
-        return stop.getTravel().stream().anyMatch(rung -> !rung.getRequires().leafPatches().isEmpty()
-                || rung.getRequires().readableFromPosition() || resolver.leansOnTravelTaken(rung.getRequires()));
     }
 
     /**

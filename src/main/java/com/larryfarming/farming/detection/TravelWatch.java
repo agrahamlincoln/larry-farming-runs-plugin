@@ -297,7 +297,7 @@ public final class TravelWatch {
     /** Whether more of this capability's loose items are carried than last tick. */
     private boolean cameIntoTheBag(Capability capability, Map<Integer, Integer> carried) {
         CarryItems.Carry loose = CarryItems.forCapability(capability);
-        return loose != null && carriedBefore != null && Arrays.stream(loose.getItemIds())
+        return loose != null && Arrays.stream(loose.getItemIds())
                 .anyMatch(id -> carried.getOrDefault(id, 0) > carriedBefore.getOrDefault(id, 0));
     }
 

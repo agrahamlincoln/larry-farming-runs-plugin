@@ -1,7 +1,12 @@
 package com.larryfarming.farming.model;
 
+import com.larryfarming.data.Tables;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import net.runelite.api.coords.WorldPoint;
 
 /**
  * The bank a {@link TravelOption}'s detour figure was walked to.
@@ -9,9 +14,9 @@ import lombok.RequiredArgsConstructor;
  * <p>Lets a row name the bank rather than the arrival: some Ortus Farm rungs bank in Civitas
  * illa Fortis and others at the Hunter Guild, none at Ortus Farm.
  *
- * <p><b>On the rung, beside the tiles, never on the {@link Arrival}</b>, because one arrival's
- * rungs can land near different banks: the Tree Gnome Stronghold's royal seed pod puts the
- * player at the north bank while every other rung there walks to the south.
+ * <p><b>On the rung, beside the tiles</b>, because one arrival's rungs can land near different
+ * banks, as Ortus Farm's do. An {@link Arrival} names one bank only for a player with no rung
+ * to read.
  *
  * <p>Each bank was identified by walking the route to it, by being the town's
  * only bank, or (Civitas illa Fortis) by checking in game.
@@ -92,6 +97,20 @@ public enum Bank {
      * one bank.
      */
     private final String displayName;
+
+    /** The tiles in front of this bank's booths or chest, from the bank table. */
+    public List<WorldPoint> tiles() {
+        return Tiles.BY_BANK.getOrDefault(name(), List.of());
+    }
+
+    /** The bank table by the bank's name, loaded on first use. */
+    private static final class Tiles {
+        static final Map<String, List<WorldPoint>> BY_BANK = Tables.read("/com/larryfarming/banks.tsv", 2).stream()
+                .collect(Collectors.groupingBy(row -> row.text(0), Collectors.mapping(row -> {
+                    int[] at = row.integers(1);
+                    return new WorldPoint(at[0], at[1], at[2]);
+                }, Collectors.toUnmodifiableList())));
+    }
 
     /** "Bank at Falador east", or the chest's own name, which already says "bank". */
     public String getRowTitle() {

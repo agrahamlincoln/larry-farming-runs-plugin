@@ -70,11 +70,6 @@ public final class CarryPlanner {
     private static final int[] LOG_BASKETS = TOOLS.of("logBaskets").integers(1);
 
     /**
-     * The seed box, closed and open: the ids {@code SeedBox} gates its contents on.
-     */
-    private static final int[] SEED_BOX_IDS = {ItemID.SEED_BOX, ItemID.SEED_BOX_OPEN};
-
-    /**
      * The bag for a trip, which may be one run or several walked as one circuit.
      *
      * <p>Takes every stop at once rather than being called per run: runes and tablets are
@@ -269,7 +264,7 @@ public final class CarryPlanner {
         }
         return line.getItemId() != RING_OF_CHAROS_ACTIVATED && line.getAvailability() != Availability.AT_LEPRECHAUN
                 && !RunePouch.POUCH_ITEM_IDS.contains(line.getItemId())
-                && Arrays.stream(STAFF_IDS).noneMatch(staff -> staff == line.getItemId());
+                && !Ints.contains(STAFF_IDS, line.getItemId());
     }
 
     /**
@@ -293,13 +288,13 @@ public final class CarryPlanner {
             return BottomlessBucket.ITEM_IDS;
         }
         for (int[] family : new int[][]{AXES, LOG_BASKETS, STAFF_IDS, CompostBins.POTIONS, CompostBins.EMPTY_BUCKETS}) {
-            if (Arrays.stream(family).anyMatch(id -> id == itemId)) {
-                return idsOf(family);
+            if (Ints.contains(family, itemId)) {
+                return new HashSet<>(Ints.asList(family));
             }
         }
         int[] travel = CarryItems.formsOf(itemId);
         if (travel != null) {
-            return idsOf(travel);
+            return new HashSet<>(Ints.asList(travel));
         }
         for (CropData data : CropData.values()) {
             List<Integer> forms = data.getPlantingForms();
@@ -314,10 +309,6 @@ public final class CarryPlanner {
             }
         }
         return Set.of(itemId);
-    }
-
-    private static Set<Integer> idsOf(int[] family) {
-        return Arrays.stream(family).boxed().collect(Collectors.toCollection(HashSet::new));
     }
 
     /** The same stop with no way of getting there, for a stretch already standing at it. */
@@ -855,7 +846,7 @@ public final class CarryPlanner {
         if (planting.isEmpty()) {
             return;
         }
-        FarmingCarryItem box = tool(SEED_BOX_IDS[0], "Seed box", state, SEED_BOX_IDS);
+        FarmingCarryItem box = tool(ItemID.SEED_BOX, "Seed box", state, Ints.toArray(SeedBox.BOX_ITEM_IDS));
         if (!box.isOwned()) {
             return;
         }
@@ -905,7 +896,7 @@ public final class CarryPlanner {
             name = data.getSeedName();
         }
         FarmingCarryItem line = item(FarmingCarryItem.Kind.SEED, bestOwned(state, stages, seed), name, count, count, state,
-                data.getPlantingForms().stream().mapToInt(Integer::intValue).toArray());
+                Ints.toArray(data.getPlantingForms()));
         // A watered seedling grows into a sapling in the bag with no errand, so it counts as
         // ready. A bare seed needs potting and an unwatered seedling needs water, and both
         // are done before setting off. With neither owned there is nothing to pot.
@@ -1008,7 +999,7 @@ public final class CarryPlanner {
     private static TravelLine addTravelItem(List<TravelLine> lines, CarryItems.Carry carry, PlayerState state) {
         int[] ids = carry.getItemIds();
         for (TravelLine line : lines) {
-            int[] shared = Arrays.stream(line.accepted).filter(id -> Arrays.stream(ids).anyMatch(other -> other == id)).toArray();
+            int[] shared = Arrays.stream(line.accepted).filter(id -> Ints.contains(ids, id)).toArray();
             // Two lines already filled from the player's own pockets stay apart: folding them
             // onto a banked shared item would send the player to the bank for nothing.
             boolean bothCarried = carriedAny(state, line.accepted) && carriedAny(state, ids);
@@ -1099,41 +1090,36 @@ public final class CarryPlanner {
             // Ranked above BANKED: the leprechaun is at the patch, so nothing needs fetching.
             availability = Availability.AT_LEPRECHAUN;
         } else if (owned >= needed) {
-            availability = theBoxWouldFinishIt(state, needed - carried - stored, owned - carried - stored, ids)
+            // IN_SEED_BOX only when a carried seed box with unconfirmed contents could, by its
+            // tally, cover the shortfall: the bank and seed vault cannot, and the box would cover
+            // all of it.
+            //
+            // The tally is summed from chat lines and trusted per seed (SeedBox.trustedOf). An
+            // unconfirmed tally may hold seeds that are long gone, so where the bank or vault
+            // holds enough the line stays a withdrawal: a needless withdrawal costs a click; a
+            // skipped one costs the planting. IN_SEED_BOX asks the player to check the box only
+            // where both fall short. Checking prints the contents to chat, which settles the tally.
+            //
+            // Whole shortfall or nothing: the bank row drops an IN_SEED_BOX item from its fetch
+            // list, so a partial cover falls through to BANKED. Downstream counts still treat
+            // the line as a withdrawal, in case the box turns out empty.
+            //
+            // What the line still wants after loose carried items and leprechaun storage are
+            // counted, which is more than none here.
+            int shortOf = needed - carried - stored;
+            int unconfirmed = 0;
+            if (SeedBox.carried(state)) {
+                for (int itemId : ids) {
+                    int tallied = SeedBox.tallied(state, itemId);
+                    unconfirmed += tallied - SeedBox.trustedOf(state, itemId, tallied);
+                }
+            }
+            // owned - carried - stored is what the player owns elsewhere, untrusted box seeds included.
+            availability = unconfirmed >= shortOf && owned - carried - stored - unconfirmed < shortOf
                     ? Availability.IN_SEED_BOX : Availability.BANKED;
         } else {
             availability = Availability.MISSING;
         }
         return new FarmingCarryItem(kind, iconItemId, name, quantity, availability, CropData.tagForPlantable(iconItemId), "", carried);
-    }
-
-    /**
-     * True when only a carried seed box with unconfirmed contents could, by its tally, cover
-     * the shortfall: the bank and seed vault cannot, and the box would cover all of it.
-     *
-     * <p>The tally is summed from chat lines and trusted per seed ({@code SeedBox.trustedOf}).
-     * An unconfirmed tally may hold seeds that are long gone, so where the bank or vault holds
-     * enough the line stays a withdrawal: a needless withdrawal costs a click; a skipped one
-     * costs the planting. {@code IN_SEED_BOX} asks the player to check the box only where both fall
-     * short. Checking prints the contents to chat, which settles the tally.
-     *
-     * <p>Whole shortfall or nothing: the bank row drops an {@code IN_SEED_BOX} item from its
-     * fetch list, so a partial cover falls through to {@code BANKED}. Downstream counts still
-     * treat the line as a withdrawal, in case the box turns out empty.
-     *
-     * @param shortOf how many the line still wants after loose carried items and leprechaun
-     *                storage are counted
-     * @param ownedElsewhere what the player owns beyond those, untrusted box seeds included
-     */
-    private static boolean theBoxWouldFinishIt(PlayerState state, int shortOf, int ownedElsewhere, int... acceptedIds) {
-        if (shortOf <= 0 || !SeedBox.carried(state)) {
-            return false;
-        }
-        int unconfirmed = 0;
-        for (int itemId : acceptedIds) {
-            int tallied = SeedBox.tallied(state, itemId);
-            unconfirmed += tallied - SeedBox.trustedOf(state, itemId, tallied);
-        }
-        return unconfirmed >= shortOf && ownedElsewhere - unconfirmed < shortOf;
     }
 }

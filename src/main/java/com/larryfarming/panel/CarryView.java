@@ -28,7 +28,7 @@ class CarryView extends StretchPanel
 	/**
 	 * Shown when the seeds are only accounted for inside a seed box whose contents have not
 	 * been checked. Worded as the in-game errand that settles it.
-	 * {@code CarryPlanner.theBoxWouldFinishIt} explains the state.
+	 * {@code CarryPlanner.item} explains the state.
 	 *
 	 * <p>Shared by this grid's hover and the bank row's line so the two cannot drift.
 	 */

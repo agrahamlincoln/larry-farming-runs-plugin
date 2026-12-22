@@ -183,13 +183,18 @@ public final class FarmingCatalogue {
      * trees, each with its walk from landing to network. The planner adds the walk of the way
      * in this account takes, which is why a ladder with such a rung is ranked per account.
      */
-    public static List<Approach> approaches() {
-        return CatalogueLoader.loaded().approachList;
+    public static Collection<Approach> approaches() {
+        return CatalogueLoader.loaded().approaches.values();
     }
 
     /**
      * How to reach an arrival when several of its patches are being worked at once, or
-     * empty when the lead stop's own chain serves (see {@link Arrivals}).
+     * empty when the lead stop's own chain serves.
+     *
+     * <p>Most arrivals need no combined chain. The exception is an arrival whose landing
+     * spots fall between its patches, so the rung closest to one is furthest from the other.
+     * Combined chains do not replace the stops' own chains: a trip working one patch still
+     * uses that patch's ranking.
      *
      * <p>Empty is the common answer, not an error. Never hand the empty list to a route
      * resolver: it would report the place unreachable. Fall back to the lead stop's chain.

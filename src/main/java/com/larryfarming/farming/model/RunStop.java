@@ -10,8 +10,7 @@ import lombok.experimental.Accessors;
  * One stop on a run: somewhere the player travels to, and what they do once there.
  *
  * <p>A stop is a visit, not a patch. Fossil Island's three hardwood patches are one stop
- * over three {@link PatchRef}s. Conversely, Weiss and Trollheim share one travel chain but
- * sit apart in the Lunar run's order, so they are two stops holding the same chain.
+ * over three {@link PatchRef}s.
  *
  * <p>Stops keep the default route's order, which is already travel-optimised.
  */
@@ -91,7 +90,7 @@ public class RunStop {
 
     /**
      * Visit this stop on every nth run, for the default crop. Normally 1. Slow crops such as
-     * whiteberries use more, since their regrow does not line up with a herb run.
+     * whiteberries use more, since they take longer to grow than herbs do.
      */
     int everyNthRun;
 

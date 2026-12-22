@@ -88,9 +88,16 @@ public class StopPlan {
     @With
     TeleportMeans teleport;
 
+    /**
+     * The route that brought the player here, on a visit made from where they stand, and null
+     * on any other. The row prints no route and the bag packs no teleport for it, but the
+     * bank that route passed is still the bank the player is beside.
+     */
+    TravelOption walked;
+
     /** A skip for a reason found in the ground or the stock, after the route was settled. */
     static StopPlan skip(RunStop stop, String because, FarmingSkipReason reason, long readyAtEpochSec) {
-        return new StopPlan(stop, Outcome.SKIP, null, CapabilityState.HAVE, because, reason, readyAtEpochSec, Collections.emptySet(), null);
+        return new StopPlan(stop, Outcome.SKIP, null, CapabilityState.HAVE, because, reason, readyAtEpochSec, Collections.emptySet(), null, null);
     }
 
     /**

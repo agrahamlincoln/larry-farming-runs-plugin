@@ -8,6 +8,7 @@ import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.*;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Turns a planned run into the flat, already-decided shape the panel renders.
@@ -383,7 +384,8 @@ public final class FarmingAdviceBuilder {
         List<List<Crop>> walkedCrops = StopPlan.pick(cropFor, walk);
         List<Protection.AtStop> payments = Protection.over(walked, walkedCrops, inputs, state);
         List<FarmingCarryItem> carry = CarryPlanner.plan(walked, walkedCrops, state, resolver, inputs, purse);
-        InventorySim.Plan bag = InventorySim.plan(InventoryDemands.forTrip(made, plans, cropFor, payments, inputs, state, resolver, purse),
+        List<InventorySim.Demand> demands = InventoryDemands.forTrip(made, plans, cropFor, payments, inputs, state, resolver, purse);
+        InventorySim.Plan bag = InventorySim.plan(demands,
                 InventoryDemands.fixturesFor(state, resolver, walked, payments, inputs, basket == CarryPlanner.BasketPlace.BAG));
         // Whether a visited stop teleports by the Explorer's ring. The planner offers such a rung
         // only while the ring has a teleport left today, so this also says one is left.
@@ -391,6 +393,24 @@ public final class FarmingAdviceBuilder {
                 .anyMatch(need -> need.getTierFamily() == Capability.TierFamily.EXPLORERS_RING);
         List<SlotAdvice> loadout = LoadoutPlanner.plan(state, CarryPlanner.staffWielded(plans, state, resolver),
                 byExplorersRing, basket == CarryPlanner.BasketPlace.BACK);
+        // Partway round, the bank the starting row sends the player to. The one on the way in
+        // to the next stop comes first, and a player who has landed there keeps it, from the
+        // route they walked. Failing that, the bank whose booths share the player's map region.
+        // Either is a bank ahead for the withdrawals too. Failing both the row is named, with
+        // tiles, but is no bank ahead: for the bank the next stop's route was walked to, at
+        // whatever distance, else the stop's own, else the own bank of the farm the player
+        // stands at.
+        Bank near = bag.getFirstBank();
+        if (underway && near == null && !made.isEmpty()) {
+            Integer region = state == null ? null : state.getRegionId();
+            near = Arrays.stream(Bank.values()).filter(bank -> bank.tiles().stream()
+                    .anyMatch(tile -> Objects.equals(tile.getRegionID(), region))).findFirst().orElse(null);
+            bag = new InventorySim.Plan(bag.getLegs(), near);
+            near = Stream.concat(Stream.of(near, demands.get(0).getBankPlace(), demands.get(0).getAt().getBankPlace()),
+                            Arrays.stream(Arrival.values()).filter(at -> region != null && FarmingCatalogue.regionsAt(at).contains(region))
+                                    .map(Arrival::getBankPlace))
+                    .filter(Objects::nonNull).findFirst().orElse(null);
+        }
         WithdrawalPlanner.Withdrawals withdrawals = WithdrawalPlanner.forBankStops(bag, made,
                 plans, cropFor, state, resolver, inputs, underway, purse);
         int fertileAsh = FertileSoil.inUse(inputs.getPreferences(), state, resolver.getBook())
@@ -406,7 +426,7 @@ public final class FarmingAdviceBuilder {
         if (!made.isEmpty()) {
             List<StopPlan> here = StopPlan.pick(plans, made.get(0));
             String missing = MissingItems.at(here, StopPlan.pick(cropFor, made.get(0)), LeprechaunPlanner.hasLeprechaun(made.get(0), plans),
-                    underway, bankBefore(bag, here), state, resolver, inputs);
+                    underway, near, state, resolver, inputs);
             if (!missing.isEmpty()) {
                 int row = rowOf.get(0);
                 stops.set(row, stops.get(row).toBuilder().warning(missing).build());
@@ -414,7 +434,7 @@ public final class FarmingAdviceBuilder {
         }
         return FarmingAdvice.builder().runName(runName).tripRuns(tripRuns).fertileAsh(fertileAsh)
                 // A leg's ends index {@code made}, whose entries index {@code plans}.
-                .stops(BankStopSplicer.withBankStops(stops, bag, rowOf, withdrawals, underway))
+                .stops(BankStopSplicer.withBankStops(stops, bag, rowOf, withdrawals, underway, near))
                 .carryNow(underway ? List.of() : nowHalf(withdrawals.getFirstStretch(), carry)).underway(underway)
                 .upgrades(LoadoutPlanner.upgrades(loadout)).carry(carry).herbNote(untickedHerbNote(state, inputs, plans))
                 .respawnAction(respawnAction(respawnFor, state, resolver)).carryFor(planFor.name())
@@ -479,6 +499,12 @@ public final class FarmingAdviceBuilder {
      * quiet-day herb walkthrough still lists them as skipped. Those sightings belong to a
      * trip that is over unless the herb family has somewhere left to go.
      *
+     * <p>An errand's own patch planted within one trip's span counts too (the contract's is
+     * the guild herb patch), while any family still has an arrival to make. Only a planting
+     * seen going in does, not a sighting: an anima plant passed at the guild bank is growing
+     * whenever the player packs there. A guild herb patch planted alone just before another
+     * run starts reads the same, which no clock can tell apart.
+     *
      * @param arrivals the arrivals that drew a row, as indices into {@code plans}
      * @param runFor the family each plan belongs to, index for index with {@code plans}
      */
@@ -489,8 +515,13 @@ public final class FarmingAdviceBuilder {
         }
         Set<RunId> stillVisiting = arrivals.stream().flatMap(List::stream).filter(index -> plans.get(index).isVisit())
                 .map(runFor::get).collect(Collectors.toSet());
+        // An errand is one stop, so its family leaves the trip the moment it is worked and
+        // takes its row along.
         return arrivals.stream().flatMap(List::stream)
-                .anyMatch(index -> stillVisiting.contains(runFor.get(index)) && grewThisTrip(plans.get(index), inputs));
+                .anyMatch(index -> stillVisiting.contains(runFor.get(index)) && grewThisTrip(plans.get(index), inputs))
+                || (!stillVisiting.isEmpty() && ERRANDS.stream().flatMap(id -> FarmingCatalogue.runsById().get(id).stream())
+                        .flatMap(run -> run.getStops().stream()).flatMap(stop -> stop.getPatches().stream()).map(inputs::patchAt)
+                        .anyMatch(seen -> seen != null && RunScheduler.seenThisTrip(seen.getPlantedAtEpochSec(), inputs.getNowEpochSec())));
     }
 
     /**
@@ -635,24 +666,6 @@ public final class FarmingAdviceBuilder {
                 // Ancients included: the runs use none of its spells.
                 return Spellbook.STANDARD;
         }
-    }
-
-    /**
-     * The bank the warning on the next stop names: the bank row drawn before it, when the
-     * bag simulation banks there, else the bank on the stop's own route, else none.
-     */
-    private static Bank bankBefore(InventorySim.Plan bag, List<StopPlan> here) {
-        for (InventorySim.Leg leg : bag.getLegs()) {
-            if (leg.getFrom() == 0 && leg.getBankAt() != null && leg.getBankPlace() != null) {
-                return leg.getBankPlace();
-            }
-        }
-        for (StopPlan plan : here) {
-            if (plan.isVisit() && plan.getRoute() != null && plan.getRoute().getBank() != null) {
-                return plan.getRoute().getBank();
-            }
-        }
-        return null;
     }
 
     /**

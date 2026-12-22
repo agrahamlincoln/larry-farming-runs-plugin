@@ -13,6 +13,7 @@ import com.larryfarming.farming.model.Spellbook;
 import com.larryfarming.model.*;
 import com.larryfarming.overlay.BankView;
 import com.larryfarming.overlay.FarmingAdvisorInfoBox;
+import com.larryfarming.overlay.ShortestPathHandoff;
 import com.larryfarming.panel.*;
 import com.larryfarming.persistence.ConfigStore;
 import com.larryfarming.persistence.StatePersistence;
@@ -120,6 +121,9 @@ public class LarryPlugin extends Plugin
 
 	@Inject
 	private BankView bankView;
+
+	@Inject
+	private ShortestPathHandoff shortestPath;
 
 	private LarryPanel panel;
 	private IconProvider iconProvider;
@@ -330,6 +334,8 @@ public class LarryPlugin extends Plugin
 		planner = null;
 		// After the planner goes, so no later tick brings the bank button back.
 		bankView.stop();
+		// After any tick still in flight, which could otherwise send the path again.
+		clientThread.invoke(shortestPath::stop);
 		// RuneLite keeps the plugin instance across disable and enable, so a listing left
 		// open here would swallow the next "2 x Thing." chat line after re-enabling, and a
 		// held patch scan would reach the next engine, hours stale.
@@ -380,13 +386,19 @@ public class LarryPlugin extends Plugin
 		return configManager.getConfig(LarryConfig.class);
 	}
 
+	@Subscribe
+	public void onPluginMessage(PluginMessage event)
+	{
+		shortestPath.onPluginMessage(event);
+	}
+
 	// ---------------------------------------------------------------
 	// Settings
 	// ---------------------------------------------------------------
 
 	/**
 	 * Pushes crop settings to the planner, whose advice is only rebuilt on request. The
-	 * infobox toggle needs nothing here; it is read every tick.
+	 * infobox and Shortest Path toggles need nothing here; both are read every tick.
 	 *
 	 * <p>Filtered by key, not just group: the plugin saves the account into the same group,
 	 * posting a {@code ConfigChanged} per save.
@@ -480,6 +492,11 @@ public class LarryPlugin extends Plugin
 				stateEngine.forceSave();
 			}
 			endSession();
+			// A hop keeps the account and its run; the login screen may bring another account.
+			if (event.getGameState() == GameState.LOGIN_SCREEN)
+			{
+				shortestPath.refresh(null, Set.of(), false);
+			}
 			LarryPanel shown = panel;
 			if (shown != null)
 			{
@@ -505,7 +522,25 @@ public class LarryPlugin extends Plugin
 				previousXp[skill.ordinal()] = client.getSkillExperience(skill);
 			}
 		}
-		learnSeedNames();
+		// Teaches itemIdsByName every farming seed's name. A seed box holds the seeds that are
+		// not in the inventory, so without this a Check made before opening the bank would
+		// resolve nothing and commit the box as empty.
+		//
+		// Names come from item compositions, not crop names, because the listing prints the
+		// game's own wording. putIfAbsent, so ids reported by a real container win.
+		for (CropData data : CropData.values())
+		{
+			int seed = data.getSeedItemId();
+			if (seed <= 0)
+			{
+				continue;
+			}
+			ItemComposition comp = itemManager.getItemComposition(seed);
+			if (comp != null && comp.getName() != null && !comp.getName().isEmpty())
+			{
+				itemIdsByName.putIfAbsent(comp.getName().toLowerCase(Locale.ROOT), seed);
+			}
+		}
 	}
 
 	/** A quest's state, or null for one that cannot be queried. */
@@ -802,7 +837,7 @@ public class LarryPlugin extends Plugin
 	 *
 	 * <p>Entries that could not be named are dropped and the rest committed. Short is the
 	 * safe direction: a missing seed asks the player to withdraw it, while an invented one is
-	 * a planting they cannot make. See {@link #learnSeedNames}.
+	 * a planting they cannot make. See {@link #readBaselines}.
 	 */
 	private void commitSeedBoxListing()
 	{
@@ -824,32 +859,6 @@ public class LarryPlugin extends Plugin
 			log.debug("Seed box listed {} lines and {} were names we know", listing.getLines(), listing.getSeeds().size());
 		}
 		stateEngine.onSeedBoxChanged(listing.getSeeds());
-	}
-
-	/**
-	 * Teaches {@link #itemIdsByName} every farming seed's name. A seed box holds the seeds
-	 * that are not in the inventory, so without this a Check made before opening the bank
-	 * would resolve nothing and commit the box as empty.
-	 *
-	 * <p>Names come from item compositions, not crop names, because the listing prints the
-	 * game's own wording. Requires the client thread. {@code putIfAbsent}, so ids reported
-	 * by a real container win.
-	 */
-	private void learnSeedNames()
-	{
-		for (CropData data : CropData.values())
-		{
-			int seed = data.getSeedItemId();
-			if (seed <= 0)
-			{
-				continue;
-			}
-			ItemComposition comp = itemManager.getItemComposition(seed);
-			if (comp != null && comp.getName() != null && !comp.getName().isEmpty())
-			{
-				itemIdsByName.putIfAbsent(comp.getName().toLowerCase(Locale.ROOT), seed);
-			}
-		}
 	}
 
 	/**
@@ -946,19 +955,58 @@ public class LarryPlugin extends Plugin
 		// Before the re-plan, so a house scan committed this tick is planned this tick.
 		handleHouse(farmingPlanner);
 
-		// After the region and before the re-plan, so a teleport spent this tick is already
-		// gone from the allowance the route is picked against.
-		handleArdougneFarmTeleport();
+		// Charges the day's allowance when an armed Ardougne cloak teleport lands; see
+		// ArdougneFarmTeleportWatch. After the region and before the re-plan, so a teleport
+		// spent this tick is already gone from the allowance the route is picked against.
+		if (ardougneFarmTeleport.isArmed())
+		{
+			WorldPoint at = playerLocation();
+			if (at != null && ardougneFarmTeleport.arrived(client.getTickCount(), at.getX(), at.getY()))
+			{
+				farmingPlanner.recordArdougneFarmTeleport();
+			}
+		}
 
 		handleFarming();
 
+		// Reads the vault a full tick after its interface opened, empty or not. An empty vault
+		// has no container: the game sends none, so no container change fires. The tick's wait
+		// lets a filled vault's container arrive first, and a vault closed before then is left
+		// unread.
 		if (seedVaultCheckIn > 0 && --seedVaultCheckIn == 0)
 		{
-			checkOpenedSeedVault();
+			// A container the client already holds posts no change when the vault reopens
+			// unchanged, so it is read here too. The hash drops a repeat.
+			ItemContainer vault = client.getItemContainer(InventoryID.SEED_VAULT);
+			if (!isShown(InterfaceID.SeedVault.UNIVERSE))
+			{
+				log.debug("Seed vault closed within a tick of opening; left unread");
+			}
+			else if (vault != null)
+			{
+				log.debug("Seed vault opened holding {} stacks", vault.count());
+				readSeedVault(vault.getItems(), "its open interface");
+			}
+			else
+			{
+				readSeedVault(new Item[0], "its open interface, which has no container");
+			}
 		}
 
-		// Read the contract crop before the advisor box reconciles.
-		readContractCrop();
+		// Read the contracted crop from varbit 7963, before the advisor box reconciles. It holds
+		// the contract from login, so the crop never depends on having seen Guildmaster Jane
+		// assign it; zero while the contract slot is empty.
+		//
+		// A value the table does not know clears the crop. The crop held from before belongs to
+		// an earlier contract, and a wrong crop sends the player to the wrong patch.
+		int contract = client.getVarbitValue(CapabilitySources.CONTRACT_PRODUCE_VARBIT);
+		Crop contractCrop = ContractProduce.byVarbitValue(contract);
+		if (contractCrop == null && contract != 0 && farmingPlanner.getContractCrop() != null)
+		{
+			log.debug("Unrecognised farming contract varbit value: {}", contract);
+		}
+		// The scheduler uses it to know which guild patch the contract sits in.
+		farmingPlanner.setContractCrop(contractCrop);
 
 		reconcileFarmingAdvisorInfoBox(farmingPlanner);
 
@@ -983,6 +1031,7 @@ public class LarryPlugin extends Plugin
 			shown.refresh();
 		}
 		bankView.refresh(farmingPlanner.getAdvice(), stateEngine.getPlayerState());
+		shortestPath.refresh(farmingPlanner.getAdvice(), farmingPlanner.getTripRecord().getPacked(), config.shortestPath());
 	}
 
 	/** Quests starting or finishing this tick; the client posts no event for either. */
@@ -1105,26 +1154,6 @@ public class LarryPlugin extends Plugin
 		return regions;
 	}
 
-	/**
-	 * Read the contracted crop from varbit 7963. It holds the contract from login, so the
-	 * crop never depends on having seen Guildmaster Jane assign it.
-	 *
-	 * <p>A value the table does not know clears the crop. The crop held from before belongs
-	 * to an earlier contract, and a wrong crop sends the player to the wrong patch.
-	 */
-	private void readContractCrop()
-	{
-		// The assigned contract's produce; zero while the contract slot is empty.
-		int value = client.getVarbitValue(CapabilitySources.CONTRACT_PRODUCE_VARBIT);
-		Crop crop = ContractProduce.byVarbitValue(value);
-		if (crop == null && value != 0 && planner.getContractCrop() != null)
-		{
-			log.debug("Unrecognised farming contract varbit value: {}", value);
-		}
-		// The scheduler uses it to know which guild patch the contract sits in.
-		planner.setContractCrop(crop);
-	}
-
 	/** Show the advisor box exactly while a run is due. */
 	private void reconcileFarmingAdvisorInfoBox(FarmingPlanner farmingPlanner)
 	{
@@ -1137,7 +1166,9 @@ public class LarryPlugin extends Plugin
 			return;
 		}
 
-		int iconItemId = topDueIcon(runs);
+		// The first due run's icon, falling back to a seed pack.
+		int iconItemId = runs.stream().filter(run -> "DUE".equals(run.getStatus()) && run.getIconItemId() > 0)
+			.mapToInt(FarmingRunStatus::getIconItemId).findFirst().orElse(ADVISOR_FALLBACK_ICON_ITEM_ID);
 		if (farmingAdvisorInfoBox == null)
 		{
 			advisorIconItemId = iconItemId;
@@ -1157,19 +1188,6 @@ public class LarryPlugin extends Plugin
 	private static List<FarmingRunStatus> runsOf(FarmingAdvice advice)
 	{
 		return advice != null ? advice.getRuns() : null;
-	}
-
-	/** Icon of the first due run, falling back to a seed pack. */
-	private static int topDueIcon(List<FarmingRunStatus> runs)
-	{
-		for (FarmingRunStatus run : runs)
-		{
-			if ("DUE".equals(run.getStatus()) && run.getIconItemId() > 0)
-			{
-				return run.getIconItemId();
-			}
-		}
-		return ADVISOR_FALLBACK_ICON_ITEM_ID;
 	}
 
 	private void removeFarmingAdvisorInfoBox()
@@ -1409,31 +1427,6 @@ public class LarryPlugin extends Plugin
 		});
 	}
 
-	/**
-	 * Reads the vault a full tick after its interface opened, empty or not. An empty vault
-	 * has no container: the game sends none, so no container change fires. The tick's wait
-	 * lets a filled vault's container arrive first, and a vault closed before then is left
-	 * unread.
-	 */
-	private void checkOpenedSeedVault()
-	{
-		if (!isShown(InterfaceID.SeedVault.UNIVERSE))
-		{
-			log.debug("Seed vault closed within a tick of opening; left unread");
-			return;
-		}
-		// A container the client already holds posts no change when the vault reopens
-		// unchanged, so it is read here too. The hash drops a repeat.
-		ItemContainer vault = client.getItemContainer(InventoryID.SEED_VAULT);
-		if (vault != null)
-		{
-			log.debug("Seed vault opened holding {} stacks", vault.count());
-			readSeedVault(vault.getItems(), "its open interface");
-			return;
-		}
-		readSeedVault(new Item[0], "its open interface, which has no container");
-	}
-
 	private void handleInventoryChanged(Item[] items)
 	{
 		long[] currentSlots = new long[INVENTORY_SIZE];
@@ -1450,9 +1443,33 @@ public class LarryPlugin extends Plugin
 
 		List<ItemStack> itemStacks = readInventory(items);
 
-		// Before updating the inventory, so the bank updates in the same tick. Does nothing
-		// while the deposit box is shut.
-		inferDeposits(itemStacks);
+		// Infers bank deposits while the deposit box is open, by diffing the inventory against
+		// its snapshot from when the box opened or the previous inference. Before updating the
+		// inventory, so the bank updates in the same tick.
+		if (depositBoxInventorySnapshot != null)
+		{
+			Map<Integer, ItemStack> current = byItem(itemStacks);
+
+			// Items that decreased were deposited
+			List<ItemStack> deposited = new ArrayList<>();
+			for (ItemStack had : depositBoxInventorySnapshot.values())
+			{
+				ItemStack left = current.get(had.getItemId());
+				int have = left == null ? 0 : left.getQuantity();
+				if (have < had.getQuantity())
+				{
+					deposited.add(new ItemStack(had.getItemId(), had.getQuantity() - have, had.getName()));
+				}
+			}
+
+			if (!deposited.isEmpty())
+			{
+				log.debug("Deposit box inference: {} item type(s) deposited", deposited.size());
+				engine.onDepositInferred(deposited);
+			}
+
+			depositBoxInventorySnapshot = current;
+		}
 
 		engine.onInventoryChanged(itemStacks);
 	}
@@ -1634,40 +1651,6 @@ public class LarryPlugin extends Plugin
 		return byId;
 	}
 
-	/**
-	 * Infers bank deposits while the deposit box is open, by diffing the inventory against
-	 * its snapshot from when the box opened or the previous inference.
-	 */
-	private void inferDeposits(List<ItemStack> currentInventory)
-	{
-		if (depositBoxInventorySnapshot == null)
-		{
-			return;
-		}
-
-		Map<Integer, ItemStack> current = byItem(currentInventory);
-
-		// Items that decreased were deposited
-		List<ItemStack> deposited = new ArrayList<>();
-		for (ItemStack had : depositBoxInventorySnapshot.values())
-		{
-			ItemStack left = current.get(had.getItemId());
-			int have = left == null ? 0 : left.getQuantity();
-			if (have < had.getQuantity())
-			{
-				deposited.add(new ItemStack(had.getItemId(), had.getQuantity() - have, had.getName()));
-			}
-		}
-
-		if (!deposited.isEmpty())
-		{
-			log.debug("Deposit box inference: {} item type(s) deposited", deposited.size());
-			engine.onDepositInferred(deposited);
-		}
-
-		depositBoxInventorySnapshot = current;
-	}
-
 	// ---------------------------------------------------------------
 	// Menu clicks: Ardougne cloak teleports and ways into a house
 	// ---------------------------------------------------------------
@@ -1744,22 +1727,5 @@ public class LarryPlugin extends Plugin
 		// The slot widget holds the item in child 1.
 		Widget child = widget.getChild(1);
 		return child != null ? child.getItemId() : -1;
-	}
-
-	/**
-	 * Charges the day's allowance when an armed Ardougne cloak teleport lands. See
-	 * {@link ArdougneFarmTeleportWatch}.
-	 */
-	private void handleArdougneFarmTeleport()
-	{
-		if (!ardougneFarmTeleport.isArmed())
-		{
-			return;
-		}
-		WorldPoint at = playerLocation();
-		if (at != null && ardougneFarmTeleport.arrived(client.getTickCount(), at.getX(), at.getY()))
-		{
-			planner.recordArdougneFarmTeleport();
-		}
 	}
 }

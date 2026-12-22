@@ -31,6 +31,7 @@ import java.util.*;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import net.runelite.api.coords.WorldPoint;
 
 /**
  * Static registry of every tracked farming patch, keyed by map region ID, read from
@@ -42,11 +43,11 @@ import lombok.Getter;
  * (region, varbit), not the varbit alone. This mirrors RuneLite's Time Tracking
  * {@code FarmingWorld} registry, including its compost bins.
  *
- * <p>Pure logic, no RuneLite dependency. One map region can host patches belonging
- * to more than one {@link RegionDef} (region 11317 carries the Catherby herb cluster
- * and the Catherby fruit tree; region 12083 carries the Falador herb cluster and the
- * Port Sarim spirit tree), so {@link #regionsAt} returns every candidate and leaves
- * disambiguation to {@link RegionDef#isInBounds}.
+ * <p>Pure logic; of RuneLite, only {@link WorldPoint} for a patch's stand tile. One map
+ * region can host patches belonging to more than one {@link RegionDef} (region 11317
+ * carries the Catherby herb cluster and the Catherby fruit tree; region 12083 carries the
+ * Falador herb cluster and the Port Sarim spirit tree), so {@link #regionsAt} returns
+ * every candidate and leaves disambiguation to {@link RegionDef#isInBounds}.
  *
  * <p>{@link #allPatches()} is grouped by {@link PatchType}, in the enum's order. Within a
  * type, patches keep the table's order.
@@ -72,6 +73,10 @@ public final class FarmingWorldMap {
         private final int regionId;
         private final int varbitId;
         private final PatchType type;
+        /** The walkable tile beside the patch that a player works it from, or null for a patch no stop names. */
+        private final WorldPoint stand;
+        /** The gardener who tends the patch, as named after "Pay", or "" where the table lists none. */
+        private final String gardener;
 
         /** Persistence key, matching RuneLite's "regionId.varbitId" convention. */
         public String configKey() {
@@ -152,7 +157,7 @@ public final class FarmingWorldMap {
 
     private static final Map<String, PatchDef> BY_CONFIG_KEY = new HashMap<>();
 
-    /** The patches the farming catalogue names, by the key in the table's last column. */
+    /** The patches the farming catalogue names, by the table's catalogue key. */
     private static final Map<String, PatchDef> BY_CATALOGUE_KEY = new HashMap<>();
 
     static {
@@ -171,9 +176,13 @@ public final class FarmingWorldMap {
                     if (region == null) {
                         throw row.error("a patch before any region");
                     }
-                    row.requireWidth(6);
+                    int[] stand = row.requireWidth(8).integers(6);
+                    if (stand.length != 0 && stand.length != 3) {
+                        throw row.error("a stand tile is x y plane");
+                    }
                     PatchDef def = new PatchDef(region.text(1), row.text(1), region.integer(2),
-                            row.integer(2), row.constant(PatchType.class, 4));
+                            row.integer(2), row.constant(PatchType.class, 4),
+                            stand.length == 0 ? null : new WorldPoint(stand[0], stand[1], stand[2]), row.text(7));
                     patches.add(def);
                     if (BY_CONFIG_KEY.put(def.configKey(), def) != null) {
                         throw row.error("a second patch at " + def.configKey());

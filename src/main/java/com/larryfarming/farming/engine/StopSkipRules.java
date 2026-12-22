@@ -216,7 +216,13 @@ final class StopSkipRules {
         // which the check leaves rooted. Asked first because the patch knows. If an owed
         // tree read as ground, checking it would move it behind every bare patch mid-visit,
         // and the sapling it was dealt would go elsewhere.
-        if ((seen != null && seen.isFellable()) || owedItsCheckBeforeTheAxe(ref, seen)) {
+        //
+        // Owed its check: a grown regular or hardwood tree awaiting its health check, which
+        // then has to be chopped down. A redwood is cleared with a spade after its check, so
+        // it is ground on both sides of it.
+        boolean owedItsCheck = seen != null && seen.getCrop() != null && !seen.isIdle() && seen.getState() == CropState.GROWING
+                && !isStillGrowing(seen) && (ref.type() == PatchType.TREE || ref.type() == PatchType.HARDWOOD_TREE);
+        if (seen != null && seen.isFellable() || owedItsCheck) {
             return seen.getCrop();
         }
         // A dead crop is dug out, leaving bare ground. A diseased one is cured and stays.
@@ -233,19 +239,6 @@ final class StopSkipRules {
         // A standing crop that does not regrow: a white lily picked for a flower patch. A
         // guard flower stands while it lives, so standsEmpty decides.
         return PatchWork.standsEmpty(seen, stop, inputs) ? null : seen.getCrop();
-    }
-
-    /**
-     * Whether this patch holds a grown regular or hardwood tree awaiting its health check,
-     * which then has to be chopped down. A redwood is cleared with a spade after its check,
-     * so it is ground on both sides of it.
-     */
-    private static boolean owedItsCheckBeforeTheAxe(PatchRef ref, PatchPrediction seen) {
-        if (seen == null || seen.getCrop() == null || seen.isIdle() || seen.getState() != CropState.GROWING || isStillGrowing(seen)) {
-            return false;
-        }
-        PatchType type = ref.type();
-        return type == PatchType.TREE || type == PatchType.HARDWOOD_TREE;
     }
 
     /**

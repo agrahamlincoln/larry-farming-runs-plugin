@@ -4,9 +4,7 @@ import com.larryfarming.engine.*;
 import com.larryfarming.engine.farming.*;
 import com.larryfarming.farming.catalogue.CropData;
 import com.larryfarming.farming.catalogue.Loadouts;
-import com.larryfarming.farming.detection.CapabilityResolver;
-import com.larryfarming.farming.detection.CapabilityState;
-import com.larryfarming.farming.detection.RunePurse;
+import com.larryfarming.farming.detection.*;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.FarmingCarryItem;
@@ -138,7 +136,8 @@ final class InventoryDemands {
                 // Unmeasured rungs are skipped, which can only overstate the cost.
                 // Compared on the cost BankProximity grades, so an upstairs bank pays for its
                 // staircase and the bank chosen is judged on the number the player is told.
-                TravelOption route = plan.getRoute();
+                // A visit made from where the player stands still passed the bank its route did.
+                TravelOption route = plan.getRoute() != null ? plan.getRoute() : plan.getWalked();
                 if (route != null && route.hasBankFigure() && (bankTiles == TravelOption.UNMEASURED
                         || Arrival.BankProximity.costInTiles(route.getBankDetour(), route.isBankUpstairs())
                                 < Arrival.BankProximity.costInTiles(bankTiles, bankUpstairs))) {

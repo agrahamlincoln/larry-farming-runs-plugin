@@ -21,24 +21,21 @@ import lombok.experimental.Accessors;
  * nothing loading the sites may reach either of them, or {@link FarmingCatalogue}, whose
  * policy {@link Seeds} builds. Such a cycle reads the sites half-built.
  */
+@Getter
 @Accessors(fluent = true)
 final class Site {
 
-    private final String key;
-    @Getter
+    /** The site's key, which never changes. */
+    private final String name;
     private final RunId family;
     private final Map<Spellbook, RunStop> stops;
     /** What makes this site's patch a better home for a seed, or null when nothing does. */
-    @Getter
     private final PatchAttributes.Entry attributes;
     /** The crop this site's patch keeps once it is disease-free, or null. */
-    @Getter
     private final Crop claim;
     /** The {@code FarmingKeys} key that holds whether the runs visit it, or null for none. */
-    @Getter
     private final String switchKey;
     /** The site named for a player, as its run's settings list it: "Weiss". */
-    @Getter
     private final String switchLabel;
 
     Site(String key, RunId family, Map<Spellbook, RunStop> stops, PatchAttributes.Entry attributes, Crop claim,
@@ -46,7 +43,7 @@ final class Site {
         if (stops.isEmpty()) {
             throw new IllegalStateException(key + ": no stop on any book");
         }
-        this.key = key;
+        this.name = key;
         this.family = family;
         this.stops = Collections.unmodifiableMap(new EnumMap<>(stops));
         this.attributes = attributes;
@@ -71,14 +68,9 @@ final class Site {
         return CatalogueLoader.loaded().sites;
     }
 
-    /** The site's key, which never changes. */
-    String name() {
-        return key;
-    }
-
     @Override
     public String toString() {
-        return key;
+        return name;
     }
 
     /** The patch this site works, the first where it works several. */
@@ -113,7 +105,7 @@ final class Site {
     RunStop stop(Spellbook book) {
         RunStop stop = stops.get(book);
         if (stop == null) {
-            throw new IllegalArgumentException(key + " is on no " + book + " run");
+            throw new IllegalArgumentException(name + " is on no " + book + " run");
         }
         return stop;
     }

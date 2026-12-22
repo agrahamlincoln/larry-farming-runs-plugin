@@ -139,7 +139,7 @@ public class FarmingTracker {
      * on, and 0 otherwise.
      */
     private static long plantedAt(Observation old, DecodedPatch now, boolean held, long nowEpochSec) {
-        if (old == null || now.getCrop() == null || now.getCrop() == Crop.WEEDS) {
+        if (old == null || now.getCrop() == Crop.WEEDS) {
             return 0L;
         }
         if (old.decoded.getCrop() == now.getCrop()) {
@@ -224,8 +224,7 @@ public class FarmingTracker {
             // compost bin's 0 is an empty bin, not weeds, and is not held.
             Long heldAt = overgrowthHeldAt.remove(patch);
             boolean held = heldAt != null && nowEpochSec - heldAt <= HOLD_CONFIRM_SECONDS;
-            if (raw == 0 && decoded.getCrop() == Crop.WEEDS && old != null
-                    && old.decoded.getCrop() != null && old.decoded.getCrop() != Crop.WEEDS && !held) {
+            if (raw == 0 && decoded.getCrop() == Crop.WEEDS && old != null && old.decoded.getCrop() != Crop.WEEDS && !held) {
                 overgrowthHeldAt.put(patch, nowEpochSec);
                 continue;
             }
@@ -353,8 +352,11 @@ public class FarmingTracker {
         if (latest > 0) {
             long anchor = anchorFor(patch, obs);
             // The sighting that proved the estimate wrong: one taken at or after the arithmetic
-            // finish, of a value that still has a tick ahead of it.
-            if (stagesRemain(decoded) && latest <= anchor) {
+            // finish, of a value that still has a tick ahead of it: a crop growing toward
+            // harvest, or a bush, fruit tree or cactus restocking its produce. Restocking crops
+            // decode HARVESTABLE at partial stock and still tick.
+            if ((decoded.getState() == CropState.GROWING || decoded.getState() == CropState.HARVESTABLE) && stage < stages - 1
+                    && latest <= anchor) {
                 doneEstimate = doneFrom(obs, anchor);
                 earliest = Math.min(earliestBefore(tickRate, doneEstimate), doneEstimate);
             } else {
@@ -420,17 +422,6 @@ public class FarmingTracker {
             return latest - (tickOffsetResolutionSeconds - 1L);
         }
         return latest - (long) tickRate * 60L + 1L;
-    }
-
-    /**
-     * True while the patch still has a tick ahead of it — a crop growing toward harvest,
-     * or a bush, fruit tree or cactus restocking its produce.
-     *
-     * <p>Restocking crops decode HARVESTABLE at partial stock and still tick.
-     */
-    private static boolean stagesRemain(DecodedPatch decoded) {
-        CropState state = decoded.getState();
-        return (state == CropState.GROWING || state == CropState.HARVESTABLE) && decoded.getStage() < decoded.getStages() - 1;
     }
 
     /**

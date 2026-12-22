@@ -33,7 +33,7 @@ public enum Destination {
     LUMBRIDGE,
     FALADOR,
     ARDOUGNE,
-    /** Never zoned: the house is wherever the player built it, which nothing reports. */
+    /** Never zoned: the house loads as an instance, so no fixed region is it. */
     HOUSE,
     FISHING_GUILD,
     FENKENSTRAINS_CASTLE,
