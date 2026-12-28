@@ -1,7 +1,8 @@
 package com.larryfarming.farming.engine;
 
+import com.larryfarming.engine.ItemCounts;
 import com.larryfarming.engine.farming.*;
-import com.larryfarming.farming.catalogue.Arrivals;
+import com.larryfarming.farming.catalogue.FarmingCatalogue;
 import com.larryfarming.farming.catalogue.CropData;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
@@ -10,11 +11,12 @@ import lombok.AllArgsConstructor;
 
 /**
  * Which crop goes into which patch: the run's seeds dealt down the patches best home first,
- * a living tree traded only for a better one unless grown trees are replanted, and a
+ * a living tree traded only for a better one unless grown trees are replanted or lower
+ * trees allowed, and a
  * contract's crop put where the contract wants it.
  *
- * <p>Also answers the questions the allocation asks of a single patch (is it held for the
- * next contract, is a living crop in the way), so the quota count and the allocation read
+ * <p>Also answers the questions the allocation asks of a single patch (does its seed wait on
+ * the next contract, is a living crop in the way), so the quota count and the allocation read
  * the ground the same way.
  */
 final class CropAssigner {
@@ -23,46 +25,80 @@ final class CropAssigner {
     }
 
     /**
-     * Whether this patch is being kept empty until the next contract has a crop.
+     * The crop this stop plants only if Guildmaster Jane asks for no other herb, or null.
      *
-     * <p>A reserved patch otherwise takes a filler seed, but not while the next contract's
-     * crop is unknown: planting then would occupy the patch Jane is about to ask for. The
-     * guild visit hands in the contract and takes the next before planting (see
-     * {@link StopRowWriter#advise}), so the hold usually lasts one conversation.
+     * <p>The reserved patch's pre-plant or filler, while the next contract's crop is unknown or
+     * this visit finishes the contract. The seed is planned and packed all the same, and the
+     * row and the bag say what it depends on, so the advice does not change as the contract is
+     * finished and handed in.
+     *
+     * @param planted what the stop plants, from {@link #assignCrops}
      */
-    static boolean heldForTheNextContract(PatchRef patch, PlayerState state) {
-        return PatchPriority.isReservedForContracts(patch) && RunScheduler.nextContractCropUnknown(state);
+    static Crop unlessJaneAsks(StopPlan plan, List<Crop> planted, PlayerState state, FarmingInputs inputs) {
+        return plan.isVisit() && !planted.isEmpty() && PatchPriority.isReservedForContracts(plan.getStop().primaryPatch())
+                && (RunScheduler.nextContractCropUnknown(state) || RunScheduler.finishesTheContract(inputs)) ? planted.get(0) : null;
     }
 
     /**
-     * The crop an outstanding contract needs put in this patch, or null.
+     * The crop contracts claim this patch for, ahead of the rotation's filler, or null.
      *
-     * <p>The other half of {@link #heldForTheNextContract}: once Jane names a crop, that crop
-     * goes into the reserved patch instead of a filler seed. Only where the crop belongs in
-     * <em>this</em> patch type.
+     * <p>Once Jane names a crop, that crop goes into the reserved patch instead of a filler
+     * seed. Only where the crop belongs in <em>this</em> patch type, and only until the
+     * contract is finished.
      *
-     * <p>Null once the contract's crop stands there alive (diseased counts: a cure keeps the
-     * crop). A dead one does not count, because the player digs it up and replants the
+     * <p>Not the contract's crop once it stands there alive (diseased counts: a cure keeps
+     * the crop). A dead one does not count, because the player digs it up and replants the
      * contract's crop. A living crop that is not the contract's is left to
      * {@link #assignCrops}, which drops occupied ground before asking.
      *
      * <p>Null too when the player provably has no such seed, the rule {@link #assignCrops}
      * applies to fixed-crop stops: holding the patch empty would also cost a rotation herb.
+     *
+     * <p>A contract for a crop of another patch leaves this one free, and so does one whose
+     * crop already stands here. A player who
+     * {@linkplain FarmingPreferences#preplantsGuildHerb pre-plants the guild herb} then
+     * plants one ahead of the next contract, in ground nothing lives in: bare, or under a
+     * ripe herb that is picked first.
+     *
+     * <p>The pre-plant is the herb the player named, while they hold its seed. Otherwise it
+     * is whichever pre-plant herb they hold more seeds of, the first on a tie, so equal
+     * stacks take turns as each planting spends one. Once the trip is underway a herb in the
+     * bag goes first: the count moves as the herb run plants, and the seed packed for the
+     * guild is the one to plant there. With a seed for none, null leaves the patch to the
+     * rotation's filler.
      */
     static Crop contractedInto(PatchRef patch, PlayerState state, FarmingInputs inputs) {
-        if (!PatchPriority.isReservedForContracts(patch) || heldForTheNextContract(patch, state)) {
+        if (!PatchPriority.isReservedForContracts(patch)) {
             return null;
         }
         Crop crop = inputs.getContractCrop();
-        CropData data = crop == null ? null : CropData.forCrop(crop);
-        if (data == null || patch.type() != data.getPatchType()) {
-            return null;
-        }
+        CropData data = CropData.forCrop(crop);
         PatchPrediction seen = inputs.patchAt(patch);
-        if (seen != null && seen.getCrop() == crop && seen.getState() != CropState.DEAD) {
-            return null;
+        if (data != null && patch.type() == data.getPatchType() && !RunScheduler.nextContractCropUnknown(state)
+                && (seen == null || seen.getCrop() != crop || seen.getState() == CropState.DEAD)) {
+            return SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch()) ? null : crop;
         }
-        return SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch()) ? null : crop;
+        FarmingPreferences prefs = inputs.getPreferences();
+        return !prefs.preplantsGuildHerb() || occupiedByAlivingCrop(patch, inputs) ? null
+                : Preset.DEFAULT.getPreplantHerbs().stream().filter(herb -> SeedSelector.plantableCount(state, herb) > 0)
+                        .max(Comparator.comparing((Crop herb) -> herb == prefs.preplantHerb())
+                                .thenComparing(herb -> inputs.getTripStartedAt() > 0
+                                        && ItemCounts.countCarried(state, CropData.forCrop(herb).getSeedItemId()) > 0)
+                                .thenComparing(herb -> SeedSelector.plantableCount(state, herb))).orElse(null);
+    }
+
+    /**
+     * Whether this patch holds a herb left for a contract: the reserved patch, growing one of
+     * the preset's pre-plant herbs, while no contract asks for a herb. A contract for this
+     * herb is completed by harvesting it, and one for another herb takes the patch.
+     *
+     * @param seen what stands in the patch, never null and never without a crop
+     */
+    static boolean keptForAcontract(PatchRef patch, PatchPrediction seen, FarmingInputs inputs) {
+        CropData wanted = CropData.forCrop(inputs.getContractCrop());
+        return inputs.getPreferences().preplantsGuildHerb() && PatchPriority.isReservedForContracts(patch)
+                && seen.getState() != CropState.DEAD && Preset.DEFAULT.getPreplantHerbs().contains(seen.getCrop())
+                && (wanted == null || wanted.getPatchType() != patch.type());
     }
 
     /**
@@ -89,7 +125,6 @@ final class CropAssigner {
      */
     static int goodSeatsSpent(List<StopPlan> plans, PlayerState state, FarmingInputs inputs, int quota, int[] walk) {
         List<Seat> seats = new ArrayList<>();
-        Set<PatchRef> filled = new LinkedHashSet<>();
         for (int index = 0; index < plans.size(); index++) {
             StopPlan plan = plans.get(index);
             if (!plan.getStop().isPlanting() || plan.getStop().isFixedCrop()) {
@@ -98,15 +133,7 @@ final class CropAssigner {
             List<PatchRef> patches = plan.getStop().getPatches();
             for (int patchIndex = 0; patchIndex < patches.size(); patchIndex++) {
                 PatchRef ref = patches.get(patchIndex);
-                // A patch held for the next contract is reserved for contracts too.
-                if (PatchPriority.isReservedForContracts(ref)) {
-                    continue;
-                }
-                boolean occupied = occupiedByAlivingCrop(ref, inputs);
-                if (occupied) {
-                    filled.add(ref);
-                }
-                if (occupied || plan.isVisit()) {
+                if (!PatchPriority.isReservedForContracts(ref) && (plan.isVisit() || occupiedByAlivingCrop(ref, inputs))) {
                     seats.add(new Seat(index, patchIndex, walk[index], PatchPriority.scoreOf(ref, state), null, ref));
                 }
             }
@@ -118,7 +145,7 @@ final class CropAssigner {
         seats.sort(BEST_HOME_FIRST);
 
         // Bounded by the quota, so the caller's subtraction can never go negative.
-        return (int) seats.stream().limit(quota).filter(seat -> filled.contains(seat.patch)).count();
+        return (int) seats.stream().limit(quota).filter(seat -> occupiedByAlivingCrop(seat.patch, inputs)).count();
     }
 
     /**
@@ -126,14 +153,15 @@ final class CropAssigner {
      *
      * <p>Growing and diseased both, as in {@link StopSkipRules#stillStandingIn}: a cure keeps
      * the crop, while a dead one is dug out and leaves the patch bare. Weeds, and a
-     * prediction with no crop, are not occupied.
+     * prediction with no crop, are not occupied. A ripe herb left for a contract
+     * ({@link #keptForAcontract}) is.
      */
     private static boolean occupiedByAlivingCrop(PatchRef ref, FarmingInputs inputs) {
         PatchPrediction seen = inputs.patchAt(ref);
         if (seen == null || seen.getCrop() == null || seen.isIdle()) {
             return false;
         }
-        return seen.getState() == CropState.DISEASED || StopSkipRules.isStillGrowing(seen);
+        return seen.getState() == CropState.DISEASED || StopSkipRules.isStillGrowing(seen) || keptForAcontract(ref, seen, inputs);
     }
 
     /**
@@ -170,8 +198,8 @@ final class CropAssigner {
      * three saplings, possibly of different crops.
      *
      * <p><b>One entry per patch a seed can go into</b>, so a list is shorter than its stop's
-     * patches wherever one is held for the next contract or holds a living crop. Readers
-     * count and tally entries; they never line them up against patch positions.
+     * patches wherever one holds a living crop. Readers count and tally entries; they never
+     * line them up against patch positions.
      *
      * <p><b>The better seeds go to the better patches, not the earlier ones.</b> Patches are
      * ranked by {@link PatchPriority} (which reflects diaries and other yield and disease
@@ -236,10 +264,6 @@ final class CropAssigner {
             List<PatchRef> patches = plan.getStop().getPatches();
             for (int patchIndex = 0; patchIndex < patches.size(); patchIndex++) {
                 PatchRef ref = patches.get(patchIndex);
-                // Held, not skipped: the errand still stands; only the planting waits.
-                if (heldForTheNextContract(ref, state)) {
-                    continue;
-                }
                 Crop standing = StopSkipRules.stillStandingIn(ref, plan.getStop(), inputs);
                 // A living crop that felling is not a trade for: a lumber tree still growing
                 // (clearing it loses the tree before its check) or a diseased crop (cured, not dug
@@ -265,14 +289,15 @@ final class CropAssigner {
                 if (standing != null && StopSkipRules.isStillGrowing(inputs.patchAt(ref))) {
                     continue;
                 }
-                // A contract's named crop claims its patch ahead of the rotation's filler,
-                // and so does a crop a diary keeps for this patch (magic at Falador).
+                // A contract's named crop, or the herb pre-planted for the next one, claims its
+                // patch ahead of the rotation's filler, and so does a crop a diary keeps for
+                // this patch (magic at Falador).
                 Crop contracted = contractedInto(ref, state, inputs);
                 if (contracted == null) {
                     contracted = DiaryPlantings.claimedBy(ref, state, inputs.getPreferences());
                 }
                 Seat seat = new Seat(index, patchIndex, walk[index],
-                        PatchPriority.scoreOf(ref, state), contracted == null ? standing : null, ref);
+                        PatchPriority.scoreOf(ref, state), standing, ref);
                 if (contracted != null) {
                     claimed.put(seat, contracted);
                 } else if (standing == null) {
@@ -312,8 +337,9 @@ final class CropAssigner {
      *
      * <p>While grown trees are kept, a living fruit tree is felled only for a <em>better</em>
      * one, so a palm never makes way for a palm. Replanting them, a fruit tree is matched as
-     * a lumber tree is, except a diseased one. The worst tree goes first, so one sapling
-     * upgrades the pineapple rather than the papaya.
+     * a lumber tree is, except a diseased one. Where a tree's own kind would replace it, a
+     * player who allows lower trees takes any sapling of the family. The worst tree goes
+     * first, so one sapling upgrades the pineapple rather than the papaya.
      *
      * <p>Upgrades are dealt after the ground Larry has seen bare: a seed in bare soil costs
      * only the seed, while here it also costs a producing tree. Ground never seen is only a guess, and gives its
@@ -326,7 +352,6 @@ final class CropAssigner {
      *             as a lumber tree is, so its own kind replaces it
      */
     private static void dealOutUpgrades(List<Seat> replacing, SeedPlan seeds, int from, Map<Seat, Crop> landed, FarmingInputs inputs) {
-        boolean replantsGrownTrees = inputs.getPreferences().replantsGrownTrees();
         // Worst standing crop first; ties by the better home, as the ground seats rank.
         replacing.sort(Comparator.comparingInt((Seat seat) -> tierOf(seat.standing, seat.patch)).reversed()
                 .thenComparing(Comparator.comparingInt((Seat seat) -> seat.score).reversed()));
@@ -340,30 +365,13 @@ final class CropAssigner {
         }
 
         for (Seat candidate : replacing) {
-            int standing = tierOf(candidate.standing, candidate.patch);
-            // A tree that goes on giving must be beaten outright. A spent lumber tree (check
-            // banked) need only be matched: replanting a yew with a yew is the ordinary tree
-            // run. A downgrade is refused even there, on purpose: a yew patch is worth more
-            // empty than holding an oak, and seedRanOutAt then drops the stop.
-            // Replanting grown trees, a fruit tree is matched too: its fruit is worth less
-            // than a fresh tree's health check. Not a diseased one, which a cure keeps.
-            boolean kept = keepsGiving(candidate.standing) && !(replantsGrownTrees && candidate.patch.type() == PatchType.FRUIT_TREE
-                            && !diseased(candidate.patch, inputs));
-            int floor = kept ? standing - 1 : standing;
+            int floor = worstReplacement(candidate.standing, candidate.patch, inputs);
             // The <em>worst</em> sapling that still improves this patch, not the best: a
             // dragonfruit spent on a pineapple leaves nothing to beat the palm, while the
             // palm sapling there and the dragonfruit at the palm upgrades both.
-            int pick = -1;
-            for (int i = 0; i < spare.size(); i++) {
-                int tier = tierOf(spare.get(i), candidate.patch);
-                if (tier > floor) {
-                    continue;
-                }
-                if (pick < 0 || tier > tierOf(spare.get(pick), candidate.patch)) {
-                    pick = i;
-                }
-            }
-            if (pick < 0) {
+            Crop pick = spare.stream().filter(crop -> tierOf(crop, candidate.patch) <= floor)
+                    .max(Comparator.comparingInt(crop -> tierOf(crop, candidate.patch))).orElse(null);
+            if (pick == null) {
                 // No spare sapling, but one may sit on a patch never seen, dealt as bare ground
                 // only because nothing is known of it. A guess never outbids a tree the player
                 // can see and replant: otherwise the sapling leaves this patch the moment it is
@@ -377,7 +385,8 @@ final class CropAssigner {
                 // harder still to improve on.
                 continue;
             }
-            landed.put(candidate, spare.remove(pick));
+            spare.remove(pick);
+            landed.put(candidate, pick);
         }
     }
 
@@ -388,28 +397,37 @@ final class CropAssigner {
      * @param landed the ground seats in the order they were dealt, best home first, then the
      *               upgrades dealt so far this pass, which stand on a tree and are skipped
      * @param patch  the seen patch whose tree finds no spare crop
-     * @param floor  the worst tier {@code patch} accepts, as {@link #dealOutUpgrades} reckons it
+     * @param floor  the worst tier {@code patch} accepts, from {@link #worstReplacement}
      * @param inputs what Larry has seen; a seat with no reading is a guess
      * @return the seat to take the crop from, or null when no guess holds one that serves
      */
     private static Seat guessHolding(Map<Seat, Crop> landed, PatchRef patch, int floor, FarmingInputs inputs) {
-        Seat worst = null;
-        int worstTier = -1;
-        for (Map.Entry<Seat, Crop> entry : landed.entrySet()) {
-            Seat seat = entry.getKey();
-            int tier = tierOf(entry.getValue(), patch);
-            // A crop of another family has no tier here, and must never pass a floor that an
-            // unranked standing crop leaves at the same no-tier value.
-            if (seat.standing != null || inputs.patchAt(seat.patch) != null || tier == Integer.MAX_VALUE || tier > floor) {
-                continue;
-            }
-            // At equal tiers the later seat wins, the worse home.
-            if (tier >= worstTier) {
-                worst = seat;
-                worstTier = tier;
-            }
-        }
-        return worst;
+        // A crop of another family has no tier here, and must never pass a floor that an
+        // unranked standing crop leaves at the same no-tier value. At equal tiers the later
+        // seat wins, the worse home.
+        return landed.keySet().stream().filter(seat -> seat.standing == null && inputs.patchAt(seat.patch) == null
+                        && tierOf(landed.get(seat), patch) <= Math.min(floor, Integer.MAX_VALUE - 1))
+                .reduce((worst, seat) -> tierOf(landed.get(seat), patch) >= tierOf(landed.get(worst), patch) ? seat : worst).orElse(null);
+    }
+
+    /**
+     * The worst {@linkplain #tierOf tier} of sapling the tree standing in {@code patch} makes
+     * way for. The runs list asks it too, so it and the walkthrough agree.
+     *
+     * <p>A tree that goes on giving must be beaten outright. A spent lumber tree (check
+     * banked) need only be matched: replanting a yew with a yew is the ordinary tree run. A
+     * downgrade is refused even there unless the player allows lower trees: a yew patch is
+     * worth more empty than holding an oak, and {@code seedRanOutAt} then drops the stop.
+     * Replanting grown trees, a fruit tree is matched too: its fruit is worth less than a
+     * fresh tree's health check. Not a diseased one, which a cure keeps.
+     */
+    static int worstReplacement(Crop standing, PatchRef patch, FarmingInputs inputs) {
+        FarmingPreferences prefs = inputs.getPreferences();
+        int tier = tierOf(standing, patch);
+        boolean kept = keepsGiving(standing) && !(prefs.replantsGrownTrees() && patch.type() == PatchType.FRUIT_TREE
+                && !diseased(patch, inputs));
+        // The player may allow a worse sapling wherever the tree's own kind would do.
+        return kept ? tier - 1 : prefs.plantsLowerTrees() ? Integer.MAX_VALUE - 1 : tier;
     }
 
     /**
@@ -435,7 +453,7 @@ final class CropAssigner {
      * tree families is also the order of worth. An unknown crop sorts to the bottom, so it
      * is replaced rather than protected.
      */
-    private static int tierOf(Crop crop, PatchRef patch) {
+    static int tierOf(Crop crop, PatchRef patch) {
         PatchType type = patch.type();
         if (crop == null || type == null) {
             return Integer.MAX_VALUE;
@@ -472,8 +490,8 @@ final class CropAssigner {
      * tie-break must then be walk order, so the k-th patch reached takes the k-th seed out
      * of the seed box.
      *
-     * <p>Walk position, not plan-list position: a trip walks the circuit's {@link Arrivals}
-     * seats across every family's plans, so where a plan sits in the list says nothing about
+     * <p>Walk position, not plan-list position: a trip walks the circuit's
+     * {@linkplain FarmingCatalogue#seat seats} across every family's plans, so where a plan sits in the list says nothing about
      * when the player gets there. {@link #walkPositions} gives the same order
      * {@link Itinerary#bestHomesFirst} is handed its visits in. Plan and patch index make the
      * order total.
@@ -499,7 +517,7 @@ final class CropAssigner {
      */
     static int[] walkPositions(List<StopPlan> plans, Spellbook tripBook) {
         if (tripBook != null) {
-            return plans.stream().mapToInt(plan -> Arrivals.seat(plan.getStop().getArrival())).toArray();
+            return plans.stream().mapToInt(plan -> FarmingCatalogue.seat(plan.getStop().getArrival())).toArray();
         }
         int[] position = new int[plans.size()];
         // The drawn order, which lifts woven-in extras beside their stop.

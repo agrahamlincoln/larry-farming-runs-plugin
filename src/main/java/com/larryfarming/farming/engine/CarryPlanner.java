@@ -164,15 +164,13 @@ public final class CarryPlanner {
         // What is actually going in the ground, not what the rotation dealt out: a seat can
         // decline its dealt seed, such as a fruit tree left standing because no sapling on
         // hand matches or beats it, as the replant setting asks.
-        List<SeedAllocation.Tally> planting = SeedPlan.goingInTheGround(plans, cropFor);
+        Map<Crop, Integer> planting = SeedPlan.goingInTheGround(plans, cropFor);
         addSeedBox(carry, planting, state);
         // One line per crop, with how many patches take it, across every run on the trip. The
         // tally is the same one the panel's seed line prints.
-        for (SeedAllocation.Tally tally : planting) {
-            CropData data = CropData.forCrop(tally.getCrop());
-            if (data != null) {
-                carry.add(seedLine(data, tally.getCount(), state));
-            }
+        Set<Crop> unlessJaneAsks = new HashSet<>();
+        for (int index = 0; index < plans.size(); index++) {
+            unlessJaneAsks.add(CropAssigner.unlessJaneAsks(plans.get(index), cropFor.get(index), state, inputs));
         }
         // Seeds for the stops that plant one particular thing: snape grass, a white lily, a
         // potato cactus, or the crop the player ticked in its place. These stops bypass the
@@ -182,25 +180,33 @@ public final class CarryPlanner {
         // cover several patches (the two seaweed patches are one dive). Those are the patches
         // dealt a seed, which the stock bounds across the trip, so one crop picked at many
         // patches packs what is owned and a later stretch asks for no more.
-        Map<Crop, Integer> needed = new LinkedHashMap<>();
+        Map<CropData, Integer> needed = new LinkedHashMap<>();
         for (int index = 0; index < plans.size(); index++) {
-            StopPlan plan = plans.get(index);
-            if (!plan.isVisit() || !plan.getStop().isFixedCrop()) {
-                continue;
-            }
-            Crop crop = FixedCrops.cropFor(plan.getStop(), inputs.getPreferences(), state);
-            if (crop == null) {
-                continue;
-            }
-            int open = cropFor.get(index).size();
-            CropData data = CropData.forCrop(crop);
-            if (data != null && open > 0) {
-                needed.merge(crop, data.getSeedsPerPatch() * open, Integer::sum);
+            if (plans.get(index).isVisit() && plans.get(index).getStop().isFixedCrop()) {
+                for (Crop crop : cropFor.get(index)) {
+                    CropData data = CropData.forCrop(crop);
+                    needed.merge(data, data.getSeedsPerPatch(), Integer::sum);
+                }
             }
         }
-        needed.forEach((crop, count) -> carry.add(seedLine(CropData.forCrop(crop), count, state)));
+        // The contract's own planting is at a guild patch no run seats, so its seed is packed
+        // here, for the visit that carries Jane's errand. A herb contract goes into the
+        // reserved herb patch, which the rotation has already counted.
+        CropData contracted = CropData.forCrop(inputs.getContractCrop());
+        if (RunScheduler.plantsTheContract(inputs) && contracted.getPatchType() != PatchType.HERB
+                && plans.stream().anyMatch(plan -> plan.isVisit() && plan.getStop().isErrand())) {
+            needed.merge(contracted, contracted.getSeedsPerPatch(), Integer::sum);
+        }
+        // One line per crop: a crop the rotation also plants takes these seeds onto its line.
+        // The note explains the guild's one seed, so a line counting other patches' goes without.
+        planting.forEach((crop, count) -> {
+            Integer more = needed.remove(CropData.forCrop(crop));
+            FarmingCarryItem line = seedLine(CropData.forCrop(crop), count + (more == null ? 0 : more), state);
+            carry.add(count == 1 && more == null && unlessJaneAsks.contains(crop) ? line.withNote("Unless Jane asks for another herb.") : line);
+        });
+        needed.forEach((data, count) -> carry.add(seedLine(data, count, state)));
         addTravel(carry, plans, state, patchCasts, purse);
-        addCoins(carry, plans, state, work.coins);
+        addCoins(carry, plans, state, resolver, work.coins);
         // What the finished compost bins and Fertile Soil take to come out ultracompost: the
         // potion and one ash line for both.
         int doses = bins.getDoses();
@@ -245,7 +251,7 @@ public final class CarryPlanner {
         List<FarmingCarryItem> carry = new ArrayList<>();
         addFairyRingGear(carry, plans, state, resolver);
         addTravel(carry, plans, state, Map.of(), purse);
-        addCoins(carry, plans, state, 0);
+        addCoins(carry, plans, state, resolver, 0);
         return carry;
     }
 
@@ -327,14 +333,16 @@ public final class CarryPlanner {
      *
      * @param clearingCoins the gardeners' fees to clear trees, from {@link #treeWorkIn}
      */
-    private static void addCoins(List<FarmingCarryItem> carry, List<StopPlan> plans, PlayerState state, int clearingCoins) {
+    private static void addCoins(List<FarmingCarryItem> carry, List<StopPlan> plans, PlayerState state, CapabilityResolver resolver,
+            int clearingCoins) {
         int rides = 0;
         int charters = 0;
         int fares = 0;
         // The same total priced as though the ring of charos(a) were worn.
         int wornFares = 0;
         for (StopPlan plan : plans) {
-            if (!plan.isVisit()) {
+            // A fare already paid on the way is not packed again.
+            if (!plan.isVisit() || resolver.farePaidFor(plan.getStop().getArrival())) {
                 continue;
             }
             if (plan.getNeeds().contains(Capability.LOVAKENGJ_MINECART)) {
@@ -398,14 +406,11 @@ public final class CarryPlanner {
     }
 
     private static boolean finished(PlayerState state, String quest) {
-        return state != null && state.getQuests().get(quest) == QuestStatus.COMPLETED;
+        return state.getQuests().get(quest) == QuestStatus.COMPLETED;
     }
 
     /** Worn, not merely owned: the discount needs the ring on the finger. */
     private static boolean isWearingCharos(PlayerState state) {
-        if (state == null) {
-            return false;
-        }
         ItemStack ring = state.getEquipment().get(EquipmentSlot.RING);
         return ring != null && ring.getItemId() == RING_OF_CHAROS_ACTIVATED;
     }
@@ -489,15 +494,11 @@ public final class CarryPlanner {
      * rides in the bag.
      */
     static BasketPlace basketPlace(List<StopPlan> plans, List<List<Crop>> cropFor, PlayerState state, FarmingInputs inputs) {
-        if (state == null || bestOwned(state, LOG_BASKETS, 0) == 0 || !treeWorkIn(plans, cropFor, state, inputs).logs) {
+        if (bestOwned(state, LOG_BASKETS, 0) == 0 || !treeWorkIn(plans, cropFor, state, inputs).logs) {
             return BasketPlace.NONE;
         }
-        for (StopPlan plan : plans) {
-            if (plan.isVisit() && !Collections.disjoint(plan.getNeeds(), CAPE_SLOT_TELEPORTS)) {
-                return BasketPlace.BAG;
-            }
-        }
-        return BasketPlace.BACK;
+        return plans.stream().anyMatch(plan -> plan.isVisit() && !Collections.disjoint(plan.getNeeds(), CAPE_SLOT_TELEPORTS))
+                ? BasketPlace.BAG : BasketPlace.BACK;
     }
 
     /**
@@ -536,7 +537,7 @@ public final class CarryPlanner {
                     continue;
                 }
                 PatchPrediction seen = inputs.patchAt(ref);
-                if (gardenerClears(type, seen == null ? null : seen.getCrop(), state)) {
+                if (gardenerClears(type, seen == null ? null : seen.getCrop(), state, inputs.getPreferences())) {
                     work.coins += GARDENER_FEE;
                 } else {
                     work.axe = true;
@@ -554,24 +555,61 @@ public final class CarryPlanner {
      * a redwood, celastrus or crystal tree patch. A grown tree still owed its health
      * check stands, as a checked one does. The row's clearing line asks the same question,
      * so the line and the bag agree.
+     *
+     * <p>An unseen patch answers true. A patch is <em>known</em> to hold nothing to fell when
+     * it is:
+     *
+     * <ul>
+     * <li>Dead: comes out with a spade.</li>
+     * <li>Diseased: cured, not felled; {@code addCureTools} packs for it.</li>
+     * <li>Idle: weeds decode as state {@code GROWING}, so this relies on
+     *     {@link PatchPrediction#isIdle()} rather than the state.</li>
+     * <li>A stump: shares a {@code CropState} with the standing tree, so
+     *     {@link PatchPrediction#isFellable()} separates them ("Chop down" vs "Clear").</li>
+     * <li>Part-grown: decided by readiness, not state, because a tree still owed its health
+     *     check also decodes {@code GROWING} and does need the axe.
+     *     {@code LIKELY_READY} keeps the axe.</li>
+     * </ul>
      */
     static boolean treeStandsAt(PatchType type, PatchRef ref, FarmingInputs inputs) {
-        return (type == PatchType.TREE || type == PatchType.HARDWOOD_TREE || type == PatchType.FRUIT_TREE)
-                && !nothingToFellAt(inputs, ref);
+        if (type != PatchType.TREE && type != PatchType.HARDWOOD_TREE && type != PatchType.FRUIT_TREE) {
+            return false;
+        }
+        PatchPrediction seen = inputs.patchAt(ref);
+        if (seen == null) {
+            return true;
+        }
+        // A HARVESTABLE patch that is not fellable is a stump or a spade-cleared crop.
+        if (seen.getState() == CropState.DEAD || seen.getState() == CropState.DISEASED || seen.isIdle()
+                || seen.getState() == CropState.HARVESTABLE && !seen.isFellable()) {
+            return false;
+        }
+        // GROWING only: a fruit tree restocking fruit is HARVESTABLE with a timer running,
+        // which readiness would call growing while the tree is fellable. A zero clock would
+        // read every timer as growing, so it keeps the axe.
+        //
+        // The tree owed its health check keeps the axe only because its finish time is past
+        // and reads READY. This relies on every tree crop having a growth rate.
+        long now = inputs.getNowEpochSec();
+        return seen.getState() != CropState.GROWING || now <= 0 || seen.readinessAt(now) != PatchPrediction.Readiness.GROWING;
     }
 
     /**
      * Whether the gardener clears this grown tree for {@link #GARDENER_FEE}, rather than the
      * player chopping it. The row's wording asks the same question, so the line and the bag
-     * agree.
+     * agree. Asked only of a patch {@link #treeStandsAt} answers for.
      *
-     * <p>Only for a lumber tree or hardwood above the player's Woodcutting level: chopping
-     * is free and gives the logs, so the fee is the last resort. An unseen tree keeps the
-     * axe. A fruit tree chops at any level.
+     * <p>With the player's "Pay to clear grown trees" on, for every such tree, seen or not.
+     * Otherwise only for a lumber tree or hardwood above the player's Woodcutting level:
+     * chopping is free and gives the logs, so the fee is the last resort. An unseen tree
+     * keeps the axe. A fruit tree chops at any level.
      *
      * @param crop the tree standing there, or null when unseen
      */
-    static boolean gardenerClears(PatchType type, Crop crop, PlayerState state) {
+    static boolean gardenerClears(PatchType type, Crop crop, PlayerState state, FarmingPreferences prefs) {
+        if (prefs.paysToClearTrees()) {
+            return true;
+        }
         if (type != PatchType.TREE && type != PatchType.HARDWOOD_TREE || crop == null || state == null) {
             return false;
         }
@@ -697,44 +735,6 @@ public final class CarryPlanner {
         return casts;
     }
 
-    /**
-     * Whether this patch is <em>known</em> to hold nothing an axe could fell. An unseen patch
-     * answers false.
-     *
-     * <ul>
-     * <li>Dead: comes out with a spade.</li>
-     * <li>Diseased: cured, not felled; {@code addCureTools} packs for it.</li>
-     * <li>Idle: weeds decode as state {@code GROWING}, so this relies on
-     *     {@link PatchPrediction#isIdle()} rather than the state.</li>
-     * <li>A stump: shares a {@code CropState} with the standing tree, so
-     *     {@link PatchPrediction#isFellable()} separates them ("Chop down" vs "Clear").</li>
-     * <li>Part-grown: decided by readiness, not state, because a tree still owed its health
-     *     check also decodes {@code GROWING} and does need the axe.
-     *     {@code LIKELY_READY} keeps the axe.</li>
-     * </ul>
-     */
-    private static boolean nothingToFellAt(FarmingInputs inputs, PatchRef ref) {
-        PatchPrediction seen = inputs.patchAt(ref);
-        if (seen == null) {
-            return false;
-        }
-        if (seen.getState() == CropState.DEAD || seen.getState() == CropState.DISEASED || seen.isIdle()) {
-            return true;
-        }
-        // A HARVESTABLE patch that is not fellable is a stump or a spade-cleared crop.
-        if (seen.getState() == CropState.HARVESTABLE && !seen.isFellable()) {
-            return true;
-        }
-        // GROWING only: a fruit tree restocking fruit is HARVESTABLE with a timer running,
-        // which readiness would call growing while the tree is fellable. A zero clock would
-        // read every timer as growing, so it keeps the axe.
-        //
-        // The tree owed its health check keeps the axe only because its finish time is past
-        // and reads READY. This relies on every tree crop having a growth rate.
-        long now = inputs.getNowEpochSec();
-        return seen.getState() == CropState.GROWING && now > 0 && seen.readinessAt(now) == PatchPrediction.Readiness.GROWING;
-    }
-
     /** A stack of empty buckets to store at the leprechaun, asked for when they run low. */
     static final int BUCKET_RESTOCK = 100;
 
@@ -822,13 +822,9 @@ public final class CarryPlanner {
      * the dramen staff when they own neither.
      */
     private static void addFairyRingGear(List<FarmingCarryItem> carry, List<StopPlan> plans, PlayerState state, CapabilityResolver resolver) {
-        if (!staffWielded(plans, state, resolver)) {
-            return;
-        }
-        if (!carriedAny(state, STAFF_IDS)) {
+        if (staffWielded(plans, state, resolver) && !carriedAny(state, STAFF_IDS)) {
             int staff = bestOwned(state, STAFF_IDS, Loadouts.DRAMEN_STAFF);
-            String name = staff == Loadouts.LUNAR_STAFF ? "Lunar staff" : "Dramen staff";
-            carry.add(tool(staff, name, state, STAFF_IDS).withNote("Wield it to use fairy rings."));
+            carry.add(tool(staff, Loadouts.nameOf(staff), state, STAFF_IDS).withNote("Wield it to use fairy rings."));
         }
     }
 
@@ -842,7 +838,7 @@ public final class CarryPlanner {
      *
      * <p>{@code InventorySim} charges the box a slot on the same test.
      */
-    private static void addSeedBox(List<FarmingCarryItem> carry, List<SeedAllocation.Tally> planting, PlayerState state) {
+    private static void addSeedBox(List<FarmingCarryItem> carry, Map<Crop, Integer> planting, PlayerState state) {
         if (planting.isEmpty()) {
             return;
         }
@@ -851,8 +847,7 @@ public final class CarryPlanner {
             return;
         }
         Set<Integer> kinds = new HashSet<>();
-        planting.forEach(tally -> Optional.ofNullable(CropData.forCrop(tally.getCrop())).map(CropData::getSeedItemId)
-                .filter(CropData::boxesAsAseed).ifPresent(kinds::add));
+        planting.keySet().stream().map(crop -> CropData.forCrop(crop).getSeedItemId()).filter(CropData::boxesAsAseed).forEach(kinds::add);
         if (kinds.isEmpty()) {
             return;
         }
@@ -919,8 +914,7 @@ public final class CarryPlanner {
     private static void addTravel(List<FarmingCarryItem> carry, List<StopPlan> plans,
             PlayerState state, Map<StopPlan, List<Map<Rune, Integer>>> patchCasts, RunePurse purse) {
         List<TravelLine> travelLines = new ArrayList<>();
-        Map<Integer, Integer> tabletsNeeded = new LinkedHashMap<>();
-        Map<Integer, String> tabletNames = new LinkedHashMap<>();
+        Map<Integer, List<TeleportMeans>> tablets = new LinkedHashMap<>();
         // In the order they are made, each stop's teleport before the spells cast at its patches.
         List<Map<Rune, Integer>> casts = new ArrayList<>();
         // Places already paid for, so several stops at one of them cost one trip.
@@ -954,8 +948,7 @@ public final class CarryPlanner {
             TeleportMeans means = plan.getTeleport();
             if (means != null && firstTimeHere) {
                 if (means.isTablet()) {
-                    tabletsNeeded.merge(means.getItemId(), 1, Integer::sum);
-                    tabletNames.putIfAbsent(means.getItemId(), means.getDisplayName());
+                    tablets.computeIfAbsent(means.getItemId(), itemId -> new ArrayList<>()).add(means);
                 }
                 casts.addAll(means.getCasts());
             }
@@ -963,8 +956,7 @@ public final class CarryPlanner {
         }
         travelLines.forEach(line -> carry.add(line.item(state)));
 
-        tabletsNeeded.forEach((itemId, count) ->
-                carry.add(usedUp(itemId, tabletNames.get(itemId), count, state, itemId)));
+        tablets.forEach((itemId, used) -> carry.add(usedUp(itemId, used.get(0).getDisplayName(), used.size(), state, itemId)));
         Map<Rune, Integer> runes = purse.pay(casts);
         int pouch = bestHeld(state, Ints.toArray(RunePouch.POUCH_ITEM_IDS));
         if (pouch != 0 && !runes.isEmpty()) {

@@ -19,7 +19,8 @@ import lombok.Getter;
  *       player's own house, "Friend's house" someone else's. Any other op, "Enter" among
  *       them, opens a dialog or leaves, so its house is unknown until the dialog answers.
  *   <li>The House Advertisement board, any op: someone else's house.
- *   <li>A dialog option: "a friend's house" is someone else's, "your house" the player's.
+ *   <li>A dialog option, clicked or chosen with a key: "a friend's house" is someone else's,
+ *       "your house" the player's.
  *   <li>Teleport to House, the spell or the tablet: "Cast", "Break" and "Inside" go to the
  *       player's own house, "Group" to a group member's, and any other op is unknown.
  *   <li>"Tele to POH", the Construction and Max capes' house teleport, and the Construction
@@ -44,7 +45,7 @@ public final class HouseEntry {
     public enum Click {
         /** An op on a game object in the scene. */
         OBJECT,
-        /** A dialog option, which carries its line as the clicked widget's text. */
+        /** A dialog option, which carries its line as the chosen widget's text. */
         DIALOG,
         /** Anything else: a spell, an item in the inventory or worn, a widget. */
         OTHER

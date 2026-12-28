@@ -66,22 +66,19 @@ final class MissingItems {
                 (line.getCarriedCount() > 0 ? tooFew : missing).add(line);
             }
         }
-        String collect = stored.isEmpty() ? "" : "No leprechaun here. Collect your " + LoadoutPlanner.inSentence(stored, "and")
-                + " from another patch first.";
-        if (missing.isEmpty() && tooFew.isEmpty()) {
-            return collect;
-        }
-        StringBuilder said = new StringBuilder();
+        List<String> said = new ArrayList<>();
         if (!missing.isEmpty()) {
-            said.append("No ").append(LoadoutPlanner.inSentence(missing, "or")).append(" in your bag.");
+            said.add("No " + LoadoutPlanner.inSentence(missing, "or") + " in your bag.");
         }
         if (!tooFew.isEmpty()) {
-            said.append(said.length() == 0 ? "" : " ").append("Not enough ")
-                    .append(LoadoutPlanner.inSentence(tooFew, "and")).append(" in your bag.");
+            said.add("Not enough " + LoadoutPlanner.inSentence(tooFew, "and") + " in your bag.");
         }
-        if (bank != null) {
-            said.append(' ').append(bank.getRowTitle()).append(" first.");
+        if (bank != null && !said.isEmpty()) {
+            said.add(bank.getRowTitle() + " first.");
         }
-        return (said + " " + collect).trim();
+        if (!stored.isEmpty()) {
+            said.add("No leprechaun here. Collect your " + LoadoutPlanner.inSentence(stored, "and") + " from another patch first.");
+        }
+        return String.join(" ", said);
     }
 }

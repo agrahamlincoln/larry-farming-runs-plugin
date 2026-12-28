@@ -160,9 +160,7 @@ public final class HouseWatch {
         if (loading) {
             loading = false;
             loaded = true;
-            if (awaitingClose) {
-                loadAttached = true;
-            }
+            loadAttached |= awaitingClose;
         }
     }
 
@@ -214,16 +212,12 @@ public final class HouseWatch {
         if (waiting) {
             return null;
         }
-        boolean complete = loadAttached && ownHouse && inHouseRegion;
+        Scan complete = loadAttached && ownHouse && inHouseRegion
+                ? new Scan(Collections.unmodifiableSet(EnumSet.copyOf(pending)), ownSignal) : null;
         awaitingClose = false;
         loadAttached = false;
-        if (!complete) {
-            pending.clear();
-            return null;
-        }
-        Set<HouseFeature> found = Collections.unmodifiableSet(EnumSet.copyOf(pending));
         pending.clear();
-        return new Scan(found, ownSignal);
+        return complete;
     }
 
     /** Whether the player stands in a house known to be their own, for the Nexus read. */

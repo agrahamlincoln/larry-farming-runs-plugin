@@ -115,8 +115,9 @@ public class TravelOption {
 
     /**
      * Tiles walked over the whole route, as the player takes it, from the first landing to
-     * the patch. Teleports and rides count nothing; the walks to a fairy ring, a spirit tree,
-     * a boat or a station count, and so does the walk from the last landing to the patch.
+     * the patch. Teleports and rides count in {@link #ticks}, not here; the walks to a fairy
+     * ring, a spirit tree, a boat or a station count, and so does the walk from the last
+     * landing to the patch.
      * {@link #UNMEASURED} when the rung has no figure, {@link #FLOOR} on a floor.
      *
      * <p>A rung that asks for a way onto a network by an {@link Approach} leaves that
@@ -128,9 +129,17 @@ public class TravelOption {
     /** What this rung spends, or null when it has no walk figure. */
     Cost cost;
 
+    /**
+     * Game ticks the route spends not running: each teleport's cast and each ride. A way onto
+     * a network by an {@link Approach} is left out, as in {@link #walk}; the planner adds the
+     * leg's own. A tick is two tiles of running, which is how {@link RungOrder} weighs it.
+     */
+    @With
+    int ticks;
+
     /** A rung with no figures, fare or conditions yet. */
     private static TravelOption rung(Requirement requires, String instruction, Destination destination) {
-        return new TravelOption(requires, instruction, destination, 0, UNMEASURED, false, null, false, false, UNMEASURED, null);
+        return new TravelOption(requires, instruction, destination, 0, UNMEASURED, false, null, false, false, UNMEASURED, null, 0);
     }
 
     public static TravelOption via(Requirement requires, String instruction) {
@@ -263,7 +272,7 @@ public class TravelOption {
      *
      * <p>For a player standing at the place already, the teleport is dropped and the tail
      * promoted to a sentence: "then run east to the quetzal landing site" becomes "Run east
-     * to the quetzal landing site". An empty tail says the player is already there.
+     * to the quetzal landing site". An empty tail leaves no instruction.
      *
      * <p>Takes an explicit flag rather than reading a null {@code means} as "already there":
      * {@code TeleportPlanner} also returns no means when the player's bank is unread.
@@ -272,37 +281,18 @@ public class TravelOption {
      */
     public String instructionFor(TeleportMeans means, boolean alreadyThere) {
         if (destination != null && alreadyThere) {
-            return standingThere();
+            // The tail from its THEN on is promoted. Whatever comes before describes the arrival
+            // itself ("choosing the Grand Exchange, then run north-east"), which a player
+            // standing there has already made. A tail with no THEN leaves nothing to say, as for
+            // a player standing at the patch.
+            String[] aroundThen = instruction.split("(^|, )" + THEN, 2);
+            String rest = aroundThen.length < 2 ? "" : aroundThen[1];
+            return rest.isEmpty() ? rest : Character.toUpperCase(rest.charAt(0)) + rest.substring(1);
         }
         if (destination == null || means == null) {
             return instruction;
         }
         return instruction.isEmpty() ? means.getDisplayName() : means.getDisplayName() + ", " + instruction;
-    }
-
-    /**
-     * The tail of a destination rung, read as a sentence by a player already at it.
-     *
-     * <p>The tail from its {@link #THEN} on is promoted. Whatever comes before describes the
-     * arrival itself ("choosing the Grand Exchange, then run north-east"), which a player
-     * standing there has already made. A tail with no {@link #THEN} names only the place.
-     */
-    private String standingThere() {
-        int then = instruction.startsWith(THEN) ? 0 : instruction.indexOf(", " + THEN);
-        if (then < 0) {
-            return alreadyAt();
-        }
-        String rest = instruction.substring(then == 0 ? THEN.length() : then + 2 + THEN.length());
-        return rest.isEmpty() ? alreadyAt() : Character.toUpperCase(rest.charAt(0)) + rest.substring(1);
-    }
-
-    /**
-     * Names the zone, matching {@code TeleportPlanner}'s reason text. Falls back to the
-     * destination when it has no zone.
-     */
-    private String alreadyAt() {
-        return "You are already at " + (destination.getZone() != null ? destination.getZone().getDisplayName()
-                        : destination.getDisplayName());
     }
 
     /**

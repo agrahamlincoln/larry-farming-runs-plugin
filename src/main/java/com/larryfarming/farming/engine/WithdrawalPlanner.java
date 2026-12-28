@@ -1,16 +1,20 @@
 package com.larryfarming.farming.engine;
 
+import com.larryfarming.engine.ItemCounts;
 import com.larryfarming.engine.RunePouch;
 import com.larryfarming.engine.SeedBox;
 import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.farming.catalogue.CropData;
+import com.larryfarming.farming.catalogue.FarmingCatalogue;
 import com.larryfarming.farming.detection.CapabilityResolver;
 import com.larryfarming.farming.detection.RunePurse;
 import com.larryfarming.farming.model.Arrival;
+import com.larryfarming.farming.model.Bank;
 import com.larryfarming.model.ItemStack;
 import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.FarmingCarryItem;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.*;
 import net.runelite.api.gameval.ItemID;
@@ -19,14 +23,13 @@ import net.runelite.api.gameval.ItemID;
  * What to take out of the bank at each stop, for the stretch to the next one and no further.
  *
  * <p>The packing list answers "what does this trip need" once, before the player leaves, so it
- * fills the bag with things for stops far ahead. Every bank the trip passes is a chance to fetch
- * the next thing instead.
+ * fills the bag with things for stops far ahead. Every bank the bag simulation prescribes is a
+ * chance to fetch the next thing instead.
  *
- * <p><b>Every bank row on the way is a chance to fetch</b>, whether the bag simulation
- * prescribed it or only offered it. A trip whose bag never fills (most herb runs) has no prescribed bank after
- * the first, yet still walks past banks. An offered bank counts only while the panel draws
- * it. A long detour counts only partway round, and then only with no bank ahead of it on its
- * leg: otherwise its items come out of the bank before it.
+ * <p><b>A bank the trip only passes is a chance to fetch partway round</b>, where the player
+ * set off without something and no bank lies ahead of it on its leg: otherwise its items come
+ * out of the bank before it, in one visit. It counts only while the panel draws it. A long
+ * detour gives way to a bank on the way further along the leg.
  *
  * <p>Each stretch between bank rows is planned as its own little trip, and the answers are
  * walked in order against a running picture of the bag. An item wanted early and again later
@@ -94,19 +97,14 @@ public final class WithdrawalPlanner {
     /**
      * Every bank row's list, worked out in the order the player walks them.
      *
-     * @param made  the arrivals the bag was planned over, each a list of positions in
-     *              {@code plans} — the same list handed to {@code InventoryDemands.forTrip},
-     *              since a leg's ends and an offer's index are positions in it
+     * @param trip the trip the bag was planned over
      * @param underway whether the player is partway round. The starting chance then stands
      *     for the next bank they reach rather than the one they pack at, so it keeps its
      *     list even with no bank after it
-     * @param purse pays for the casts, with the runes the packing list names
+     * @param fetchBy what {@link Trip#fetchBy} answered, read only partway round
      */
-    static Withdrawals forBankStops(InventorySim.Plan bag, List<List<Integer>> made,
-            List<StopPlan> plans, List<List<Crop>> cropFor,
-            PlayerState state, CapabilityResolver resolver, FarmingInputs inputs, boolean underway, RunePurse purse) {
-        Trip trip = new Trip(made, plans, cropFor, state, resolver, inputs, purse);
-        List<Chance> chances = bankStopsIn(bag, !inputs.isOfferedBanksHidden(), underway);
+    static Withdrawals forBankStops(InventorySim.Plan bag, Trip trip, boolean underway, int fetchBy) {
+        List<Chance> chances = bankStopsIn(bag, !trip.inputs.isOfferedBanksHidden(), underway);
         // With only the starting bank, its list would repeat the packing list. With any later
         // bank, the starting row is drawn even if the later banks want nothing. Partway
         // round, the bag left the bank long ago, and the starting row alone says what the
@@ -119,21 +117,33 @@ public final class WithdrawalPlanner {
         Map<Integer, Integer> bagHolds = new HashMap<>();
         // Boxed seeds are recorded in bagHolds before the walk, so no stretch asks for them.
         List<FarmingCarryItem> boxedLines = new ArrayList<>();
-        List<FarmingCarryItem> boxed = seedsForTheWholeTripUpFront(trip, bagHolds, boxedLines);
-        purse.refill();
+        List<FarmingCarryItem> whole = trip.wholeTrip();
+        List<FarmingCarryItem> boxed = seedsForTheWholeTripUpFront(trip, whole, bagHolds, boxedLines);
+        trip.purse.refill();
         // The empty buckets are one noted stack in one slot, decided on every bin the trip
         // reaches, so they come out whole at the first bank and no stretch asks for its own.
-        List<FarmingCarryItem> buckets = CarryPlanner.emptyBuckets(CompostBins.over(plans, inputs, state), state);
+        List<FarmingCarryItem> buckets = CarryPlanner.emptyBuckets(CompostBins.over(trip.plans, trip.inputs, trip.state), trip.state);
+        // How many of each rune a pouch owner casts from the chance being walked onwards, for
+        // the runes the bank can supply, and whether a bank has handed them over.
+        Map<Integer, Integer> runesLeft = !ItemCounts.ownsAny(trip.state, RunePouch.POUCH_ITEM_IDS) ? Map.of() : whole.stream()
+                .filter(line -> line.getKind() == FarmingCarryItem.Kind.RUNES && !cannotFetch(line))
+                .collect(Collectors.toMap(FarmingCarryItem::getItemId, FarmingCarryItem::getQuantity));
+        boolean runesOut = false;
         List<FarmingCarryItem> start = List.of();
         List<FarmingCarryItem> firstStretch = List.of();
         Map<Integer, List<FarmingCarryItem>> atLeg = new LinkedHashMap<>();
         Map<Integer, List<FarmingCarryItem>> offeredAt = new LinkedHashMap<>();
+        // The row a stack already in the bag is topped up at: the bank packed at, or partway
+        // round the first with something to hand over.
+        List<FarmingCarryItem> opened = null;
+        // The row that first hands over each item, where a later row's noted fee joins its stack.
+        Map<Integer, List<FarmingCarryItem>> feeTakenAt = new HashMap<>();
         for (int index = 0; index < chances.size(); index++) {
             Chance chance = chances.get(index);
             // Up to the next chance to fetch, which is not always the next leg: a leg with no
             // bank adds no chance, so its arrivals are packed for at the last bank before it.
             Chance next = index + 1 < chances.size() ? chances.get(index + 1) : null;
-            int lastArrival = next != null ? next.firstArrival - 1 : made.size() - 1;
+            int lastArrival = next != null ? next.firstArrival - 1 : trip.made.size() - 1;
             // A bank met on the way in stands at the arrival it packs for first, so the
             // player reaches it carrying the way there from the stretch before.
             boolean starting = chance.leg < 0 && chance.arrival < 0;
@@ -143,7 +153,26 @@ public final class WithdrawalPlanner {
                 needs.addAll(buckets);
             }
             if (next != null && next.onTheWayIn) {
-                needs = withTravelOn(needs, CarryPlanner.travelFor(StopPlan.pick(plans, made.get(next.firstArrival)), state, resolver, purse));
+                mergeInto(needs, CarryPlanner.travelFor(StopPlan.pick(trip.plans, trip.made.get(next.firstArrival)),
+                        trip.state, trip.resolver, trip.purse));
+            }
+            // In a rune pouch the runes cost no slot, so one bank hands over all the rest of
+            // the trip casts and no later one names a rune: the first bank, or partway round
+            // the first whose stretch is short of one, so runes for later send nobody to a
+            // bank at once. Loose stacks keep the per-stretch schedule, which saves their slots,
+            // and so does a rune the bank is short of, which each stretch then names.
+            List<FarmingCarryItem> runesHere = needs.stream().filter(line -> line.getKind() == FarmingCarryItem.Kind.RUNES
+                    && runesLeft.containsKey(line.getItemId())).collect(Collectors.toList());
+            if (!runesOut && underway && runesHere.stream()
+                    .allMatch(line -> bagHolds.getOrDefault(line.getItemId(), line.getCarriedCount()) >= line.getQuantity())) {
+                runesHere.forEach(line -> runesLeft.merge(line.getItemId(), -line.getQuantity(), Integer::sum));
+            } else {
+                needs.removeAll(runesHere);
+                if (!runesOut) {
+                    whole.stream().filter(line -> runesLeft.getOrDefault(line.getItemId(), 0) > 0)
+                            .forEach(line -> needs.add(line.withQuantity(runesLeft.get(line.getItemId()))));
+                    runesOut = true;
+                }
             }
             List<FarmingCarryItem> take = shortfallOn(needs, bagHolds);
             // A player who set off with the runes loose needs no bank for the pouch alone. It
@@ -152,44 +181,99 @@ public final class WithdrawalPlanner {
                     && take.removeIf(line -> RunePouch.POUCH_ITEM_IDS.contains(line.getItemId()))) {
                 bagHolds.keySet().removeAll(RunePouch.POUCH_ITEM_IDS);
             }
-            if (starting) {
-                // The trip's seeds lead the starting row, above the routine tools.
+            // The trip's seeds lead the starting row, above the routine tools. Partway round
+            // they wait for the first bank that hands something over, or the last one in
+            // time for them, so a seed for a later stop sends nobody to a bank at once.
+            if (!underway || !take.isEmpty() || next == null || next.firstArrival > fetchBy) {
                 take.addAll(0, boxed);
-                // Underway the starting chance stands for the next bank, not the first stretch.
-                if (!underway) {
-                    // The first stretch's lines with each boxed seed at the whole trip's
-                    // count, in place of the stretch's own line for it.
-                    Set<Integer> boxedIds = boxedLines.stream().map(FarmingCarryItem::getItemId).collect(Collectors.toSet());
-                    firstStretch = new ArrayList<>(boxedLines);
-                    needs.stream().filter(line -> !boxedIds.contains(line.getItemId())).forEach(firstStretch::add);
+                boxed = List.of();
+            }
+            // Underway the starting chance stands for the next bank, not the first stretch.
+            if (starting && !underway) {
+                // The first stretch's lines with each boxed seed at the whole trip's
+                // count, in place of the stretch's own line for it.
+                Set<Integer> boxedIds = boxedLines.stream().map(FarmingCarryItem::getItemId).collect(Collectors.toSet());
+                firstStretch = new ArrayList<>(boxedLines);
+                needs.stream().filter(line -> !boxedIds.contains(line.getItemId())).forEach(firstStretch::add);
+                // Before setting off, the bank the player has open is the one they pack at.
+                opened = take;
+            }
+            // A noted fee is one stack in one slot however many it holds, so the first bank to
+            // hand any over hands over the whole trip's and this one asks for nothing more.
+            // A stack already in the bag is topped up at the first bank the player opens.
+            for (FarmingCarryItem line : List.copyOf(take)) {
+                List<FarmingCarryItem> first = line.getNote().startsWith("Noted")
+                        ? feeTakenAt.getOrDefault(line.getItemId(), line.getCarriedCount() > 0 ? opened : null) : null;
+                if (first != null) {
+                    take.remove(line);
+                    mergeInto(first, List.of(line));
+                    // The packing list's "now" half draws the first stretch, not the row.
+                    if (!underway && first == start) {
+                        mergeInto(firstStretch, needs.stream().filter(need -> need.getItemId() == line.getItemId())
+                                .collect(Collectors.toList()));
+                    }
+                } else {
+                    feeTakenAt.putIfAbsent(line.getItemId(), take);
                 }
+            }
+            if (starting) {
+                start = take;
             }
             if (take.isEmpty()) {
                 continue;
             }
-            if (starting) {
-                start = take;
-            } else if (chance.leg >= 0) {
+            if (underway && opened == null) {
+                opened = take;
+            }
+            if (chance.leg >= 0) {
                 atLeg.put(chance.leg, take);
-            } else {
+            } else if (!starting) {
                 offeredAt.put(chance.arrival, take);
             }
         }
         List<FarmingCarryItem> deposits = List.of();
         boolean urgent = false;
+        // Partway round, a bank the player stops at also hands over the next leg's list while
+        // its own leg's fullest bag has room for it in half the harvest headroom: a few lines
+        // saved from a second bank cost a picking that pauses to note sooner, never a full bag.
+        // The starting row takes part when it has a list of its own, or the player stands at
+        // its bank: its own lines go as they are withdrawn, and the rest must not go back.
+        // At the next stop's patches the player is past that bank, even in its map region.
+        List<InventorySim.Leg> legs = bag.getLegs();
+        Bank ahead = bag.getFirstBank();
+        Integer region = trip.state.getRegionId();
+        boolean atBank = ahead != null && ahead.isIn(region) && !FarmingCatalogue.regionsAt(
+                trip.plans.get(trip.made.get(0).get(0)).getStop().getArrival()).contains(region);
+        for (int leg = 0; underway && leg + 1 < legs.size(); leg++) {
+            List<FarmingCarryItem> here = leg > 0 ? atLeg.get(leg) : ahead != null && (atBank || !start.isEmpty()) ? start : null;
+            List<FarmingCarryItem> later = atLeg.get(leg + 1);
+            if (here == null || later == null || legs.get(leg).getPeakSlots() + DepositPlanner.slotsFor(later, trip.state,
+                    ItemCounts.ownsAny(trip.state, RunePouch.POUCH_ITEM_IDS)) > InventorySim.SLOTS - InventorySim.HARVEST_HEADROOM / 2) {
+                continue;
+            }
+            atLeg.remove(leg + 1);
+            if (here.isEmpty()) {
+                start = later;
+            } else {
+                mergeInto(here, later);
+            }
+        }
         if (underway) {
             // Which bank comes next is not known, so the whole remaining trip counts as after
             // it: an item a stop before that bank uses stays too, the safe way.
-            // A long detour is a bank the player may skip, so it does not count as a later one.
-            deposits = DepositPlanner.atNextBank(state, inputs.getPackedThisTrip(), trip.wholeTrip(),
-                    bankStopsIn(bag, !inputs.isOfferedBanksHidden(), false).size() < 2);
-            urgent = !deposits.isEmpty() && DepositPlanner.bagWouldFill(state, start);
+            // A later bank is a prescribed one, which the opening leg never has, or one the panel
+            // draws on the way. A long detour is a bank the player may skip, so it does not count.
+            deposits = DepositPlanner.atNextBank(trip.state, trip.inputs.getPackedThisTrip(), whole,
+                    bag.getLegs().stream().noneMatch(leg -> leg.getBankAt() != null || !trip.inputs.isOfferedBanksHidden()
+                            && leg.getPassableBanks().stream().anyMatch(passed -> passed.getCost() != Arrival.BankProximity.FAR)));
+            urgent = !deposits.isEmpty() && DepositPlanner.bagWouldFill(trip.state, start);
         }
         return new Withdrawals(start, atLeg, offeredAt, firstStretch, deposits, urgent);
     }
 
     /**
-     * The trip's seeds, taken in one go at the first bank, when a seed box makes that free.
+     * The trip's seeds, taken in one go at one bank, when a seed box makes that free: the
+     * first before setting off, and partway round the one {@link #forBankStops} leaves them to.
      *
      * <p>Spreading withdrawals across banks saves bag slots. A seed box holds six types in
      * one slot the player already carries, so for seeds the spread saves nothing and costs a
@@ -213,26 +297,16 @@ public final class WithdrawalPlanner {
      * @return the lines to withdraw, empty when the box needs nothing taken out.
      *     {@code bagHolds} gets an entry for every boxed kind either way
      */
-    private static List<FarmingCarryItem> seedsForTheWholeTripUpFront(Trip trip,
+    private static List<FarmingCarryItem> seedsForTheWholeTripUpFront(Trip trip, List<FarmingCarryItem> whole,
             Map<Integer, Integer> bagHolds, List<FarmingCarryItem> boxedLines) {
         PlayerState state = trip.state;
         if (!SeedBox.carried(state)) {
             return List.of();
         }
-        List<FarmingCarryItem> boxable = new ArrayList<>();
-        Set<Integer> types = new LinkedHashSet<>();
-        for (FarmingCarryItem line : trip.wholeTrip()) {
-            if (line.getKind() != FarmingCarryItem.Kind.SEED || !CropData.boxesAsAseed(line.getItemId())
-                    // Skipped as in shortfallOn: nothing to fetch for either.
-                    || cannotFetch(line)) {
-                continue;
-            }
-            boxable.add(line);
-            types.add(line.getItemId());
-        }
-        if (boxable.isEmpty()) {
-            return List.of();
-        }
+        // What a bank cannot supply is skipped as in shortfallOn: nothing to fetch.
+        List<FarmingCarryItem> boxable = whole.stream().filter(line -> line.getKind() == FarmingCarryItem.Kind.SEED
+                && CropData.boxesAsAseed(line.getItemId()) && !cannotFetch(line)).collect(Collectors.toList());
+        Set<Integer> types = boxable.stream().map(FarmingCarryItem::getItemId).collect(Collectors.toCollection(LinkedHashSet::new));
         // Only the kinds the trip plants hold their room: the rest are emptied out at the
         // bank, which the seed box's line asks for.
         Set<Integer> held = !SeedBox.contentsCarried(state) ? Set.of()
@@ -294,7 +368,7 @@ public final class WithdrawalPlanner {
             }
         }
         // Stable, so equal arrivals keep the trip's order.
-        loose.sort((a, b) -> Integer.compare(lastPlanted.getOrDefault(b, -1), lastPlanted.getOrDefault(a, -1)));
+        loose.sort(Comparator.comparingInt(kind -> -lastPlanted.getOrDefault(kind, -1)));
         boxed.addAll(loose.subList(0, room));
         return boxed;
     }
@@ -317,8 +391,8 @@ public final class WithdrawalPlanner {
 
     /**
      * Every bank row the walkthrough draws that is worth fetching at, in the order it draws
-     * them: the prescribed banks, and the offered ones. A long detour counts only partway
-     * round, on a leg with no bank ahead of it.
+     * them: the prescribed banks, and partway round the first offered one on a leg with no
+     * bank ahead of it.
      *
      * <p>A prescribed bank, and an offered bank on the way in, are spliced <em>before</em>
      * their arrival and pack for it. An offered bank graded only by its arrival is spliced
@@ -328,18 +402,19 @@ public final class WithdrawalPlanner {
      *
      * @param offered whether the walkthrough draws the banks the route only passes. A row
      *     the player never sees is no chance to fetch, so its stretch joins the one before.
-     *     A long-detour offer is skipped either way before setting off
-     * @param underway whether the player is partway round, when a long-detour offer counts
-     *     unless its leg has a bank ahead of it
+     *     Every offer is skipped before setting off
+     * @param underway whether the player is partway round, when an offer counts unless its
+     *     leg has a bank ahead of it
      */
     private static List<Chance> bankStopsIn(InventorySim.Plan bag, boolean offered, boolean underway) {
         List<Chance> chances = new ArrayList<>();
         for (int index = 0; index < bag.getLegs().size(); index++) {
             InventorySim.Leg leg = bag.getLegs().get(index);
             // Whether this leg has a bank ahead of the offers on it: the one that opens it, or
-            // on the opening leg the trip's first bank. A long detour's list never moves to
-            // another leg's bank: the bag was fitted per leg, and that bank's leg may not hold it.
+            // on the opening leg the trip's first bank. An offer's list never moves to another
+            // leg's bank: the bag was fitted per leg, and that bank's leg may not hold it.
             boolean ahead = index == 0 ? bag.getFirstBank() != null : leg.getBankAt() != null;
+            boolean detourAhead = false;
             if (index == 0) {
                 // The trip starts at a bank whatever else it does — the player packs there.
                 chances.add(new Chance(0, -1, -1, false));
@@ -350,36 +425,42 @@ public final class WithdrawalPlanner {
                 continue;
             }
             for (InventorySim.Opportunity passed : leg.getPassableBanks()) {
-                // A long detour is no place to send the player for something they could
-                // have packed: its items come out of the bank before it instead. The row
-                // still stands as an offer. Partway round, the bank before it may be behind
-                // the player, so it gives up its list only to a bank ahead on its leg, and
-                // keeps it where there is none.
-                if (passed.getCost() == Arrival.BankProximity.FAR && (!underway || ahead)) {
+                // An offered bank is no place to send the player for something they could
+                // have packed: its items come out of the bank before it instead, in one
+                // visit. The row still stands as an offer. Partway round, the bank before it
+                // may be behind the player, so it gives up its list only to a bank ahead on
+                // its leg, and keeps it where there is none. A long detour is not ahead of a
+                // bank on the way: that one takes the list from where it stands.
+                boolean detour = passed.getCost() == Arrival.BankProximity.FAR;
+                if (!underway || ahead || detour && detourAhead) {
                     continue;
                 }
-                ahead = true;
+                detourAhead = true;
+                ahead = !detour;
                 chances.add(passed.isOnTheWayIn() ? new Chance(passed.getIndex(), -1, passed.getIndex(), true)
                         : new Chance(passed.getIndex() + 1, -1, passed.getIndex(), false));
             }
         }
-        // By where each starts packing. On a tie the bank after the arrival before goes
-        // ahead of the bank on the way in, as the rows are drawn. The sort is stable, so
-        // everything else keeps the sim's walk order.
-        chances.sort((a, b) -> a.firstArrival != b.firstArrival ? Integer.compare(a.firstArrival, b.firstArrival)
-                : Boolean.compare(a.onTheWayIn, b.onTheWayIn));
+        // In the sim's walk order, which is by where each starts packing. A bank after an
+        // arrival and the bank that opens the next leg start at the same one, offer first.
         return chances;
     }
 
     /** The trip being split into stretches, which every stretch's packing list reads. */
     @Value
-    private static final class Trip {
+    static class Trip {
+        /**
+         * The arrivals the bag was planned over, each a list of positions in {@code plans}: the
+         * list handed to {@code InventoryDemands.forTrip}, since a leg's ends and an offer's index
+         * are positions in it.
+         */
         List<List<Integer>> made;
         List<StopPlan> plans;
         List<List<Crop>> cropFor;
         PlayerState state;
         CapabilityResolver resolver;
         FarmingInputs inputs;
+        /** Pays for the casts, with the runes the packing list names. */
         RunePurse purse;
 
         /**
@@ -416,36 +497,68 @@ public final class WithdrawalPlanner {
             purse.refill();
             return needsOf(0, made.size() - 1, false);
         }
+
+        /**
+         * The latest arrival whose bank is in time for everything the bag lacks, for a player
+         * partway round, as an index into {@code made}.
+         *
+         * <p>That is the first stop that wants something the player does not carry, or the stop
+         * before it when the thing is the way there: a bank at an arrival opens only once the
+         * player has landed. Zero when the next stop already wants it, and the number of
+         * arrivals when the bag lacks nothing.
+         *
+         * <p>Walked arrival by arrival against one picture of the bag, as the bank rows are:
+         * a planting spends its seed and a fee its stack, so a later stop finds them gone.
+         * Empty buckets and a rune pouch alone decide nothing here. The starting row asks for
+         * the buckets, and the pouch waits for a bank that hands over runes.
+         */
+        int fetchBy() {
+            Set<Integer> unasked = new HashSet<>(RunePouch.POUCH_ITEM_IDS);
+            unasked.addAll(CarryPlanner.formsOf(ItemID.BUCKET_EMPTY));
+            Map<Integer, Integer> bagHolds = new HashMap<>();
+            purse.refill();
+            Predicate<List<FarmingCarryItem>> lacking = needs -> shortfallOn(needs, bagHolds).stream()
+                    .anyMatch(line -> !unasked.contains(line.getItemId()));
+            for (int arrival = 0; arrival < made.size(); arrival++) {
+                // The way there first: it has to be in the bag before the arrival's own bank opens.
+                if (lacking.test(CarryPlanner.travelFor(StopPlan.pick(plans, made.get(arrival)), state, resolver, purse))) {
+                    return Math.max(0, arrival - 1);
+                }
+                if (lacking.test(needsOf(arrival, arrival, true))) {
+                    return arrival;
+                }
+            }
+            return made.size();
+        }
     }
 
     /**
-     * A stretch's needs with the way to the next bank added, one line per item.
+     * Adds {@code more} to {@code needs} in place, one line per item: the way to the next bank
+     * to a stretch's needs, or the fees that top up its stacks to a bank row.
      *
      * <p>Merged rather than appended, because {@link #shortfallOn} walks lines in order: a
      * tablet used in the stretch and again to reach the bank would come out as two
      * withdrawals of one item. Stock counts add up; a tool stays one line.
      */
-    private static List<FarmingCarryItem> withTravelOn(List<FarmingCarryItem> needs, List<FarmingCarryItem> travel) {
-        if (travel.isEmpty()) {
-            return needs;
+    private static void mergeInto(List<FarmingCarryItem> needs, List<FarmingCarryItem> more) {
+        if (more.isEmpty()) {
+            return;
         }
         Map<Integer, FarmingCarryItem> byItem = new LinkedHashMap<>();
         for (FarmingCarryItem line : needs) {
             byItem.put(line.getItemId(), line);
         }
-        for (FarmingCarryItem line : travel) {
-            FarmingCarryItem already = byItem.get(line.getItemId());
-            // A counted line outranks a named one, so its count is not lost.
-            if (already == null || (already.getQuantity() == 0 && line.getQuantity() > 0)) {
-                byItem.put(line.getItemId(), line);
-            } else if (already.getQuantity() > 0) {
-                // A note explains one half's count, so the sum keeps it only if both agree:
-                // a gardener's fee plus a fare is no longer "to have a tree cleared".
-                byItem.put(line.getItemId(), already.withQuantity(already.getQuantity() + line.getQuantity())
-                        .withNote(Objects.equals(already.getNote(), line.getNote()) ? already.getNote() : ""));
-            }
+        for (FarmingCarryItem line : more) {
+            // A counted line outranks a named one, so its count is not lost. A note explains one
+            // half's count, so the sum keeps it only if both agree: a gardener's fee plus a fare
+            // is not "to have a tree cleared".
+            byItem.merge(line.getItemId(), line, (already, extra) -> already.getQuantity() > 0
+                    ? already.withQuantity(already.getQuantity() + extra.getQuantity())
+                            .withNote(Objects.equals(already.getNote(), extra.getNote()) ? already.getNote() : "")
+                    : extra.getQuantity() > 0 ? extra : already);
         }
-        return new ArrayList<>(byItem.values());
+        needs.clear();
+        needs.addAll(byItem.values());
     }
 
     /**

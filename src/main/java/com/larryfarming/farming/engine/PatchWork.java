@@ -54,6 +54,11 @@ final class PatchWork {
         if (FixedCrops.stands(stop, seen.getCrop(), inputs.getPreferences()) && FixedCrops.grows(stop, seen.getCrop())) {
             return null;
         }
+        // A herb left in the guild for a contract wants nothing either, ripe as it is. The
+        // reserved patch is its stop's only one.
+        if (CropAssigner.keptForAcontract(stop.primaryPatch(), seen, inputs)) {
+            return null;
+        }
         if (!seen.isReadyAt(inputs.getNowEpochSec())) {
             return null;
         }

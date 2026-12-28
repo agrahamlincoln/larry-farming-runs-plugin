@@ -29,6 +29,8 @@ public class LarryPanel extends PluginPanel
 	/** Re-words the countdowns between plans; runs only while the panel is on screen. */
 	private final Timer countdownTicker;
 
+	/** The planner whose advice the panel draws, or null to draw none. */
+	@Setter
 	private volatile FarmingPlanner planner;
 	@Setter
 	private volatile IconProvider iconProvider;
@@ -61,7 +63,18 @@ public class LarryPanel extends PluginPanel
 		fixedWidth.setBackground(ColorScheme.DARK_GRAY_COLOR);
 		fixedWidth.add(farmingPanel);
 
-		JPanel northWrapper = new ScrollAnchoredPanel();
+		// Stops its contents from scrolling the viewport. Rows rebuild while the player reads,
+		// and Swing components ask to be scrolled into view when added or focused.
+		// scrollRectToVisible propagates up the parent chain, so swallowing it here, directly
+		// below the viewport, blocks every such request. The scrollbar and mouse wheel drive the
+		// viewport directly and still work.
+		JPanel northWrapper = new JPanel(new BorderLayout())
+		{
+			@Override
+			public void scrollRectToVisible(Rectangle aRect)
+			{
+			}
+		};
 		northWrapper.setBackground(ColorScheme.DARK_GRAY_COLOR);
 		northWrapper.add(fixedWidth, BorderLayout.NORTH);
 		JScrollPane scroll = new JScrollPane(northWrapper);
@@ -73,14 +86,8 @@ public class LarryPanel extends PluginPanel
 		// Started in addNotify, not here: a panel built but never shown would otherwise tick
 		// forever through a dropped classloader.
 		countdownTicker = new Timer(COUNTDOWN_TICK_MS, e -> farmingPanel.display(shown, iconProvider));
+		// The sections are built visible; this hides them until the first plan.
 		farmingPanel.display(null, null);
-	}
-
-	/** The planner whose advice the panel draws, or null to draw none. */
-	public void setPlanner(FarmingPlanner planner)
-	{
-		this.planner = planner;
-		this.lastAdviceVersion = -1;
 	}
 
 	/**
@@ -155,38 +162,10 @@ public class LarryPanel extends PluginPanel
 		}
 	}
 
-	/** Repaints after an icon arrives. Safe from any thread. */
-	public void iconLoaded()
-	{
-		SwingUtilities.invokeLater(this::repaint);
-	}
-
 	private void show(FarmingAdvice advice)
 	{
 		shown = advice;
 		farmingPanel.display(advice, iconProvider);
-	}
-
-	/**
-	 * The scroll pane's view, which stops its contents from scrolling the viewport.
-	 *
-	 * <p>Rows rebuild while the player reads, and Swing components ask to be scrolled into
-	 * view when added or focused. {@code scrollRectToVisible} propagates up the parent chain,
-	 * so swallowing it here, directly below the viewport, blocks every such request. The
-	 * scrollbar and mouse wheel drive the viewport directly and still work.
-	 */
-	private static class ScrollAnchoredPanel extends JPanel
-	{
-		ScrollAnchoredPanel()
-		{
-			super(new BorderLayout());
-		}
-
-		@Override
-		public void scrollRectToVisible(Rectangle aRect)
-		{
-			// Empty on purpose. See class doc.
-		}
 	}
 
 	/**

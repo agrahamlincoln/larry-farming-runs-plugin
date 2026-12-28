@@ -6,7 +6,6 @@ import java.util.function.Consumer;
 import javax.swing.*;
 import lombok.Setter;
 import net.runelite.client.ui.ColorScheme;
-import net.runelite.client.ui.FontManager;
 
 /**
  * Which spellbook the run is planned for: three chips, with the planned book outlined green
@@ -36,7 +35,7 @@ class SpellbookPicker extends JPanel
 	 * "follow the book I am on".
 	 */
 	@Setter
-	private Consumer<String> spellbookCallback;
+	private Consumer<String> spellbookCallback = book -> { };
 
 	/**
 	 * The inputs the on-screen chips were drawn from. {@link #rebuild} skips an unchanged set
@@ -81,21 +80,14 @@ class SpellbookPicker extends JPanel
 			// Icon only: icons with names overflow the sidebar, and this FlowLayout row cuts
 			// off rather than wraps. The tooltips name the books.
 			ImageIcon sprite = icons != null ? icons.getSpellbookIcon(book) : null;
-			JLabel chip = sprite != null ? new JLabel(sprite) : new JLabel(BOOK_LABELS[i]);
-			chip.setFont(FontManager.getRunescapeSmallFont());
-			chip.setForeground(packed ? Color.WHITE : PanelColors.HEADER);
+			JLabel chip = PanelText.label(sprite != null ? null : BOOK_LABELS[i], packed ? Color.WHITE : PanelColors.HEADER);
+			chip.setIcon(sprite);
 			chip.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(packed ? (live ? COLOR_LIVE : COLOR_PREVIEW)
 					: PanelColors.CONTAINER_BORDER), BorderFactory.createEmptyBorder(2, 3, 2, 3)));
 			chip.setToolTipText(live ? "Your spellbook: " + BOOK_LABELS[i]
 				// Mid-sentence, "standard" is lower case; Lunar and Arceuus are names.
 				: "Plan for the " + ("STANDARD".equals(book) ? "standard" : BOOK_LABELS[i]) + " spellbook");
-			PanelText.onLeftClick(chip, () ->
-			{
-				if (spellbookCallback != null)
-				{
-					spellbookCallback.accept(live ? null : book);
-				}
-			});
+			PanelText.onLeftClick(chip, () -> spellbookCallback.accept(live ? null : book));
 			books.add(chip);
 		}
 

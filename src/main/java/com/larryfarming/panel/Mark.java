@@ -2,6 +2,7 @@ package com.larryfarming.panel;
 
 import java.awt.*;
 import javax.swing.Icon;
+import lombok.Getter;
 
 /**
  * A small drawing centred in an icon of a size the caller picks, so it can stand where
@@ -12,8 +13,10 @@ abstract class Mark implements Icon
 	private final Color colour;
 	private final int markWidth;
 	private final int markHeight;
-	private final int width;
-	private final int height;
+	@Getter
+	private final int iconWidth;
+	@Getter
+	private final int iconHeight;
 
 	/** A mark {@code markWidth} by {@code markHeight}, in an icon at least that size. */
 	Mark(Color colour, int markWidth, int markHeight, int width, int height)
@@ -21,12 +24,12 @@ abstract class Mark implements Icon
 		this.colour = colour;
 		this.markWidth = markWidth;
 		this.markHeight = markHeight;
-		this.width = Math.max(markWidth, width);
-		this.height = Math.max(markHeight, height);
+		iconWidth = Math.max(markWidth, width);
+		iconHeight = Math.max(markHeight, height);
 	}
 
-	/** Draws the mark with its bounding box's top-left corner at x, y. */
-	abstract void drawAt(Graphics2D g, int x, int y, Color colour);
+	/** Draws the mark in the colour already set, its bounding box's top-left corner at the origin. */
+	abstract void draw(Graphics2D g);
 
 	@Override
 	public void paintIcon(Component c, Graphics g, int x, int y)
@@ -34,23 +37,13 @@ abstract class Mark implements Icon
 		Graphics2D g2 = (Graphics2D) g.create();
 		try
 		{
-			drawAt(g2, x + (width - markWidth) / 2, y + (height - markHeight) / 2, colour);
+			g2.translate(x + (iconWidth - markWidth) / 2, y + (iconHeight - markHeight) / 2);
+			g2.setColor(colour);
+			draw(g2);
 		}
 		finally
 		{
 			g2.dispose();
 		}
-	}
-
-	@Override
-	public int getIconWidth()
-	{
-		return width;
-	}
-
-	@Override
-	public int getIconHeight()
-	{
-		return height;
 	}
 }

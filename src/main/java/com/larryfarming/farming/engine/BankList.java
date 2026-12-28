@@ -5,7 +5,6 @@ import com.larryfarming.engine.ItemCounts;
 import com.larryfarming.engine.SeedBox;
 import com.larryfarming.farming.catalogue.CarryItems;
 import com.larryfarming.farming.catalogue.CropData;
-import com.larryfarming.model.ItemStack;
 import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.*;
 import com.larryfarming.snapshot.FarmingCarryItem.Availability;
@@ -67,10 +66,7 @@ public final class BankList {
      * @return the slots in order, or empty when there is nothing to show
      */
     public static List<Slot> of(FarmingAdvice advice, PlayerState state, List<Slot> shown) {
-        Map<Integer, Integer> bank = new HashMap<>();
-        for (ItemStack stack : state.getBank()) {
-            bank.merge(stack.getItemId(), stack.getQuantity(), Integer::sum);
-        }
+        Map<Integer, Integer> bank = DepositPlanner.quantitiesOf(state.getBank());
         Map<Integer, Slot> listed = new LinkedHashMap<>();
         for (FarmingCarryItem line : linesOf(advice)) {
             for (Slot slot : slotsFor(line, advice.isUnderway(), state, bank)) {

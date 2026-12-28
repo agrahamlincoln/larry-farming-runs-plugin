@@ -4,10 +4,11 @@ import com.larryfarming.farming.model.Capability;
 import com.larryfarming.farming.model.Destination;
 import java.util.Set;
 import lombok.Value;
+import lombok.With;
 
 /**
- * A teleport the player has already spent on the way to the stop they are heading for: the
- * places its runes or tablet reach, or the travel item it used up.
+ * What the player has already spent on the way to the stop they are heading for: the
+ * places a teleport's runes or tablet reach, the travel item it used up, or a fare.
  *
  * <p>Spent is paid. The runes, the tablet or the ring's last charge left the bag when the
  * player cast or rubbed it, so asking for them again would send the player back to the
@@ -16,7 +17,7 @@ import lombok.Value;
 @Value
 public class TravelTaken {
 
-    public static final TravelTaken NONE = new TravelTaken(Set.of(), Set.of());
+    public static final TravelTaken NONE = new TravelTaken(Set.of(), Set.of(), null);
 
     /**
      * Every place the spent runes or tablet could have reached. Usually one; a staff that
@@ -26,17 +27,23 @@ public class TravelTaken {
 
     /** The travel item the teleport used up: a ring's last charge, a broken tablet. */
     Set<Capability> items;
+    /**
+     * The arrival whose fare is paid, or null: coins handed to a ferryman are gone before the
+     * boat lands, and for the rest of a journey with a second leg.
+     */
+    @With
+    String fareFor;
 
     public static TravelTaken to(Set<Destination> places) {
-        return places.isEmpty() ? NONE : new TravelTaken(Set.copyOf(places), Set.of());
+        return new TravelTaken(Set.copyOf(places), Set.of(), null);
     }
 
     public static TravelTaken using(Capability item) {
-        return new TravelTaken(Set.of(), Set.of(item));
+        return new TravelTaken(Set.of(), Set.of(item), null);
     }
 
     public boolean isNone() {
-        return places.isEmpty() && items.isEmpty();
+        return places.isEmpty() && items.isEmpty() && fareFor == null;
     }
 
     /** Whether the player has already teleported towards this place. */

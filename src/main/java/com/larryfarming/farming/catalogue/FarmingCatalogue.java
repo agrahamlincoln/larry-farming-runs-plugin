@@ -4,6 +4,7 @@ import com.larryfarming.engine.farming.*;
 import com.larryfarming.farming.model.*;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.Value;
 
 /**
@@ -22,12 +23,45 @@ public final class FarmingCatalogue {
     }
 
     /** Assembled once, so every caller sees the same run objects. */
-    private static final List<FarmingRun> RUNS = RunAssembler.assemble();
+    private static final List<FarmingRun> RUNS = Families.ALL.stream().map(FarmingCatalogue::assemble)
+            .collect(Collectors.toUnmodifiableList());
 
-    private static final SeedPolicy SEED_POLICY = Seeds.policy();
+    /** The one claim is Falador's magic, which the preset can switch off. */
+    private static final List<Claim> CLAIMS = Preset.DEFAULT.isMagicAtFaladorWithEliteDiary() ? Site.values().stream()
+            .filter(site -> site.claim() != null).map(site -> new Claim(site.patch(), site.claim()))
+            .collect(Collectors.toUnmodifiableList()) : List.of();
 
     private static final Map<RunId, List<FarmingRun>> RUNS_BY_ID = Collections.unmodifiableMap(RUNS.stream()
             .collect(Collectors.groupingBy(FarmingRun::getId, () -> new EnumMap<>(RunId.class), Collectors.toUnmodifiableList())));
+
+    /**
+     * The family's run with its stops added; the family itself holds none. A run lists its
+     * sites in the circuit's seat order, by the seat of each site's arrival, and at one
+     * arrival in the order {@link Site} declares them, since the sort is stable.
+     */
+    private static FarmingRun assemble(FarmingRun family) {
+        return family.toBuilder().stops(sitesOf(family).sorted(Comparator.comparingInt(site -> seat(site.arrival())))
+                .map(site -> site.stop(family.getSpellbook())).collect(Collectors.toList())).build();
+    }
+
+    /** The sites of this run's family that its book works, in the order {@link Site} declares them. */
+    private static Stream<Site> sitesOf(FarmingRun run) {
+        return Site.values().stream().filter(site -> site.family() == run.getId() && site.books().contains(run.getSpellbook()));
+    }
+
+    /**
+     * Where this arrival sits on the circuit. Lower comes first. Seats run 0..n-1 with no
+     * gaps, and every {@link Arrival} has one.
+     *
+     * <p>The seats are the order a farm trip visits places in, authored once over every arrival
+     * so a player walks the same learnable circuit each time, on every spellbook. Lunar keeps it
+     * too: every Lunar herb stop is a teleport that works from anywhere, and the circuit keeps
+     * walked neighbours from other families together. A trip is this order with the arrivals it
+     * has no work at removed. The order is fixed; the travel is not.
+     */
+    public static int seat(Arrival arrival) {
+        return CatalogueLoader.loaded().seats.get(arrival);
+    }
 
     /**
      * Every variant of each run, in run-id order. The herb run is in the catalogue once per
@@ -39,8 +73,8 @@ public final class FarmingCatalogue {
 
     /** The map regions of the patches at this arrival; empty for none. */
     public static Set<Integer> regionsAt(Arrival arrival) {
-        return RUNS.stream().flatMap(run -> run.getStops().stream()).filter(stop -> stop.getArrival() == arrival)
-                .flatMap(stop -> stop.getPatches().stream()).map(PatchRef::getRegionId).collect(Collectors.toSet());
+        return Site.values().stream().filter(site -> site.arrival() == arrival).flatMap(site -> site.patches().stream())
+                .map(PatchRef::getRegionId).collect(Collectors.toSet());
     }
 
     /**
@@ -49,8 +83,7 @@ public final class FarmingCatalogue {
      * from it to keep one fixed order.
      */
     public static List<RunStop> stopsInRegistryOrder(FarmingRun run) {
-        return Site.values().stream().filter(site -> site.family() == run.getId() && site.books().contains(run.getSpellbook()))
-                .map(site -> site.stop(run.getSpellbook())).filter(run.getStops()::contains).collect(Collectors.toUnmodifiableList());
+        return sitesOf(run).map(site -> site.stop(run.getSpellbook())).filter(run.getStops()::contains).collect(Collectors.toUnmodifiableList());
     }
 
     /** A site the player may drop from a run: its key, its name, and one of its stops. */
@@ -125,13 +158,34 @@ public final class FarmingCatalogue {
 
     private static Map<PatchRef, PatchPick> collectPicksByPatch() {
         Map<PatchRef, PatchPick> picks = new LinkedHashMap<>();
-        for (Site site : Site.values()) {
-            PatchPick pick = FarmingKeys.PICKS.get(site.name());
-            if (pick != null) {
-                picks.put(site.patch(), pick);
-            }
-        }
+        // A picked site shares its key with the one patch it works.
+        FarmingKeys.PICKS.forEach((site, pick) -> picks.put(PatchRef.named(site), pick));
         return Collections.unmodifiableMap(picks);
+    }
+
+    /**
+     * Herb runs between visits, from each crop's growth time against a herb's 80 minutes
+     * (4 × 20 minutes). Growth times are the wiki's: whiteberries and poison ivy 8 × 20 (Bush
+     * patch, Seeds); cactus 7 × 80 and potato cactus 7 × 10 (Special patches, Cactus
+     * patches). A bush or cactus is replanted each visit, so its growth time, not its
+     * regrowth, sets the pacing. The picked allotments and flower patches need no figure:
+     * every crop of theirs grows within a herb run.
+     *
+     * <p>A bush or cactus crop missing here is offered nowhere. A figure is read only where the
+     * crop stands in for the default crop: a stop's own default crop takes the stop's figure
+     * ({@link #everyNthRun}), so the catalogue has one source for it.
+     */
+    private static final Map<Crop, Integer> EVERY_NTH_RUN = Map.of(Crop.WHITEBERRIES, 2,
+            Crop.POISON_IVY, 2, Crop.POTATO_CACTUS, 1, Crop.CACTUS, 7);
+
+    /**
+     * The crops this kind of patch offers in place of the default crop, best first by Farming
+     * level, or empty. The anima plants share a level, so they keep the crop table's order; a
+     * player who ticks several plants the first of them they hold seeds for.
+     */
+    private static List<Crop> alternatives(PatchType type) {
+        return CropData.plantableIn(type).stream().filter(crop -> type == PatchType.ANIMA || EVERY_NTH_RUN.containsKey(crop))
+                .collect(Collectors.toUnmodifiableList());
     }
 
     /**
@@ -146,7 +200,7 @@ public final class FarmingCatalogue {
         if (stop.isPicked()) {
             return CropData.plantableIn(stop.patchType());
         }
-        List<Crop> family = CropChoices.forPatch(stop.patchType());
+        List<Crop> family = alternatives(stop.patchType());
         return family.contains(stop.getFixedCrop()) ? family : List.of(stop.getFixedCrop());
     }
 
@@ -154,19 +208,19 @@ public final class FarmingCatalogue {
      * How many herb runs pass between visits to this stop while it grows this crop.
      *
      * <p>The stop's own figure is the one source for its default crop, and answers for a
-     * stop with no choice. {@link CropChoices} carries the figure only for the crops a
+     * stop with no choice. {@link #EVERY_NTH_RUN} carries the figure only for the crops a
      * player may switch on in the default crop's place.
      */
     public static int everyNthRun(RunStop stop, Crop crop) {
         if (crop == null || crop == stop.getFixedCrop()) {
             return stop.getEveryNthRun();
         }
-        int ofCrop = CropChoices.everyNthRun(crop);
-        return ofCrop > 0 && cropChoices(stop).contains(crop) ? ofCrop : stop.getEveryNthRun();
+        return cropChoices(stop).contains(crop) ? EVERY_NTH_RUN.getOrDefault(crop, stop.getEveryNthRun()) : stop.getEveryNthRun();
     }
 
-    public static SeedPolicy seedPolicy() {
-        return SEED_POLICY;
+    /** The crops some patches keep for themselves once disease cannot touch them there. */
+    public static List<Claim> claims() {
+        return CLAIMS;
     }
 
     /**
@@ -175,7 +229,7 @@ public final class FarmingCatalogue {
      * it inside a rung.
      */
     public static Requirement toAfairyRing() {
-        return CatalogueLoader.loaded().toAfairyRing;
+        return CatalogueLoader.loaded().approaches.get(CatalogueLoader.FAIRY_RING_APPROACH).getWay();
     }
 
     /**
@@ -184,7 +238,7 @@ public final class FarmingCatalogue {
      * in this account takes, which is why a ladder with such a rung is ranked per account.
      */
     public static Collection<Approach> approaches() {
-        return CatalogueLoader.loaded().approaches.values();
+        return Collections.unmodifiableCollection(CatalogueLoader.loaded().approaches.values());
     }
 
     /**
@@ -214,7 +268,7 @@ public final class FarmingCatalogue {
      * contract varbits name the assigned crop but not whether it is ready.
      */
     public static List<PatchRef> contractPatches() {
-        return CatalogueLoader.loaded().contractPatches;
+        return Collections.unmodifiableList(CatalogueLoader.loaded().contractPatches);
     }
 
     /**

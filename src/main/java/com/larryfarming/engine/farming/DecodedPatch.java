@@ -41,6 +41,10 @@ public final class DecodedPatch {
      * hardwood tree, and a fruit tree at any point in its bearing life. False for the
      * stumps, for a redwood — which is cleared with a spade rather than felled — and for
      * everything that is not a tree.
+     *
+     * <p>The one exception is a health-checked spirit tree, true though it offers
+     * Travel: the grown tree still owed its check decodes to the same stage, and only this
+     * tells them apart.
      */
     private final boolean fellable;
 

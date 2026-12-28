@@ -14,9 +14,10 @@
 #   key names the patch for the run data; - for a patch with none. The stand tile,
 #   "x y plane", is a walkable tile beside the patch that a player works it from, taken
 #   from the wiki's patch maps and checked against Shortest Path's collision map; patches
-#   no stop names have none. The gardener is who tends the patch (from the wiki's patch
-#   tables); a row names them after "Pay" where the run pays to protect it. It is - where
-#   no gardener tends the patch, as at every herb patch, or none is listed.
+#   no stop names and no contract asks for have none. The gardener is who tends the patch
+#   (from the wiki's patch tables); a row names them after "Pay" where the run pays to
+#   protect it. It is - where no gardener tends the patch, as at every herb patch, or none
+#   is listed.
 #
 # Patches list grouped by type; within a type they keep the order of this file. So the
 # order of the herb clusters below sets the order of herb patches.
@@ -84,18 +85,18 @@ patch	-	4771	FARMING_TRANSMIT_A	HERB	WEISS_HERB	2847 3935 0	-
 # the first tree.
 
 region	Farming Guild	4922	4665 4666 4667 4921 4923 5177 5178 5179	ANYWHERE
-patch	-	7905	FARMING_TRANSMIT_G	TREE	FARMING_GUILD_TREE	-	Rosie
+patch	-	7905	FARMING_TRANSMIT_G	TREE	FARMING_GUILD_TREE	1234 3735 0	Rosie
 patch	-	4775	FARMING_TRANSMIT_E	HERB	FARMING_GUILD_HERB	1240 3726 0	-
-patch	-	4772	FARMING_TRANSMIT_B	BUSH	FARMING_GUILD_BUSH	-	Alan
-patch	-	7906	FARMING_TRANSMIT_H	FLOWER	FARMING_GUILD_FLOWER	-	Alan
-patch	North	4773	FARMING_TRANSMIT_C	ALLOTMENT	FARMING_GUILD_ALLOTMENT_NORTH	-	Alan
-patch	South	4774	FARMING_TRANSMIT_D	ALLOTMENT	FARMING_GUILD_ALLOTMENT_SOUTH	-	Alan
-patch	-	7904	FARMING_TRANSMIT_F	CACTUS	FARMING_GUILD_CACTUS	-	Alan
+patch	-	4772	FARMING_TRANSMIT_B	BUSH	FARMING_GUILD_BUSH	1261 3732 0	Alan
+patch	-	7906	FARMING_TRANSMIT_H	FLOWER	FARMING_GUILD_FLOWER	1271 3729 0	Alan
+patch	North	4773	FARMING_TRANSMIT_C	ALLOTMENT	FARMING_GUILD_ALLOTMENT_NORTH	1266 3732 0	Alan
+patch	South	4774	FARMING_TRANSMIT_D	ALLOTMENT	FARMING_GUILD_ALLOTMENT_SOUTH	1266 3727 0	Alan
+patch	-	7904	FARMING_TRANSMIT_F	CACTUS	FARMING_GUILD_CACTUS	1264 3746 0	Alan
 patch	-	4771	FARMING_TRANSMIT_A	SPIRIT_TREE	FARMING_GUILD_SPIRIT_TREE	-	Latlink Fastbell
-patch	-	7909	FARMING_TRANSMIT_K	FRUIT_TREE	FARMING_GUILD_FRUIT_TREE	-	Nikkie
+patch	-	7909	FARMING_TRANSMIT_K	FRUIT_TREE	FARMING_GUILD_FRUIT_TREE	1244 3758 0	Nikkie
 patch	Anima	7911	FARMING_TRANSMIT_M	ANIMA	ANIMA	1234 3723 0	Felfiz Yaryus
-patch	-	7910	FARMING_TRANSMIT_L	CELASTRUS	FARMING_GUILD_CELASTRUS	-	Taylor
-patch	-	7907	FARMING_TRANSMIT_I	REDWOOD	FARMING_GUILD_REDWOOD	-	Alexandra
+patch	-	7910	FARMING_TRANSMIT_L	CELASTRUS	FARMING_GUILD_CELASTRUS	1246 3749 0	Taylor
+patch	-	7907	FARMING_TRANSMIT_I	REDWOOD	FARMING_GUILD_REDWOOD	1233 3755 0	Alexandra
 patch	-	7912	FARMING_TRANSMIT_N	BIG_COMPOST	-	-	-
 
 # The plant beside the cave entrance (object 34707) blooms from the patch's varbit, so the

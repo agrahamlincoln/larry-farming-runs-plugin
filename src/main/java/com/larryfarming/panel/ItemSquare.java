@@ -45,12 +45,17 @@ class ItemSquare extends JPanel
 		// item needs one drawn here.
 		count = item.getQuantity() == 1 ? "1" : null;
 		tag = item.getTag();
-		// Transparent so the InventoryBackdrop slot colour shows through.
-		setOpaque(false);
-		setFont(FontManager.getRunescapeSmallFont());
+		shape(this);
+	}
+
+	/** Gives a square of either kind its size and font, transparent so the slot colour shows through. */
+	static void shape(JPanel square)
+	{
+		square.setOpaque(false);
+		square.setFont(FontManager.getRunescapeSmallFont());
 		Dimension size = new Dimension(SIZE, SIZE);
-		setPreferredSize(size);
-		setMinimumSize(size);
+		square.setPreferredSize(size);
+		square.setMinimumSize(size);
 	}
 
 	@Override

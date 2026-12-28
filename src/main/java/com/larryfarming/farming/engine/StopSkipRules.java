@@ -8,8 +8,8 @@ import com.larryfarming.farming.catalogue.FarmingCatalogue;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.FarmingSkipReason;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * The stops a run leaves alone for what is in their ground or in the player's stock: a
@@ -285,35 +285,20 @@ final class StopSkipRules {
     }
 
     private static boolean onlyFruitAt(StopPlan plan, List<Crop> assigned, FarmingInputs inputs) {
-        if (!plan.isVisit() || !plan.getStop().isStandingCrop() || !assigned.isEmpty() || plan.getStop().isErrand()) {
-            return false;
-        }
-        boolean anythingToPick = false;
-        for (PatchRef ref : plan.getStop().getPatches()) {
-            PatchWork.Act act = PatchWork.at(inputs.patchAt(ref), plan.getStop(), inputs);
-            if (act == null) {
-                continue;
-            }
-            if (act != PatchWork.Act.HARVEST) {
-                return false;
-            }
-            anythingToPick = true;
-        }
         // A stop with no work at all is dropped elsewhere; "left standing" would name a tree
         // that is not there.
-        return anythingToPick;
+        return plan.isVisit() && plan.getStop().isStandingCrop() && assigned.isEmpty() && !plan.getStop().isErrand()
+                && plan.getStop().getPatches().stream().map(ref -> PatchWork.at(inputs.patchAt(ref), plan.getStop(), inputs))
+                        .filter(Objects::nonNull).collect(Collectors.toSet()).equals(Set.of(PatchWork.Act.HARVEST));
     }
 
     /**
      * Whether this stop was going to plant and the stock ran out before it.
      */
     static boolean seedRanOutAt(StopPlan plan, List<Crop> assigned, FarmingInputs inputs) {
-        if (!plan.isVisit() || !plan.getStop().isPlanting() || !assigned.isEmpty()) {
-            return false;
-        }
-        // An errand is the reason to go, so no seed shortage drops it. The contract's held
-        // patch is assigned nothing, which would otherwise read as a seed running out.
-        return !plan.getStop().isErrand() && everyPatchStandsEmpty(plan.getStop(), inputs);
+        // An errand is the reason to go, so no seed shortage drops it. A guild patch
+        // with no seed for it is assigned nothing, which would otherwise read as one running out.
+        return plan.isVisit() && plan.getStop().isPlanting() && assigned.isEmpty() && !plan.getStop().isErrand() && everyPatchStandsEmpty(plan.getStop(), inputs);
     }
 
     private static boolean everyPatchStandsEmpty(RunStop stop, FarmingInputs inputs) {

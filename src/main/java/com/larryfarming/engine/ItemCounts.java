@@ -39,7 +39,9 @@ public final class ItemCounts {
             return known;
         }
         // Summed as a long: a full bank stack and a carried one pass what an int holds.
-        int owned = (int) Math.min(Integer.MAX_VALUE, (long) countIn(state.getInventory(), itemId)
+        // A note in the bag is owned as the item it stands for, though it is not carried as it.
+        int owned = (int) Math.min(Integer.MAX_VALUE, (long) countContainerContents(state.getInventory(), itemId)
+                + state.getInventory().stream().filter(item -> item.getUnnotedId() == itemId).mapToInt(ItemStack::getQuantity).sum()
                 + countItemInStorage(state.getEquipment().values(), itemId) + countBanked(state, recall, itemId)
                 + sideContainerCount(state, itemId, false));
         if (recall != null) {
@@ -55,10 +57,8 @@ public final class ItemCounts {
         }
         if (recall.banked == null) {
             recall.banked = new HashMap<>();
-            if (state.getBank() != null) {
-                for (ItemStack item : state.getBank()) {
-                    recall.banked.merge(item.getItemId(), item.getQuantity(), Integer::sum);
-                }
+            for (ItemStack item : state.getBank()) {
+                recall.banked.merge(item.getItemId(), item.getQuantity(), Integer::sum);
             }
         }
         return recall.banked.getOrDefault(itemId, 0) + countContainerContents(state.getBank(), itemId);
@@ -99,9 +99,6 @@ public final class ItemCounts {
 
     /** Counts the item in one container's snapshot. */
     static int countItemInStorage(Collection<ItemStack> storage, int itemId) {
-        if (storage == null) {
-            return 0;
-        }
         int total = 0;
         for (ItemStack item : storage) {
             if (item.getItemId() == itemId) {
@@ -118,15 +115,7 @@ public final class ItemCounts {
 
     /** Whether any of these stacks is one of the items. */
     static boolean holdsAny(Collection<ItemStack> items, Set<Integer> itemIds) {
-        if (items == null) {
-            return false;
-        }
-        for (ItemStack item : items) {
-            if (item != null && itemIds.contains(item.getItemId())) {
-                return true;
-            }
-        }
-        return false;
+        return items.stream().anyMatch(item -> itemIds.contains(item.getItemId()));
     }
 
     // ---------------------------------------------------------------
@@ -191,34 +180,25 @@ public final class ItemCounts {
      */
     @Value
     private static class ContainerType {
-        int baseItemId;
         int containerBaseId;
         int maxCount;
     }
 
-    private static final List<ContainerType> CONTAINER_TYPES = Tables.read("/com/larryfarming/sacks-and-baskets.tsv", 5).stream()
-            .map(row -> new ContainerType(row.integer(0), row.integer(2), row.integer(4)))
-            .collect(Collectors.toUnmodifiableList());
+    private static final Map<Integer, ContainerType> CONTAINER_TYPES = Tables.read("/com/larryfarming/sacks-and-baskets.tsv", 5).stream()
+            .collect(Collectors.toUnmodifiableMap(row -> row.integer(0), row -> new ContainerType(row.integer(2), row.integer(4))));
 
     private static int countContainerContents(List<ItemStack> items, int itemId) {
-        for (ContainerType ct : CONTAINER_TYPES) {
-            if (ct.baseItemId != itemId) {
-                continue;
-            }
-            int total = 0;
-            int last = ct.containerBaseId + (ct.maxCount - 1) * 2;
+        ContainerType type = CONTAINER_TYPES.get(itemId);
+        int total = 0;
+        if (type != null) {
             for (ItemStack item : items) {
-                int id = item.getItemId();
-                if (id >= ct.containerBaseId && id <= last) {
-                    int offset = id - ct.containerBaseId;
-                    if (offset % 2 == 0) {
-                        total += (offset / 2 + 1) * item.getQuantity();
-                    }
+                int offset = item.getItemId() - type.containerBaseId;
+                if (offset >= 0 && offset < type.maxCount * 2 && offset % 2 == 0) {
+                    total += (offset / 2 + 1) * item.getQuantity();
                 }
             }
-            return total;
         }
-        return 0;
+        return total;
     }
 
     // ---------------------------------------------------------------

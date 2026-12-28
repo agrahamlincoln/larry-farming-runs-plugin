@@ -47,7 +47,8 @@ import lombok.Getter;
 @Getter
 public final class CropData {
 
-    private static final List<CropData> ALL = load();
+    private static final List<CropData> ALL = Tables.read("/com/larryfarming/crop-data.tsv", 23).stream().map(CropData::new)
+            .collect(Collectors.toUnmodifiableList());
 
     private final Crop crop;
     private final int seedItemId;
@@ -58,6 +59,8 @@ public final class CropData {
     private final PatchType patchType;
     private final String tag;
     private final String seedName;
+    /** The config key its tick is saved under, or "" for a crop with no tick. */
+    private final String configKey;
     /** The herb's name on its square in the settings' herb grid, or "" for every other crop. */
     private final String gridTag;
     /** Item Identification's tag on the potted forms, or "" for a crop planted from seed. */
@@ -82,6 +85,7 @@ public final class CropData {
         this.seedlingItemId = optionalId(row, 7);
         this.wateredSeedlingItemId = optionalId(row, 9);
         this.saplingItemId = optionalId(row, 11);
+        this.configKey = row.text(13);
         this.gridTag = row.text(14);
         this.saplingTag = row.text(15);
         this.feeName = row.text(16);
@@ -93,19 +97,6 @@ public final class CropData {
 
     private static int optionalId(Tables.Row row, int column) {
         return row.text(column).isEmpty() ? 0 : row.integer(column);
-    }
-
-    private static List<CropData> load() {
-        List<CropData> rows = new ArrayList<>();
-        Set<Crop> seen = EnumSet.noneOf(Crop.class);
-        for (Tables.Row row : Tables.read("/com/larryfarming/crop-data.tsv", 23)) {
-            CropData data = new CropData(row);
-            if (!seen.add(data.crop)) {
-                throw row.error("a second row for " + data.crop);
-            }
-            rows.add(data);
-        }
-        return List.copyOf(rows);
     }
 
     /** Every row, in the table's order. */
@@ -196,7 +187,7 @@ public final class CropData {
      * {@link com.larryfarming.farming.model.FarmingPreferences#ticked}.
      *
      * <p>Best-first means descending level, a true ranking only for the tree families.
-     * Herbs rank by the seed policy's tier list, and the other families are not rankings.
+     * Herbs rank by the preset's herb ranking, and the other families are not rankings.
      *
      * <p>Unfiltered by the player's level; callers apply that.
      */

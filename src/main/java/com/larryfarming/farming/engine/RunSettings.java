@@ -8,6 +8,7 @@ import com.larryfarming.farming.model.*;
 import com.larryfarming.model.*;
 import com.larryfarming.snapshot.*;
 import java.util.*;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -104,18 +105,8 @@ public final class RunSettings {
         if (run.getSeedPatchType() != null) {
             return forNamedSeeds(run.getSeedPatchType());
         }
-        PatchType rotation = PlantingGate.rotationFamilyOf(run);
-        if (rotation == PatchType.HERB) {
-            return herbs(variants);
-        }
-        Set<Crop> fixed = switchableFixedCrops(variants);
-        if (fixed.size() == 1) {
-            return oneCrop(fixed.iterator().next());
-        }
-        if (fixed.size() > 1) {
-            return severalCrops(fixed, "Plant one of");
-        }
-        return null;
+        return PlantingGate.rotationFamilyOf(run) == PatchType.HERB ? herbs(variants)
+                : aSquarePerCrop(switchableFixedCrops(variants), "Plant one of");
     }
 
     /**
@@ -134,25 +125,23 @@ public final class RunSettings {
                                 .withTip("Chop down a grown tree and replant it when you have a sapling as good or better,"
                                         + " to earn its health check again.")));
             }
-            List<FarmingSettingChoice> choices = new ArrayList<>(trees.size());
+            switches.add(checkbox(FarmingKeys.REPLANT_WITH_LOWER_TREES, "Replant with lower trees", prefs.plantsLowerTrees())
+                    .withTip("When a grown tree is due to be replanted, use any sapling you have, even a lower-level one."
+                            + " Applies to every tree run."));
+            switches.add(checkbox(FarmingKeys.PAY_TO_CLEAR_TREES, "Pay to clear grown trees", prefs.paysToClearTrees())
+                    .withTip("Pay the gardener 200 coins to clear a grown tree, so you bring no axe and get no logs."
+                            + " Applies to every tree run."));
             // The tree drawn, not its sapling: every sapling shares one pot sprite.
-            for (Crop crop : byLevel(trees)) {
-                choices.add(toggle(crop, crop.getItemId(), null));
-            }
-            return seeds(choices).choicesCaption("Trees to plant").switches(switches).build();
+            return seeds(byLevel(trees).stream().map(crop -> toggle(crop, crop.getItemId(), null)).collect(Collectors.toList()))
+                    .choicesCaption("Trees to plant").switches(switches).build();
         }
         List<Crop> crops = CropData.plantableIn(family);
-        if (!crops.stream().allMatch(FarmingPreferences::hasAswitch)) {
-            return null;
-        }
-        return crops.size() == 1 ? oneCrop(crops.get(0)) : severalCrops(byLevel(crops), "Frags to plant");
+        return crops.stream().allMatch(FarmingPreferences::hasAswitch) ? aSquarePerCrop(byLevel(crops), "Frags to plant") : null;
     }
 
     /** The crops in Farming level order, lowest first, as every grid draws them. */
     private static List<Crop> byLevel(List<Crop> crops) {
-        List<Crop> sorted = new ArrayList<>(crops);
-        sorted.sort(Comparator.comparingInt(c -> CropData.forCrop(c).getFarmingLevel()));
-        return sorted;
+        return crops.stream().sorted(Comparator.comparingInt(c -> CropData.forCrop(c).getFarmingLevel())).collect(Collectors.toList());
     }
 
     /**
@@ -161,20 +150,17 @@ public final class RunSettings {
     private FarmingRunSettings herbs(List<FarmingRun> variants) {
         // The herb drawn, not its seed: every herb seed is the same pile of seeds. The tags
         // are longer than the bag's one-letter ones, since here they are the only name.
-        List<FarmingSettingChoice> seeds = new ArrayList<>();
-        // The favourites: no favourite, then every herb the grid ticks, in the grid's order.
-        List<FarmingSettingPick.Option> favourites = new ArrayList<>();
-        favourites.add(new FarmingSettingPick.Option(FarmingKeys.NO_FAVOURITE, "None", null));
-        for (Crop herb : byLevel(FarmingPreferences.HERB_CHOICES)) {
-            seeds.add(toggle(herb, herb.getItemId(), CropData.forCrop(herb).getGridTag()));
-            favourites.add(new FarmingSettingPick.Option(herb.name(), herb.getDisplayName(), null));
-        }
+        List<Crop> herbs = byLevel(FarmingPreferences.HERB_CHOICES);
+        List<FarmingSettingChoice> seeds = herbs.stream()
+                .map(herb -> toggle(herb, herb.getItemId(), CropData.forCrop(herb).getGridTag())).collect(Collectors.toList());
         // The inventory's own tags. Only herbs and saplings draw one in the bag, but here each
         // extra stands beside the herbs and wants a name.
         List<FarmingSettingChoice> extras = storedTagToggles(switchableFixedCrops(variants));
-        // Each drawn only where it does something: the level wait below the level it waits
-        // for, and the spell for a player who could cast it.
+        // The level wait and the spell are each drawn only where they do something: the wait
+        // below the level it waits for, and the spell for a player who could cast it.
         List<FarmingSettingChoice> switches = ownSwitches();
+        switches.add(checkbox(FarmingKeys.PREPLANT_GUILD_HERB, "Pre-plant a herb for contracts", prefs.preplantsGuildHerb())
+                .withTip("Plant a herb in the Farming Guild and leave it ripe until a contract asks for one."));
         if (castsFertileSoil) {
             switches.add(checkbox(FarmingKeys.COMPOST_WITH_FERTILE_SOIL,
                     "Cast Fertile Soil with volcanic ash", prefs.compostsWithFertileSoil()));
@@ -185,12 +171,18 @@ public final class RunSettings {
         // coming and going moves no other row.
         boolean composting = patchPicks.stream().anyMatch(FarmingPatchPick::isComposting);
         List<FarmingSettingPick> picks = new ArrayList<>();
-        Crop favourite = prefs.favouriteHerb();
-        picks.add(new FarmingSettingPick(FarmingKeys.FAVOURITE_HERB, "Favourite herb", FarmingSettingPick.Shape.DROPDOWN, favourites,
-                favourite == null ? FarmingKeys.NO_FAVOURITE : favourite.name(), "Planted before your other herbs"));
+        // No favourite, then every herb the grid ticks, in the grid's order.
+        picks.add(herbPick(FarmingKeys.FAVOURITE_HERB, "Favourite herb", "None", herbs,
+                prefs.favouriteHerb(), "Planted before your other herbs"));
         picks.add(new FarmingSettingPick(FarmingKeys.BEST_SEEDS_EVERYWHERE, "Best seeds in", FarmingSettingPick.Shape.CHIPS, List.of(
                         new FarmingSettingPick.Option("false", "Bonus patches", "The few patches with the biggest yield bonus"),
                         new FarmingSettingPick.Option("true", "All", null)), String.valueOf(prefs.plantsBestSeedsEverywhere()), null));
+        // Drawn only while the guild patch is pre-planted: whichever the player holds more
+        // seeds of, then each herb the preset pre-plants.
+        if (prefs.preplantsGuildHerb()) {
+            picks.add(herbPick(FarmingKeys.PREPLANT_HERB, "Herb to pre-plant", "Most seeds", Preset.DEFAULT.getPreplantHerbs(),
+                    prefs.preplantHerb(), null));
+        }
         String stocked = null;
         if (composting) {
             stocked = compost.stockedLine(prefs.makeCompostBelow());
@@ -206,6 +198,21 @@ public final class RunSettings {
                 .switches(switches).picks(picks).paused(composting ? compost.pausedLine(prefs.makeCompostBelow()) : null)
                 .stocked(stocked).stockedTip(stocked == null ? null : String.format(Locale.ENGLISH,
                         "Stop making compost until your stock drops below %,d", prefs.makeCompostBelow())).build();
+    }
+
+    /**
+     * A dropdown naming one herb or none: the {@code none} entry, then each herb.
+     *
+     * @param named the herb picked, or null for none
+     */
+    private static FarmingSettingPick herbPick(String key, String label, String none, Collection<Crop> herbs, Crop named, String hint) {
+        List<FarmingSettingPick.Option> options = new ArrayList<>();
+        options.add(new FarmingSettingPick.Option(FarmingKeys.NO_FAVOURITE, none, null));
+        for (Crop herb : herbs) {
+            options.add(new FarmingSettingPick.Option(herb.name(), herb.getDisplayName(), null));
+        }
+        return new FarmingSettingPick(key, label, FarmingSettingPick.Shape.DROPDOWN, options,
+                named == null ? FarmingKeys.NO_FAVOURITE : named.name(), hint);
     }
 
     /** A threshold dropdown offering each step from {@code least} to {@code most}. */
@@ -283,19 +290,23 @@ public final class RunSettings {
     }
 
     /**
-     * The longest run after a teleport a route may ask for, as sliders with a stop a second:
-     * herb runs first, then the runs that grow slowly.
+     * The travel sliders, each with a stop a second: the longest run after a teleport a route
+     * may ask for, herb runs first and then the runs that grow slowly, and what a spent
+     * teleport must save.
      */
-    public static List<FarmingSettingPick> longestRuns(FarmingPreferences prefs) {
-        return List.of(runSlider(FarmingKeys.LONGEST_RUN_SECONDS, "Herb runs", prefs.longestRunSeconds(),
+    public static List<FarmingSettingPick> travelSliders(FarmingPreferences prefs) {
+        return List.of(slider(FarmingKeys.LONGEST_RUN_SECONDS, "Herb runs", FarmingPreferences.RUN_LEAST_SECONDS, FarmingPreferences.RUN_MOST_SECONDS,
+                        prefs.longestRunSeconds(),
                         "Longest run from a teleport to a herb, allotment, flower, bush, cactus, mushroom, belladonna, seaweed, coral or contract patch"),
-                runSlider(FarmingKeys.LONGEST_TREE_RUN_SECONDS, "Tree runs", prefs.longestTreeRunSeconds(),
-                        "Longest run from a teleport to a tree, fruit tree, calquat, hardwood, Hespori or anima patch"));
+                slider(FarmingKeys.LONGEST_TREE_RUN_SECONDS, "Tree runs", FarmingPreferences.RUN_LEAST_SECONDS, FarmingPreferences.RUN_MOST_SECONDS,
+                        prefs.longestTreeRunSeconds(), "Longest run from a teleport to a tree, fruit tree, calquat, hardwood, Hespori or anima patch"),
+                slider(FarmingKeys.TELEPORT_SAVES_SECONDS, "Spend to save", 0, FarmingPreferences.SAVES_MOST_SECONDS, prefs.teleportSavesSeconds(),
+                        "Runes, tablets and scrolls must beat other routes by more than this"));
     }
 
-    private static FarmingSettingPick runSlider(String key, String label, int selected, String hint) {
+    private static FarmingSettingPick slider(String key, String label, int least, int most, int selected, String hint) {
         List<FarmingSettingPick.Option> steps = new ArrayList<>();
-        for (int seconds = FarmingPreferences.RUN_LEAST_SECONDS; seconds <= FarmingPreferences.RUN_MOST_SECONDS; seconds++) {
+        for (int seconds = least; seconds <= most; seconds++) {
             steps.add(new FarmingSettingPick.Option(String.valueOf(seconds), seconds + " s", null));
         }
         return new FarmingSettingPick(key, label, FarmingSettingPick.Shape.SLIDER, steps, String.valueOf(selected), hint);
@@ -338,33 +349,33 @@ public final class RunSettings {
     }
 
     /**
-     * A run of one switchable crop. With no site switches and no switch of its own it takes a
-     * checkbox on its row, drawn as its seed. Otherwise, as calquat and seaweed do, it opens
-     * like the tree runs: its crop is one square, drawn as the crop itself, above its switches.
+     * A run whose patches take any of several crops, as the anima plant and the coral frags
+     * do: a square per crop, drawn as its seed with the inventory's tag, as the tree runs open.
+     * Null for no crop.
+     *
+     * <p>A run of one switchable crop has no such grid. With no site switches and no switch of
+     * its own it takes a checkbox on its row, drawn as its seed. Otherwise, as calquat and
+     * seaweed do, it opens like the tree runs: its crop is one square, drawn as the crop
+     * itself, above its switches.
      */
-    private FarmingRunSettings oneCrop(Crop crop) {
+    private FarmingRunSettings aSquarePerCrop(Collection<Crop> crops, String caption) {
+        if (crops.isEmpty()) {
+            return null;
+        }
+        if (crops.size() > 1) {
+            return seeds(storedTagToggles(crops)).choicesCaption(caption).build();
+        }
+        Crop crop = crops.iterator().next();
         if (sites.isEmpty() && ownSwitches().isEmpty()) {
             return settings(FarmingRunSettings.Shape.SWITCH, List.of(), null).runSwitch(toggle(crop, CropData.forCrop(crop).getSeedItemId(), null)).build();
         }
         return seeds(List.of(toggle(crop, crop.getItemId(), null))).build();
     }
 
-    /**
-     * A run whose patches take any of several crops, as the anima plant and the coral frags
-     * do: a square per crop, drawn as its seed with the inventory's tag, as the tree runs open.
-     */
-    private FarmingRunSettings severalCrops(Collection<Crop> crops, String caption) {
-        return seeds(storedTagToggles(crops)).choicesCaption(caption).build();
-    }
-
     /** A tick per crop, drawn as its seed with the inventory's tag. */
     private List<FarmingSettingChoice> storedTagToggles(Collection<Crop> crops) {
-        List<FarmingSettingChoice> toggles = new ArrayList<>(crops.size());
-        for (Crop crop : crops) {
-            CropData data = CropData.forCrop(crop);
-            toggles.add(toggle(crop, data.getSeedItemId(), data.getStoredTag()));
-        }
-        return toggles;
+        return crops.stream().map(CropData::forCrop).map(data -> toggle(data.getCrop(), data.getSeedItemId(), data.getStoredTag()))
+                .collect(Collectors.toList());
     }
 
     private FarmingRunSettings.FarmingRunSettingsBuilder seeds(List<FarmingSettingChoice> choices) {
@@ -399,9 +410,8 @@ public final class RunSettings {
     /** One crop's tick, drawn as the item given: a click writes the opposite of what is set. */
     private FarmingSettingChoice toggle(Crop crop, int itemId, String tag) {
         CropData data = CropData.forCrop(crop);
-        boolean on = prefs.allows(crop);
         return new FarmingSettingChoice(FarmingKeys.CROPS.get(crop), crop.getDisplayName(), itemId, tag != null ? tag : data.getTag(),
-                data.getFarmingLevel(), on, false, data.getFarmingLevel() > level);
+                data.getFarmingLevel(), prefs.allows(crop), false, data.getFarmingLevel() > level);
     }
 
     private static FarmingSettingChoice checkbox(String key, String label, boolean on) {
@@ -469,9 +479,7 @@ public final class RunSettings {
                         method.getTag(), 0, prefs.uses(method), missing, false, sprite,
                         missing ? missingNote(method, state, house, prefs.houseDeclared()) : null, false, null));
             }
-            if (!inGroup.isEmpty()) {
-                groups.add(new FarmingSettingGroup(group.getLabel(), inGroup));
-            }
+            groups.add(new FarmingSettingGroup(group.getLabel(), inGroup));
         }
         return groups;
     }
@@ -482,16 +490,17 @@ public final class RunSettings {
      * ring 1 owns the ring, but no route can use it.
      */
     private static String missingNote(TravelMethod method, PlayerState state, HouseSight house, Set<Capability> houseDeclared) {
-        // Furniture the house was seen without, every piece of it.
-        if (!method.getCapabilities().isEmpty() && method.getCapabilities().stream()
-                .allMatch(capability -> CapabilitySources.houseSighting(capability, house) == HouseSighting.ABSENT)) {
-            return method.getCapabilities().size() == 1 ? "Not built" : "None built";
-        }
-        Capability first = method.getCapabilities().isEmpty() ? null : method.getCapabilities().get(0);
-        if (first == null || DiaryRewards.earnedBy(first) == null) {
+        List<Capability> capabilities = method.getCapabilities();
+        if (capabilities.isEmpty()) {
             return null;
         }
-        return StopRowWriter.capitalise(CapabilitySources.resolve(first, state, PatchSight.blind(), house, houseDeclared).getBecause());
+        // Furniture the house was seen without, every piece of it.
+        if (capabilities.stream().allMatch(capability -> CapabilitySources.houseSighting(capability, house) == HouseSighting.ABSENT)) {
+            return capabilities.size() == 1 ? "Not built" : "None built";
+        }
+        Capability first = capabilities.get(0);
+        return DiaryRewards.earnedBy(first) == null ? null
+                : StopRowWriter.capitalise(CapabilitySources.resolve(first, state, PatchSight.blind(), house, houseDeclared).getBecause());
     }
 
     /**

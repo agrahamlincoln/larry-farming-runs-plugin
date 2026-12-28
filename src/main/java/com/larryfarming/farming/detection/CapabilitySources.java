@@ -33,7 +33,7 @@ public final class CapabilitySources {
     private CapabilitySources() {
     }
 
-    /** Answers one capability, or returns null to leave it unknown. */
+    /** Answers one capability, never null. */
     @FunctionalInterface
     private interface Detector {
         CapabilityVerdict detect(PlayerState state);
@@ -125,28 +125,15 @@ public final class CapabilitySources {
         if (state == null) {
             return null;
         }
-        boolean scanned = false;
-        String chosen = null;
-        for (Map.Entry<Integer, String> town : RESPAWN_TOWNS.entrySet()) {
-            Integer value = state.getVarbits().get(town.getKey());
-            if (value == null) {
-                continue;
-            }
-            scanned = true;
-            if (value == 0) {
-                continue;
-            }
-            // Two towns set at once is a contradiction. Answer nothing, so callers fall back
-            // to judging by the unlock.
-            if (chosen != null) {
-                return null;
-            }
-            chosen = town.getValue();
+        Map<Integer, Integer> varbits = state.getVarbits();
+        if (RESPAWN_TOWNS.keySet().stream().noneMatch(varbits::containsKey)) {
+            return null;
         }
-        if (chosen != null) {
-            return chosen;
-        }
-        return scanned ? "Lumbridge" : null;
+        List<String> chosen = RESPAWN_TOWNS.entrySet().stream().filter(town -> varbits.getOrDefault(town.getKey(), 0) != 0)
+                .map(Map.Entry::getValue).collect(Collectors.toList());
+        // Two towns set at once is a contradiction. Answer nothing, so callers fall back to
+        // judging by the unlock.
+        return chosen.isEmpty() ? "Lumbridge" : chosen.size() == 1 ? chosen.get(0) : null;
     }
 
     /** The assigned farming contract's crop, and whether the contract is complete. */
@@ -217,7 +204,7 @@ public final class CapabilitySources {
          */
         boolean bars(PlayerState state) {
             QuestStatus status = state.getQuests().get(quest);
-            return status != null && (reached == QuestStatus.COMPLETED ? status != QuestStatus.COMPLETED : status == QuestStatus.NOT_STARTED);
+            return status != null && status.compareTo(reached) < 0;
         }
     }
 
@@ -496,15 +483,17 @@ public final class CapabilitySources {
      */
     public static int houseItemLevelShort(Capability capability, PlayerState state) {
         HouseRule rule = HOUSE_RULES.get(capability);
-        return rule == null || state == null ? 0 : rule.floor.levelShort(state);
+        Map.Entry<Skill, Integer> needed = rule == null || state == null ? null : rule.floor.firstShort(state);
+        return needed == null ? 0 : needed.getValue();
     }
 
     /**
      * A spirit tree the player planted, read from the patch it stands in.
      *
-     * <p>The quest and level answer no first. Above them the patch decides:
-     * the patch-states table's spirit tree rows read raw 20 and 44 as the last of thirteen
-     * stages, the fully grown, ridable state.
+     * <p>The quest and level answer no first. Above them the patch decides. Only raw 20, the
+     * health-checked tree, offers Travel, and the patch-states table marks it alone as
+     * standing. Raw 44 is the grown tree still owed its check, the same stage with no ride,
+     * and it is where a tree predicted to have finished growing really is.
      */
     private static PatchDetector grownSpiritTree(Capability capability, int farmingLevel, String where) {
         Detector cannotExist = new Floor("a grown spirit tree in the " + where + " patch").skill(Skill.FARMING, farmingLevel)
@@ -518,10 +507,10 @@ public final class CapabilitySources {
             if (seen == null) {
                 return CapabilityVerdict.lack(Source.INFERRED, "check the " + where + " spirit tree patch");
             }
-            if (seen.getCrop() == Crop.SPIRIT_TREE && seen.getState() == CropState.GROWING && seen.getStage() >= seen.getStages() - 1) {
+            if (seen.getCrop() == Crop.SPIRIT_TREE && seen.isFellable()) {
                 return CapabilityVerdict.detected("a grown spirit tree was seen in the " + where + " patch");
             }
-            return CapabilityVerdict.ruledOut("the " + where + " spirit tree patch holds no grown tree");
+            return CapabilityVerdict.ruledOut("the " + where + " spirit tree patch holds no checked tree");
         };
     }
 
@@ -559,21 +548,14 @@ public final class CapabilitySources {
      */
     public static CapabilityVerdict resolve(Capability capability, PlayerState state,
             PatchSight sight, HouseSight house, Set<Capability> houseDeclared) {
-        CapabilityVerdict verdict = null;
-        if (state != null) {
-            HouseRule houseRule = HOUSE_RULES.get(capability);
-            if (houseRule != null) {
-                return houseRule.detect(state, house != null ? house : HouseSight.unseen(), houseDeclared.contains(capability));
-            }
-            PatchDetector patchRule = PATCH_RULES.get(capability);
-            Detector detector = RULES.get(capability);
-            if (patchRule != null) {
-                verdict = patchRule.detect(state, sight != null ? sight : PatchSight.blind());
-            } else if (detector != null) {
-                verdict = detector.detect(state);
-            }
+        HouseRule houseRule = HOUSE_RULES.get(capability);
+        PatchDetector patchRule = PATCH_RULES.get(capability);
+        Detector detector = RULES.get(capability);
+        if (state == null || houseRule == null && patchRule == null && detector == null) {
+            return CapabilityVerdict.unknown("the game doesn't show this");
         }
-        return verdict != null ? verdict : CapabilityVerdict.unknown("the game doesn't show this");
+        return houseRule != null ? houseRule.detect(state, house != null ? house : HouseSight.unseen(), houseDeclared.contains(capability))
+                : patchRule != null ? patchRule.detect(state, sight != null ? sight : PatchSight.blind()) : detector.detect(state);
     }
 
     private static Map<Capability, Detector> rules() {
@@ -612,23 +594,6 @@ public final class CapabilitySources {
     }
 
     /**
-     * A diary tier, answered from its completion flag, with the reason for each answer. An
-     * unread flag answers UNKNOWN.
-     */
-    private static Detector diaryTier(String area, String tier, String have, String lack, String unsure) {
-        return state -> {
-            switch (DiaryTiers.completed(area, tier, state)) {
-                case HAVE:
-                    return CapabilityVerdict.detected(have);
-                case LACK:
-                    return CapabilityVerdict.ruledOut(lack);
-                default:
-                    return CapabilityVerdict.unknown(unsure);
-            }
-        };
-    }
-
-    /**
      * One row of the rule table as its detector, or null for a row of facts. The row's
      * first cell names the kind, which fixes its width and what each cell holds.
      */
@@ -648,7 +613,7 @@ public final class CapabilitySources {
             case "progress":
                 return questProgressAtLeast(row.requireWidth(5).text(2), row.integer(3), row.text(4));
             case "varbit":
-                return varbitAtLeast(row.requireWidth(7).integer(2), row.integer(4), row.text(5), row.text(6));
+                return varbitAtLeast(row.requireWidth(7).integer(2), row.integer(4), row.text(5), row.text(6), "not sure whether " + row.text(5));
             case "scroll":
                 return scroll(carried(row.requireWidth(6).text(5), capability), capability, row.optionalText(4));
             case "spell":
@@ -658,10 +623,11 @@ public final class CapabilitySources {
             case "houseIn":
                 return houseIn(row.requireWidth(4).text(2), row.integer(3));
             case "diary":
-                if (DiaryTiers.varbitFor(row.requireWidth(7).text(2), row.text(3)) == null) {
+                Integer flag = DiaryTiers.varbitFor(row.requireWidth(7).text(2), row.text(3));
+                if (flag == null) {
                     throw row.error("no diary flag for " + row.text(2) + " " + row.text(3));
                 }
-                return diaryTier(row.text(2), row.text(3), row.text(4), row.text(5), row.text(6));
+                return varbitAtLeast(flag, 1, row.text(4), row.text(5), row.text(6));
             case "open":
                 String because = row.requireWidth(3).text(2);
                 return state -> CapabilityVerdict.detected(because);
@@ -753,10 +719,8 @@ public final class CapabilitySources {
      */
     private static Detector items(String description, int... itemIds) {
         return state -> {
-            for (int itemId : itemIds) {
-                if (ItemCounts.ownsAny(state, itemId)) {
-                    return CapabilityVerdict.detected("you have " + description);
-                }
+            if (IntStream.of(itemIds).anyMatch(itemId -> ItemCounts.ownsAny(state, itemId))) {
+                return CapabilityVerdict.detected("you have " + description);
             }
             if (state.getBankLastSeen() == null) {
                 return CapabilityVerdict.unknown("not sure whether you have " + description + " until you open your bank");
@@ -811,12 +775,7 @@ public final class CapabilitySources {
 
     /** Strips a leading article, so "a ring of dueling" reads "you have no ring of dueling". */
     private static String bare(String description) {
-        for (String article : new String[]{"a ", "an ", "the "}) {
-            if (description.regionMatches(true, 0, article, 0, article.length())) {
-                return description.substring(article.length());
-            }
-        }
-        return description;
+        return description.replaceFirst("(?i)^(a|an|the) ", "");
     }
 
     /**
@@ -894,9 +853,8 @@ public final class CapabilitySources {
      * quest asks for none. An unobserved quest answers UNKNOWN.
      */
     static CapabilityVerdict spellBarred(String spellName, int magicLevel, String questName, PlayerState state) {
-        int magic = state.getSkillLevel(Skill.MAGIC);
-        if (magic < magicLevel) {
-            return CapabilityVerdict.ruledOut(spellName + " needs " + magicLevel + " Magic and you have " + magic);
+        if (state.getSkillLevel(Skill.MAGIC) < magicLevel) {
+            return CapabilityVerdict.ruledOut(needsLevel(spellName, magicLevel, Skill.MAGIC, state));
         }
         if (questName == null) {
             return null;
@@ -929,14 +887,15 @@ public final class CapabilitySources {
     }
 
     /**
-     * A one-way varbit that has reached a given value. UNKNOWN while unread, since a varbit
-     * enters the state map only once it is scanned or changes.
+     * A one-way varbit that has reached a given value, such as a diary tier's completion flag.
+     * UNKNOWN while unread, since a varbit enters the state map only once it is scanned or
+     * changes.
      */
-    private static Detector varbitAtLeast(int varbitId, int value, String have, String lack) {
+    private static Detector varbitAtLeast(int varbitId, int value, String have, String lack, String unsure) {
         return state -> {
             Integer current = state.getVarbits().get(varbitId);
             if (current == null) {
-                return CapabilityVerdict.unknown("not sure whether " + have);
+                return CapabilityVerdict.unknown(unsure);
             }
             return current >= value ? CapabilityVerdict.detected(have) : CapabilityVerdict.ruledOut(lack);
         };
@@ -997,12 +956,9 @@ public final class CapabilitySources {
 
         @Override
         public CapabilityVerdict detect(PlayerState state) {
-            for (Map.Entry<Skill, Integer> needed : levels.entrySet()) {
-                int level = state.getSkillLevel(needed.getKey());
-                if (level < needed.getValue()) {
-                    return CapabilityVerdict.lack(Source.INFERRED, what + " needs " + needed.getValue() + " "
-                                    + needed.getKey().getDisplayName() + " and you have " + level);
-                }
+            Map.Entry<Skill, Integer> needed = firstShort(state);
+            if (needed != null) {
+                return CapabilityVerdict.lack(Source.INFERRED, needsLevel(what, needed.getValue(), needed.getKey(), state));
             }
             if (questName != null) {
                 QuestStatus status = state.getQuests().get(questName);
@@ -1013,26 +969,25 @@ public final class CapabilitySources {
             return CapabilityVerdict.unknown("not sure whether you have " + what);
         }
 
-        /** The first level {@link #detect} would name as short, or 0 for none. */
-        int levelShort(PlayerState state) {
-            for (Map.Entry<Skill, Integer> needed : levels.entrySet()) {
-                if (state.getSkillLevel(needed.getKey()) < needed.getValue()) {
-                    return needed.getValue();
-                }
-            }
-            return 0;
+        /** The first skill the player is short in, with the level it needs, or null for none. */
+        private Map.Entry<Skill, Integer> firstShort(PlayerState state) {
+            return levels.entrySet().stream().filter(needed -> state.getSkillLevel(needed.getKey()) < needed.getValue())
+                    .findFirst().orElse(null);
         }
     }
 
     private static Detector skill(Skill skill, int level, String description) {
         return state -> {
-            int current = state.getSkillLevel(skill);
-            if (current >= level) {
+            if (state.getSkillLevel(skill) >= level) {
                 return CapabilityVerdict.detected("your " + skill.getDisplayName() + " is high enough");
             }
-            return CapabilityVerdict.ruledOut(description + " needs " + level + " " + skill.getDisplayName()
-                            + " and you have " + current);
+            return CapabilityVerdict.ruledOut(needsLevel(description, level, skill, state));
         };
+    }
+
+    /** The reason a skill level bars a thing: "a grown spirit tree needs 83 Farming and you have 60". */
+    private static String needsLevel(String what, int level, Skill skill, PlayerState state) {
+        return what + " needs " + level + " " + skill.getDisplayName() + " and you have " + state.getSkillLevel(skill);
     }
 
     /**
@@ -1041,14 +996,14 @@ public final class CapabilitySources {
      */
     private static Detector houseIn(String town, int value) {
         return state -> {
-            Boolean here = HouseLocation.isHouseIn(value, state.getVarbits());
-            if (here == null) {
+            Integer house = state.getVarbits().get(HouseLocation.HOUSE_LOCATION_VARBIT);
+            if (house == null) {
                 return CapabilityVerdict.unknown("not sure where your house is");
             }
-            if (Boolean.FALSE.equals(HouseLocation.ownsHouse(state.getVarbits()))) {
+            if (house == HouseLocation.NO_HOUSE) {
                 return CapabilityVerdict.ruledOut("you do not own a house");
             }
-            return here ? CapabilityVerdict.detected("your house is in " + town) : CapabilityVerdict.ruledOut(
+            return house == value ? CapabilityVerdict.detected("your house is in " + town) : CapabilityVerdict.ruledOut(
                             "your house is not in " + town);
         };
     }

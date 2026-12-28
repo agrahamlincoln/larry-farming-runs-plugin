@@ -116,11 +116,10 @@ public final class HouseSight {
     }
 
     private static Set<HouseFeature> copyOf(Set<HouseFeature> features) {
-        return features == null || features.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(EnumSet.copyOf(features));
+        return features.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(EnumSet.copyOf(features));
     }
 
     private static Set<Integer> keysOf(Collection<Integer> destinations) {
-        return destinations == null || destinations.isEmpty() ? Collections.emptySet()
-                : Collections.unmodifiableSet(new TreeSet<>(destinations));
+        return Collections.unmodifiableSet(new TreeSet<>(destinations));
     }
 }

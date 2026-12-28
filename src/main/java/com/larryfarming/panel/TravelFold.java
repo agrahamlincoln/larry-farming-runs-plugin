@@ -6,7 +6,7 @@ import java.util.*;
 import java.util.function.BiConsumer;
 
 /**
- * The side panel's travel fold: the two longest-run sliders, then one on/off square per
+ * The side panel's travel fold: the travel sliders, then one on/off square per
  * travel method, in a fixed order, in shut folds such as "Jewellery: 4 of 14" that count what
  * the player owns. Off means never use it, on any route, or for a combination rune, never take
  * it from the bank. A method the player has nothing for draws grey and still switches.
@@ -22,15 +22,15 @@ class TravelFold extends Fold
 {
 	/**
 	 * Appended while nothing the player uses reaches a ring, so a shut fold still says so.
-	 * It names the rings: the fold holds every travel method, and most still work. The
-	 * settings header repeats it, so it reads with both folds shut.
+	 * It names the rings: the fold holds every travel method, and most still work. A
+	 * line above the run repeats it, so it reads with the settings shut.
 	 */
 	static final String BLOCKED = ": no way to a fairy ring";
 
 	private final BiConsumer<String, String> send;
 
 	/**
-	 * Keyed on the groups, the icons and the run sliders, so a provider arriving later
+	 * Keyed on the groups, the icons and the sliders, so a provider arriving later
 	 * redraws the squares.
 	 */
 	private final RebuildGuard guard = new RebuildGuard();
@@ -46,7 +46,6 @@ class TravelFold extends Fold
 	{
 		super("Travel");
 		this.send = send;
-		setVisible(false);
 	}
 
 	/** Draws the fold's squares from the advice. Hidden for advice without them. */
@@ -60,13 +59,13 @@ class TravelFold extends Fold
 		}
 		// The header's text and colour are set in place: a one-line label cannot flicker.
 		warn(advice.isFairyRingBlocked(), BLOCKED);
-		if (!guard.shouldRebuild(Arrays.asList(groups, icons, advice.getLongestRuns())))
+		if (!guard.shouldRebuild(Arrays.asList(groups, icons, advice.getTravelSliders())))
 		{
 			return;
 		}
 
 		content().removeAll();
-		advice.getLongestRuns().forEach(run -> content().add(SettingRow.of(run, send)));
+		advice.getTravelSliders().forEach(pick -> content().add(SettingRow.of(pick, send)));
 		for (FarmingSettingGroup group : groups)
 		{
 			Fold fold = groupFolds.computeIfAbsent(group.getLabel(), Fold::new);

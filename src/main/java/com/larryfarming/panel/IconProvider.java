@@ -36,9 +36,6 @@ public class IconProvider
 	private volatile Color inventoryPanelColour;
 	private volatile boolean inventoryPanelColourAsked;
 
-	/** The magic tab icon per spellbook, keyed by {@code Spellbook} name. */
-	private final Map<String, ImageIcon> spellbookIcons = new ConcurrentHashMap<>();
-
 	private static final int SPELLBOOK_ICON_SIZE = 16;
 
 	/** Callback to repaint the panel when an async item sprite finishes loading. */
@@ -65,24 +62,6 @@ public class IconProvider
 		{
 			spriteManager.getSpriteAsync(spriteId, file, callback);
 		}
-	}
-
-	/**
-	 * Pre-fetches the spellbook sprites. Call from the client thread. The panel reads the
-	 * results on the EDT.
-	 */
-	@SuppressWarnings("deprecation") // SpriteID — gameval equivalent uses unreadable Jagex names
-	public void loadSprites()
-	{
-		loadSpellbookIcon("STANDARD", SpriteID.TAB_MAGIC);
-		loadSpellbookIcon("LUNAR", SpriteID.TAB_MAGIC_SPELLBOOK_LUNAR);
-		loadSpellbookIcon("ARCEUUS", SpriteID.TAB_MAGIC_SPELLBOOK_ARCEUUS);
-	}
-
-	/** Fetches one spellbook sprite, once, into an icon handed out blank at full size. */
-	private void loadSpellbookIcon(String book, int spriteId)
-	{
-		spellbookIcons.computeIfAbsent(book, b -> getSpriteIcon(spriteId, SPELLBOOK_ICON_SIZE, true));
 	}
 
 	/**
@@ -245,11 +224,13 @@ public class IconProvider
 	 * The magic tab icon for a spellbook.
 	 *
 	 * @param book "STANDARD", "LUNAR" or "ARCEUUS"
-	 * @return the icon, blank until the sprite loads, or null for an unknown book
+	 * @return the icon, blank until the sprite loads
 	 */
+	@SuppressWarnings("deprecation") // SpriteID — gameval equivalent uses unreadable Jagex names
 	public ImageIcon getSpellbookIcon(String book)
 	{
-		return book != null ? spellbookIcons.get(book) : null;
+		return getSpriteIcon("LUNAR".equals(book) ? SpriteID.TAB_MAGIC_SPELLBOOK_LUNAR
+			: "ARCEUUS".equals(book) ? SpriteID.TAB_MAGIC_SPELLBOOK_ARCEUUS : SpriteID.TAB_MAGIC, SPELLBOOK_ICON_SIZE, true);
 	}
 
 	/**

@@ -1,9 +1,11 @@
 package com.larryfarming.farming.model;
 
+import com.google.common.primitives.Ints;
 import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.engine.farming.PatchType;
 import com.larryfarming.farming.catalogue.CropData;
 import java.util.*;
+import java.util.stream.Collectors;
 import lombok.*;
 import lombok.experimental.Accessors;
 
@@ -19,7 +21,8 @@ import lombok.experimental.Accessors;
  * runs are written for.
  *
  * <p>Ticks are hard: an unticked crop is never suggested, even when that leaves a patch
- * empty and a run unproposed.
+ * empty and a run unproposed. The Farming Guild herb patch is the exception: a contract's
+ * crop and a {@linkplain #preplantsGuildHerb pre-planted herb} go in unticked.
  *
  * <p>Some settings plant nothing themselves but change how the planner ranks and paces:
  * the favourite herb, where the best herb seeds go, which run goes first, and whether a
@@ -27,6 +30,8 @@ import lombok.experimental.Accessors;
  */
 @EqualsAndHashCode
 @Getter
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@Builder(toBuilder = true, builderMethodName = "", buildMethodName = "unsettled")
 @Accessors(fluent = true)
 public final class FarmingPreferences {
 
@@ -113,6 +118,25 @@ public final class FarmingPreferences {
     /** Whether a grown fruit tree is felled for a sapling no worse than itself. */
     private final boolean replantsGrownTrees;
 
+    /** Whether a tree that would make way for its own kind makes way for a worse sapling too. */
+    private final boolean plantsLowerTrees;
+
+    /** Whether the gardener clears every grown tree for a fee, so no trip packs an axe. */
+    private final boolean paysToClearTrees;
+
+    /**
+     * Whether the Farming Guild herb patch is pre-planted for contracts: a herb a contract
+     * could ask for goes in ahead and is left ripe. Off, the patch is picked and replanted
+     * every visit.
+     */
+    private final boolean preplantsGuildHerb;
+
+    /**
+     * The herb pre-planted in the guild patch, or null for whichever of
+     * {@link Preset#getPreplantHerbs} the player holds more seeds of. Always one of those.
+     */
+    private final Crop preplantHerb;
+
     /** The runs that wait for their {@link Preset#WAIT_LEVELS} Farming level. */
     private final Set<RunId> levelWaits;
 
@@ -153,6 +177,16 @@ public final class FarmingPreferences {
      */
     private final int longestTreeRunSeconds;
 
+    /**
+     * How much quicker a route that spends a consumable (runes, a tablet, a scroll) must be
+     * than one that spends none before it is taken, in whole seconds up to
+     * {@link #SAVES_MOST_SECONDS}. At 0 only a tie goes to the route that spends less.
+     */
+    private final int teleportSavesSeconds;
+
+    /** The most a spent teleport can be asked to save: 100 tiles. */
+    public static final int SAVES_MOST_SECONDS = 30;
+
     /** The shortest limit offered: 33 tiles, a short run from the landing. */
     public static final int RUN_LEAST_SECONDS = 10;
     /** The longest limit offered: 200 tiles, a minute's run. */
@@ -184,73 +218,61 @@ public final class FarmingPreferences {
     private final Set<String> picksQuiet;
 
     /**
-     * @param enabled every crop the player has ticked; a crop missing from it is unticked
-     * @param travelOff every travel method switched off
-     * @param sitesOff every site dropped, by key; a key naming no site is ignored
-     * @param sitesShut every site the account is seen unable to reach, by key
-     * @param houseDeclared every house item declared built; any other capability is ignored
-     * @param favouriteHerb read as none unless it is a ticked herb
-     * @param makeCompostBelow rounded down to a step and kept below {@link #COMPOST_MOST}
-     * @param stopCompostAt rounded down to a step, and raised a step above
-     *     {@code makeCompostBelow} if it is not already above it
+     * Collects the choices and settles them into a set that holds together.
+     *
+     * <p>There is no public builder(): a fresh one would switch everything off.
+     * defaults().toBuilder() starts from the default route.
      */
-    // Copied into fresh EnumSets because EnumSet.copyOf throws on an empty plain
-    // collection, which "everything switched off" produces.
-    //
-    // No public builder(): a fresh builder defaults every switch to false, which is not the
-    // default route. Callers start from defaults().toBuilder() and change only what they
-    // mean to.
-    @Builder(toBuilder = true, builderMethodName = "")
-    private FarmingPreferences(Set<Crop> enabled, boolean picksFruitInPassing, Set<TravelMethod> travelOff, Set<String> sitesOff,
-            Set<String> sitesShut, Set<Capability> houseDeclared, Crop favouriteHerb,
-            boolean plantsBestSeedsEverywhere, boolean herbRunFirst, boolean waitsForEveryPatch, boolean fruitTreesWaitForSaplings,
-            boolean replantsGrownTrees, Set<RunId> levelWaits, Set<RunId> paysFarmers, boolean compostsWithFertileSoil, Map<String, Crop> picks,
-            Set<String> forCompost, Set<String> picksChosen, Set<String> picksQuiet, int makeCompostBelow, int stopCompostAt,
-            int longestRunSeconds, int longestTreeRunSeconds) {
-        this.longestRunSeconds = Math.max(RUN_LEAST_SECONDS, Math.min(RUN_MOST_SECONDS, longestRunSeconds));
-        this.longestTreeRunSeconds = Math.max(RUN_LEAST_SECONDS, Math.min(RUN_MOST_SECONDS, longestTreeRunSeconds));
-        this.enabled = copy(Crop.class, enabled);
-        this.picksFruitInPassing = picksFruitInPassing;
-        this.travelOff = copy(TravelMethod.class, travelOff);
-        // Sorted, so equal preferences print alike; filtered, so a stray key cannot make two
-        // identical sets of choices unequal.
-        this.sitesOff = knownSites(sitesOff);
-        this.sitesShut = knownSites(sitesShut);
-        EnumSet<Capability> declaredCopy = EnumSet.noneOf(Capability.class);
-        declaredCopy.addAll(houseDeclared);
-        declaredCopy.removeIf(capability -> HouseItem.of(capability) == null);
-        this.houseDeclared = Collections.unmodifiableSet(declaredCopy);
-        this.favouriteHerb = favouriteHerb != null && HERB_CHOICES.contains(favouriteHerb)
-                && this.enabled.contains(favouriteHerb) ? favouriteHerb : null;
-        this.plantsBestSeedsEverywhere = plantsBestSeedsEverywhere;
-        this.herbRunFirst = herbRunFirst;
-        this.waitsForEveryPatch = waitsForEveryPatch;
-        this.fruitTreesWaitForSaplings = fruitTreesWaitForSaplings;
-        this.replantsGrownTrees = replantsGrownTrees;
-        this.levelWaits = copy(RunId.class, levelWaits);
-        this.paysFarmers = copy(RunId.class, paysFarmers);
-        this.compostsWithFertileSoil = compostsWithFertileSoil;
-        // The pair stays valid whatever was saved: the low threshold leaves room for one
-        // step above it, and the high one is always above the low one.
-        this.makeCompostBelow = toStep(makeCompostBelow, COMPOST_STEP, COMPOST_MOST - COMPOST_STEP);
-        this.stopCompostAt = toStep(stopCompostAt, this.makeCompostBelow + COMPOST_STEP, COMPOST_MOST);
-        // Sorted, less any site the settings don't know, any patch picked for nothing and any
-        // crop its patch can't grow.
-        Map<String, Crop> picked = new TreeMap<>(picks);
-        picked.keySet().retainAll(FarmingKeys.PICKS.keySet());
-        picked.values().removeIf(Objects::isNull);
-        picked.entrySet().removeIf(pick -> !CropData.plantableIn(FarmingKeys.PICKS.get(pick.getKey()).getPatchType())
-                .contains(pick.getValue()));
-        this.picks = Collections.unmodifiableMap(picked);
-        this.forCompost = knownPicks(forCompost);
-        this.picksChosen = knownPicks(picksChosen);
-        this.picksQuiet = knownPicks(picksQuiet);
+    public static class FarmingPreferencesBuilder {
+
+        /**
+         * The preferences as given, with what cannot stand put right: a key or crop the settings
+         * don't know is dropped, a favourite that is no ticked herb reads as none, and every
+         * figure is held in its range. Settling twice changes nothing, so a builder can be
+         * built from again.
+         */
+        public FarmingPreferences build() {
+            longestRunSeconds = Ints.constrainToRange(longestRunSeconds, RUN_LEAST_SECONDS, RUN_MOST_SECONDS);
+            longestTreeRunSeconds = Ints.constrainToRange(longestTreeRunSeconds, RUN_LEAST_SECONDS, RUN_MOST_SECONDS);
+            teleportSavesSeconds = Ints.constrainToRange(teleportSavesSeconds, 0, SAVES_MOST_SECONDS);
+            enabled = copy(Crop.class, enabled);
+            travelOff = copy(TravelMethod.class, travelOff);
+            // Sorted, so equal preferences print alike; filtered, so a stray key cannot make two
+            // identical sets of choices unequal.
+            sitesOff = known(sitesOff, FarmingKeys.SITES);
+            sitesShut = known(sitesShut, FarmingKeys.SITES);
+            houseDeclared = HouseItem.all().stream().map(HouseItem::getCapability).filter(houseDeclared::contains)
+                    .collect(Collectors.toUnmodifiableSet());
+            // An immutable list throws on a null lookup.
+            if (favouriteHerb != null && !(HERB_CHOICES.contains(favouriteHerb) && enabled.contains(favouriteHerb))) {
+                favouriteHerb = null;
+            }
+            if (preplantHerb != null && !Preset.DEFAULT.getPreplantHerbs().contains(preplantHerb)) {
+                preplantHerb = null;
+            }
+            levelWaits = copy(RunId.class, levelWaits);
+            paysFarmers = copy(RunId.class, paysFarmers);
+            // The pair stays valid whatever was saved: the low threshold leaves room for one
+            // step above it, and the high one is always above the low one.
+            makeCompostBelow = toStep(makeCompostBelow, COMPOST_STEP, COMPOST_MOST - COMPOST_STEP);
+            stopCompostAt = toStep(stopCompostAt, makeCompostBelow + COMPOST_STEP, COMPOST_MOST);
+            // Sorted, less any site the settings don't know, any patch picked for nothing and any
+            // crop its patch can't grow.
+            Map<String, Crop> picked = new TreeMap<>(picks);
+            picked.keySet().retainAll(FarmingKeys.PICKS.keySet());
+            picked.entrySet().removeIf(pick -> pick.getValue() == null
+                    || !CropData.plantableIn(FarmingKeys.PICKS.get(pick.getKey()).getPatchType()).contains(pick.getValue()));
+            picks = Collections.unmodifiableMap(picked);
+            forCompost = knownPicks(forCompost);
+            picksChosen = knownPicks(picksChosen);
+            picksQuiet = knownPicks(picksQuiet);
+            return unsettled();
+        }
     }
 
     /** A threshold rounded down to a whole step and held between the two bounds. */
     private static int toStep(int value, int least, int most) {
-        int stepped = value / COMPOST_STEP * COMPOST_STEP;
-        return Math.max(least, Math.min(most, stepped));
+        return Ints.constrainToRange(value / COMPOST_STEP * COMPOST_STEP, least, most);
     }
 
     private static Set<String> knownPicks(Set<String> sites) {
@@ -263,20 +285,10 @@ public final class FarmingPreferences {
         return Collections.unmodifiableSet(copy);
     }
 
-    private static Set<String> knownSites(Set<String> keys) {
-        return known(keys, FarmingKeys.SITES);
-    }
-
     /** These keys less any the settings don't know, sorted. */
     private static Set<String> known(Set<String> keys, Collection<String> known) {
-        Set<String> copy = new TreeSet<>();
-        if (keys != null) {
-            for (String site : keys) {
-                if (known.contains(site)) {
-                    copy.add(site);
-                }
-            }
-        }
+        Set<String> copy = new TreeSet<>(keys != null ? keys : Set.of());
+        copy.retainAll(known);
         return Collections.unmodifiableSet(copy);
     }
 
@@ -285,14 +297,9 @@ public final class FarmingPreferences {
         return Preset.DEFAULT.preferences();
     }
 
-    /** {@link #longestRunSeconds} as walked tiles, at a run's two tiles a 0.6-second tick. */
-    public int longestWalkTiles() {
-        return longestRunSeconds * 10 / 3;
-    }
-
-    /** {@link #longestTreeRunSeconds} as walked tiles, the same way. */
-    public int longestTreeWalkTiles() {
-        return longestTreeRunSeconds * 10 / 3;
+    /** Seconds of running as walked tiles, at a run's two tiles a 0.6-second tick. */
+    public static int tiles(int seconds) {
+        return seconds * 10 / 3;
     }
 
     /** Whether this travel method may be used. Every one but the combination runes is on by default. */
@@ -327,7 +334,7 @@ public final class FarmingPreferences {
      * {@link #sitesShut}.
      */
     public FarmingPreferences withSitesShut(Set<String> shut) {
-        return knownSites(shut).equals(sitesShut) ? this : toBuilder().sitesShut(shut).build();
+        return known(shut, FarmingKeys.SITES).equals(sitesShut) ? this : toBuilder().sitesShut(shut).build();
     }
 
     /** The same preferences with these picked patches quiet. See {@link #picksQuiet}. */

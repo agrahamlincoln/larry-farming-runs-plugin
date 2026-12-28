@@ -73,32 +73,16 @@ class RunsListView extends JPanel
 		add(container);
 	}
 
-	/** Empties the list, for a panel with no advice. */
-	void clear()
-	{
-		dropRows();
-		setVisible(false);
-	}
-
-	/**
-	 * Forgets every row and its remembered lines without touching visibility, so a rebuild
-	 * never hides the list between the old rows and the new.
-	 */
-	private void dropRows()
-	{
-		runDetails.clear();
-		pausedLines.clear();
-		stockedCounts.clear();
-		container.removeAll();
-	}
-
 	/**
 	 * Builds every row afresh from the advice. The caller decides when, through its guard,
 	 * and passes the width the rows wrap against.
 	 */
 	void rebuild(FarmingAdvice advice, IconProvider icons, int width)
 	{
-		dropRows();
+		runDetails.clear();
+		pausedLines.clear();
+		stockedCounts.clear();
+		container.removeAll();
 		Map<String, FarmingRunSettings> settingsFor = PanelText.listOf(advice.getRunSettings()).stream()
 			.collect(Collectors.toMap(FarmingRunSettings::getRunId, settings -> settings, (first, last) -> last));
 		List<FarmingRunStatus> off = PanelText.listOf(advice.getSwitchedOff());
@@ -213,7 +197,7 @@ class RunsListView extends JPanel
 		row.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 4));
 		row.setAlignmentX(LEFT_ALIGNMENT);
 
-		GridBagConstraints gbc = PanelText.marginConstraints();
+		GridBagConstraints gbc = PanelText.cell(0, 0, GridBagConstraints.NORTHWEST);
 
 		// Greyscale only for a run that cannot be done; faint for one switched off.
 		ImageIcon sprite = icons == null || run.getIconItemId() <= 0 ? null : icons.getInventoryIcon(run.getIconItemId(), !impossible);
@@ -272,8 +256,7 @@ class RunsListView extends JPanel
 		}
 		else if (opened != null)
 		{
-			JLabel chevron = new JLabel();
-			chevron.setFont(FontManager.getRunescapeSmallFont());
+			JLabel chevron = PanelText.label("", PanelColors.HEADER);
 			chevron.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 2));
 			showChevron(chevron, opened.isVisible());
 			onRowClick(row, paused, () ->

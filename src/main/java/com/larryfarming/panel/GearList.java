@@ -30,7 +30,6 @@ class GearList extends StretchPanel
 		this.from = from;
 		this.to = to;
 		PanelColors.container(this);
-		setVisible(false);
 	}
 
 	/**
@@ -46,10 +45,9 @@ class GearList extends StretchPanel
 		List<FarmingUpgrade> rows = PanelText.listOf(upgrades).stream().filter(upgrade -> upgrade.getKind() == kind)
 			.skip(from).limit(to - from).collect(Collectors.toList());
 		setVisible(!rows.isEmpty());
-		boolean divider = false;
 		for (FarmingUpgrade upgrade : rows)
 		{
-			if (divider)
+			if (getComponentCount() > 0)
 			{
 				add(PanelColors.divider());
 			}
@@ -66,7 +64,6 @@ class GearList extends StretchPanel
 			PanelText.addIconAndFill(row, GridBagConstraints.CENTER, sprite, 5,
 				PanelText.small(upgrade.getDetail(), kind == FarmingUpgrade.Kind.EQUIP ? COLOR_EQUIP : PanelColors.HEADER));
 			add(FarmingPanel.sized(row, width));
-			divider = true;
 		}
 		return !rows.isEmpty();
 	}

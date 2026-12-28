@@ -25,17 +25,7 @@ class PickDropdown extends JComboBox<String>
 		setFont(FontManager.getRunescapeSmallFont());
 		setFocusable(false);
 		setToolTipText(pick.getHint());
-		int at = values.indexOf(pick.getSelected());
-		if (at >= 0)
-		{
-			setSelectedIndex(at);
-		}
-		addActionListener(e ->
-		{
-			if (getSelectedIndex() >= 0)
-			{
-				send.accept(pick.getKey(), values.get(getSelectedIndex()));
-			}
-		});
+		setSelectedIndex(Math.max(0, values.indexOf(pick.getSelected())));
+		addActionListener(e -> send.accept(pick.getKey(), values.get(getSelectedIndex())));
 	}
 }

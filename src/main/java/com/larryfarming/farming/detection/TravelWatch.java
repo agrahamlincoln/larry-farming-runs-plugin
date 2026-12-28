@@ -1,5 +1,6 @@
 package com.larryfarming.farming.detection;
 
+import net.runelite.api.gameval.ItemID;
 import com.larryfarming.engine.ItemCounts;
 import com.larryfarming.farming.catalogue.CarryItems;
 import com.larryfarming.farming.catalogue.Teleports;
@@ -75,10 +76,13 @@ public final class TravelWatch {
      * unchecked.
      */
     private Integer landedIn;
+    /** The arrival a fare was paid on the way to, until another stop is next. */
+    private String farePaidFor;
+    private int coinsBefore;
 
-    /** The teleport spent on the way to the next stop, or {@link TravelTaken#NONE}. */
+    /** The teleport spent and the fare paid on the way to the next stop, or {@link TravelTaken#NONE}. */
     public TravelTaken taken() {
-        return spent;
+        return spent.withFareFor(farePaidFor);
     }
 
     /** The arrival the teleport was spent for, or null with none spent. */
@@ -89,6 +93,8 @@ public final class TravelWatch {
     /** Forget the teleport and every reading, as at logout. */
     public void clear() {
         forget();
+        farePaidFor = null;
+        coinsBefore = 0;
         carriedBefore = null;
         usesBefore = null;
         bankBefore = null;
@@ -104,10 +110,11 @@ public final class TravelWatch {
      *     the player is in or beside the region it landed in: the Falador park tree and the
      *     Falador farm are a walk apart, not two casts
      * @param patchRegions the map regions of that stop's patches
+     * @param coinsAsked the coins the packing list asks for, which no fare exceeds
      * @return whether {@link #taken()} or {@link #takenFor()} changed
      */
-    public boolean tick(PlayerState state, String heading, Destination landing, Set<Integer> patchRegions) {
-        TravelTaken was = spent;
+    public boolean tick(PlayerState state, String heading, Destination landing, Set<Integer> patchRegions, int coinsAsked) {
+        TravelTaken was = taken();
         String wasFor = spentFor;
         // What the player has on them of every rune, tablet and travel item a route can spend.
         Map<Integer, Integer> carried = new HashMap<>();
@@ -159,11 +166,22 @@ public final class TravelWatch {
             forget();
         }
 
+        // Coins that leave on the way, with no bank open, pay a fare: a gardener is paid at
+        // the patches, where no fare is owed any more. More than the list asks for was
+        // spent on something else.
+        int coins = ItemCounts.countCarried(state, ItemID.COINS);
+        if (!Objects.equals(heading, farePaidFor)) {
+            farePaidFor = null;
+        }
+        if (coins < coinsBefore && coinsBefore - coins <= coinsAsked && !banked && heading != null && !patchRegions.contains(region)) {
+            farePaidFor = heading;
+        }
+        coinsBefore = coins;
         usesBefore = uses;
         carriedBefore = carried;
         bankBefore = state.getBank();
         regionBefore = region;
-        return !spent.equals(was) || !Objects.equals(spentFor, wasFor);
+        return !taken().equals(was) || !Objects.equals(spentFor, wasFor);
     }
 
     /**
@@ -183,16 +201,18 @@ public final class TravelWatch {
 
     /**
      * Whether the mark still pays for this next stop. It moves the mark on to that stop when
-     * the stop's route lands where the cast did and the player is in or beside the region it
-     * landed in.
+     * the stop's route lands where the cast did and the player is still in the air, or in or
+     * beside the region it landed in.
      */
     private boolean stillPaidFor(String heading, Destination landing, Integer region) {
         // Before the landing, no next stop says nothing: the plan may not be rebuilt yet.
         // After it, no next stop means the trip is done, and a mark left over would pay for
         // the first stop of the next one.
         boolean movedOn = heading == null ? landed : !heading.equals(spentFor);
-        if (movedOn && landed && landing != null && spent.reached(landing) && region != null
-                && bordering(landedIn, region)) {
+        // In the air the cast is for whichever stop it lands at: one made in the tick before
+        // the stop on screen is finished belongs to the stop after it.
+        if (movedOn && landing != null && spent.reached(landing)
+                && (!landed || region != null && bordering(landedIn, region))) {
             spentFor = heading;
             return true;
         }

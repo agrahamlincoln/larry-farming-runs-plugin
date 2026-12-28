@@ -164,13 +164,10 @@ public final class TeleportPlanner {
         if (locked != null) {
             return new Choice(swap, locked.getState(), locked.getBecause());
         }
-        Rune missing = shortOf(swap, state, runesToFetch);
-        if (missing == null) {
-            return new Choice(swap, CapabilityState.HAVE, "you can cast " + swap.getDisplayName());
-        }
-        return state.getBankLastSeen() == null ? new Choice(swap, CapabilityState.UNKNOWN,
-                        "open your bank to check your runes for " + swap.getDisplayName())
-                : new Choice(swap, CapabilityState.LACK, shortReason(missing, swap, state));
+        // Both locks are open, so a LACK here is short of runes.
+        Choice cast = castable(swap, state, runesToFetch);
+        return cast.getState() == CapabilityState.LACK && state.getBankLastSeen() == null
+                ? new Choice(swap, CapabilityState.UNKNOWN, "open your bank to check your runes for " + swap.getDisplayName()) : cast;
     }
 
     /**
@@ -231,10 +228,8 @@ public final class TeleportPlanner {
      */
     public static boolean isOpenBySwap(Destination destination, PlayerState state, Spellbook onBook) {
         TeleportMeans swap = Teleports.bySwap(destination);
-        if (swap == null || swap.getSpellbook() != onBook) {
-            return false;
-        }
-        return state == null || (!questBarred(swap, state) && !questBarred(swap.getSwappedSpell(), state));
+        return swap != null && swap.getSpellbook() == onBook
+                && (state == null || !questBarred(swap, state) && !questBarred(swap.getSwappedSpell(), state));
     }
 
     /** True when the player is seen short of this spell's or tablet's quest. */

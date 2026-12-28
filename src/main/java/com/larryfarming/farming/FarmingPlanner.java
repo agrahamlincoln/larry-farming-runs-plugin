@@ -13,6 +13,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.gameval.ItemID;
 
 import java.time.Instant;
 import java.util.*;
@@ -300,7 +301,8 @@ public class FarmingPlanner implements EngineListener {
     }
 
     /**
-     * The Portal Nexus read in full on its teleport menu, in the player's own house.
+     * The Portal Nexus read in full on its teleport menu or configure screen, in the player's
+     * own house.
      * Replaces the attunement, so a destination since removed reads absent.
      */
     public void nexusRead(Set<Integer> destinations, long nowEpochSec) {
@@ -320,9 +322,7 @@ public class FarmingPlanner implements EngineListener {
 
     /** The bottomless bucket said what it holds, on a check or a fill. Replaces the last reading. */
     public void bottomlessBucketRead(BottomlessBucket.Reading reading) {
-        if (takeBucket(reading)) {
-            dirty = true;
-        }
+        dirty |= takeBucket(reading);
     }
 
     /**
@@ -410,10 +410,8 @@ public class FarmingPlanner implements EngineListener {
      */
     public void recordArdougneFarmTeleport() {
         PlayerState state = engine.getPlayerState();
-        if (state == null) {
-            return;
-        }
-        Capability held = DiaryRewards.bestEarnedTier(Capability.TierFamily.ARDOUGNE_CLOAK, state.getVarbits());
+        Capability held = state == null ? null
+                : DiaryRewards.bestEarnedTier(Capability.TierFamily.ARDOUGNE_CLOAK, state.getVarbits());
         if (held == null) {
             return;
         }
@@ -481,15 +479,17 @@ public class FarmingPlanner implements EngineListener {
         PlayerState state = engine.getPlayerState();
         FarmingStopAdvice heading = visits(advice).findFirst().orElse(null);
         Set<Integer> patchRegions = heading == null ? Set.of() : FarmingCatalogue.regionsAt(Arrival.valueOf(heading.getArrival()));
-        if (state == null || !travelWatch.tick(state, nameOf(heading), landingOf(heading), patchRegions)) {
+        int coinsAsked = advice == null || advice.getCarry() == null ? 0 : advice.getCarry().stream()
+                .filter(line -> line.getItemId() == ItemID.COINS).mapToInt(FarmingCarryItem::getQuantity).sum();
+        if (state == null || !travelWatch.tick(state, nameOf(heading), landingOf(heading), patchRegions, coinsAsked)) {
             return;
         }
         dirty = true;
         TravelTaken taken = travelWatch.taken();
         if (taken.isNone()) {
-            log.debug("Teleport no longer paid for: the stop it was spent for is done");
+            log.debug("Travel no longer paid for: the stop it was spent for is done");
         } else {
-            log.debug("Teleport spent on the way to {}: {}", travelWatch.takenFor(), taken);
+            log.debug("Travel paid on the way: {} (teleport for {})", taken, travelWatch.takenFor());
         }
     }
 
@@ -535,9 +535,7 @@ public class FarmingPlanner implements EngineListener {
 
     /** {@link #flushIfDirty()} against a stated second rather than the clock. */
     void flushIfDirty(long nowEpochSec) {
-        if (dueForWake(nowEpochSec)) {
-            dirty = true;
-        }
+        dirty |= dueForWake(nowEpochSec);
         if (dirty && !plantingWatch.holding()) {
             rebuild(nowEpochSec);
         }

@@ -3,13 +3,15 @@ package com.larryfarming.farming.model;
 import com.larryfarming.data.Tables;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import net.runelite.api.coords.WorldPoint;
 
 /**
- * The bank a {@link TravelOption}'s detour figure was walked to.
+ * A bank Larry names: one a {@link TravelOption}'s detour figure was walked to, or one a
+ * player partway round may be standing at.
  *
  * <p>Lets a row name the bank rather than the arrival: some Ortus Farm rungs bank in Civitas
  * illa Fortis and others at the Hunter Guild, none at Ortus Farm.
@@ -18,7 +20,7 @@ import net.runelite.api.coords.WorldPoint;
  * banks, as Ortus Farm's do. An {@link Arrival} names one bank only for a player with no rung
  * to read.
  *
- * <p>Each bank was identified by walking the route to it, by being the town's
+ * <p>Each bank on a rung was identified by walking the route to it, by being the town's
  * only bank, or (Civitas illa Fortis) by checking in game.
  */
 @Getter
@@ -89,7 +91,26 @@ public enum Bank {
      * The Hunter Guild's bank chest, for the Ortus Farm rungs that land at the guild. Anyone
      * can use the chest; only the banker beside it asks for guild membership.
      */
-    HUNTER_GUILD("Hunter Guild bank chest");
+    HUNTER_GUILD("Hunter Guild bank chest"),
+
+    /** Auburnvale, the only bank in the town, between the quetzal landing and the belladonna patch. */
+    AUBURNVALE("Auburnvale"),
+
+    /** The bank buffalo on the east side of Nemus Retreat, the only bank there. */
+    NEMUS_RETREAT("Nemus Retreat"),
+
+    // No rung's detour is measured to the banks from here on. They are listed for a player
+    // partway round who is in one's map region, whether they came to bank or are passing.
+    //
+    // Falador west is left out: it shares a map region with the park's tree patch, so a player
+    // at the patch would be sent past the nearer east bank.
+    GRAND_EXCHANGE("the Grand Exchange"),
+    VARROCK_WEST("Varrock west"),
+    EDGEVILLE("Edgeville"),
+    DRAYNOR_VILLAGE("Draynor Village"),
+    SEERS_VILLAGE("Seers' Village"),
+    CASTLE_WARS("Castle Wars bank chest"),
+    FEROX_ENCLAVE("Ferox Enclave bank chest");
 
     /**
      * Player-facing: a place to follow "Bank at" ("Falador east"), or a bank chest that
@@ -101,6 +122,11 @@ public enum Bank {
     /** The tiles in front of this bank's booths or chest, from the bank table. */
     public List<WorldPoint> tiles() {
         return Tiles.BY_BANK.getOrDefault(name(), List.of());
+    }
+
+    /** Whether any of this bank's tiles is in the map region; false for an unknown region. */
+    public boolean isIn(Integer region) {
+        return tiles().stream().anyMatch(tile -> Objects.equals(tile.getRegionID(), region));
     }
 
     /** The bank table by the bank's name, loaded on first use. */

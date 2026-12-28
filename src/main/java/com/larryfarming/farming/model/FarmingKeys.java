@@ -2,8 +2,9 @@ package com.larryfarming.farming.model;
 
 import com.larryfarming.data.Tables;
 import com.larryfarming.engine.farming.Crop;
-import com.larryfarming.engine.farming.FarmingWorldMap;
+import com.larryfarming.farming.catalogue.CropData;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * The config keys of every farming setting, spelled once.
@@ -34,22 +35,45 @@ public final class FarmingKeys {
     public static final Map<String, PatchPick> PICKS;
 
     static {
-        List<Tables.Row> stops = Tables.read("/com/larryfarming/stops.tsv");
-        SITES = siteKeys(stops);
-        PICKS = picks(stops);
+        List<String> sites = new ArrayList<>();
+        Map<String, PatchPick> picks = new LinkedHashMap<>();
+        String site = null;
+        for (Tables.Row row : Tables.read("/com/larryfarming/stops.tsv")) {
+            switch (row.text(0)) {
+                case "site":
+                    site = row.text(1);
+                    break;
+                case "switch":
+                    sites.add(row.text(1));
+                    break;
+                // Under the site it picks for: the pick's key, the "For compost" key or - for a
+                // patch with no bin, the farm, the picker's title, and the crop switches read
+                // while the pick is unsaved.
+                case "pick":
+                    picks.put(site, new PatchPick(site, row.text(1), row.optionalText(2), row.text(3), row.text(4),
+                            row.constants(Crop.class, 5)));
+                    break;
+            }
+        }
+        SITES = List.copyOf(sites);
+        PICKS = Collections.unmodifiableMap(picks);
     }
 
     /** A pick's value when the patch plants nothing. */
     public static final String OFF = "OFF";
 
-    // How the planner ranks and paces. The favourite herb holds a herb's Crop name, or
-    // NO_FAVOURITE; the others are booleans.
+    // How the planner ranks and paces. The favourite herb and the herb to pre-plant each hold
+    // a herb's Crop name, or NO_FAVOURITE; the others are booleans.
     public static final String FAVOURITE_HERB = "favouriteHerb";
+    public static final String PREPLANT_GUILD_HERB = "preplantGuildHerb";
+    public static final String PREPLANT_HERB = "preplantHerb";
     public static final String BEST_SEEDS_EVERYWHERE = "bestSeedsInEveryPatch";
     public static final String HERB_RUN_FIRST = "herbRunFirst";
     public static final String WAIT_FOR_EVERY_PATCH = "waitForEveryPatch";
     public static final String FRUIT_TREES_WAIT_FOR_SAPLINGS = "fruitTreesWaitForSaplings";
     public static final String REPLANT_GROWN_TREES = "replantGrownTrees";
+    public static final String REPLANT_WITH_LOWER_TREES = "replantWithLowerTrees";
+    public static final String PAY_TO_CLEAR_TREES = "payToClearTrees";
     public static final String COMPOST_WITH_FERTILE_SOIL = "compostWithFertileSoil";
     /** Each run's switch to wait for its {@link Preset#WAIT_LEVELS} level. Booleans. */
     public static final Map<RunId, String> LEVEL_WAITS = Map.of(RunId.HERB, "herbRunsWaitForLevel",
@@ -72,85 +96,33 @@ public final class FarmingKeys {
     public static final String LONGEST_RUN_SECONDS = "longestRunSeconds";
     /** The same limit for the runs that grow slowly (trees, Hespori and anima), which come round far less often. */
     public static final String LONGEST_TREE_RUN_SECONDS = "longestTreeRunSeconds";
+    /** How much quicker a route that spends a consumable must be to be taken, in whole seconds. */
+    public static final String TELEPORT_SAVES_SECONDS = "teleportSavesSeconds";
     /**
      * The shared switch for every teleport tablet. While it is saved off every tablet is
      * off, whatever its own switch says. Otherwise each tablet's own switch decides.
      */
     public static final String TELEPORT_TABLETS = "useTeleportTablets";
 
-    /** The favourite herb's value when there is none. */
+    /** The favourite herb's value when there is none, and the herb to pre-plant's when none is named. */
     public static final String NO_FAVOURITE = "none";
 
     /** Each crop's tick, for every crop {@link FarmingPreferences#hasAswitch} accepts. */
-    public static final Map<Crop, String> CROPS = cropKeys();
+    public static final Map<Crop, String> CROPS = Collections.unmodifiableMap(CropData.values().stream()
+            .filter(data -> !data.getConfigKey().isEmpty())
+            .collect(Collectors.toMap(CropData::getCrop, CropData::getConfigKey, (first, second) -> first, () -> new EnumMap<>(Crop.class))));
 
     private static final Set<String> ALL = allKeys();
 
     private FarmingKeys() {
     }
 
-    /** The crop data table's config key column, for the crops that have one. */
-    private static Map<Crop, String> cropKeys() {
-        Map<Crop, String> keys = new EnumMap<>(Crop.class);
-        Set<String> seen = new HashSet<>();
-        for (Tables.Row row : Tables.read("/com/larryfarming/crop-data.tsv", 23)) {
-            String key = row.text(13);
-            if (key.isEmpty()) {
-                continue;
-            }
-            if (!seen.add(key)) {
-                throw row.error("a second crop keyed " + key);
-            }
-            keys.put(row.constant(Crop.class, 0), key);
-        }
-        return Collections.unmodifiableMap(keys);
-    }
-
-    /** The stops table's switch keys, in its order. */
-    private static List<String> siteKeys(List<Tables.Row> stops) {
-        List<String> keys = new ArrayList<>();
-        for (Tables.Row row : stops) {
-            if (row.text(0).equals("switch")) {
-                String key = row.requireWidth(3).text(1);
-                if (keys.contains(key)) {
-                    throw row.error("a second switch " + key);
-                }
-                keys.add(key);
-            }
-        }
-        return List.copyOf(keys);
-    }
-
-    /**
-     * The stops table's pick lines, each under the site it picks for: the pick's key, the
-     * "For compost" key or - for a patch with no bin, the farm, the picker's title, and the crop
-     * switches read while the pick is unsaved.
-     */
-    private static Map<String, PatchPick> picks(List<Tables.Row> stops) {
-        Map<String, PatchPick> picks = new LinkedHashMap<>();
-        String site = null;
-        for (Tables.Row row : stops) {
-            if (row.text(0).equals("site")) {
-                site = row.text(1);
-            } else if (row.text(0).equals("pick")) {
-                row.requireWidth(6);
-                if (FarmingWorldMap.byCatalogueKey(site) == null) {
-                    throw row.error("a pick at " + site + ", which is no patch's key");
-                }
-                if (picks.put(site, new PatchPick(site, row.text(1), row.optionalText(2), row.text(3), row.text(4),
-                        row.constants(Crop.class, 5))) != null) {
-                    throw row.error("a second pick at " + site);
-                }
-            }
-        }
-        return Collections.unmodifiableMap(picks);
-    }
-
     private static Set<String> allKeys() {
         Set<String> all = new HashSet<>(CROPS.values());
-        all.addAll(List.of(PICK_FRUIT_IN_PASSING, FAVOURITE_HERB, BEST_SEEDS_EVERYWHERE, HERB_RUN_FIRST, WAIT_FOR_EVERY_PATCH,
-                FRUIT_TREES_WAIT_FOR_SAPLINGS, REPLANT_GROWN_TREES, COMPOST_WITH_FERTILE_SOIL,
-                MAKE_COMPOST_BELOW, STOP_COMPOST_AT, LONGEST_RUN_SECONDS, LONGEST_TREE_RUN_SECONDS, TELEPORT_TABLETS));
+        all.addAll(List.of(PICK_FRUIT_IN_PASSING, FAVOURITE_HERB, PREPLANT_GUILD_HERB, PREPLANT_HERB, BEST_SEEDS_EVERYWHERE, HERB_RUN_FIRST,
+                WAIT_FOR_EVERY_PATCH, FRUIT_TREES_WAIT_FOR_SAPLINGS, REPLANT_GROWN_TREES, REPLANT_WITH_LOWER_TREES, PAY_TO_CLEAR_TREES,
+                COMPOST_WITH_FERTILE_SOIL,
+                MAKE_COMPOST_BELOW, STOP_COMPOST_AT, LONGEST_RUN_SECONDS, LONGEST_TREE_RUN_SECONDS, TELEPORT_SAVES_SECONDS, TELEPORT_TABLETS));
         for (TravelMethod method : TravelMethod.values()) {
             all.add(method.getKey());
         }

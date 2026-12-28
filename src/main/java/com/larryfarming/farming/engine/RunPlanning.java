@@ -1,7 +1,6 @@
 package com.larryfarming.farming.engine;
 
 import com.larryfarming.engine.farming.Crop;
-import com.larryfarming.farming.catalogue.FarmingCatalogue;
 import com.larryfarming.farming.detection.*;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
@@ -75,8 +74,7 @@ final class RunPlanning {
         // patches worth a good seed, which enforces the reserved band: the contract's guild
         // patch is its own whole family, so assignCrops would otherwise give it the top seat
         // and the player's best herb.
-        int rotationPatches = (int) rotation.stream().filter(ref -> !CropAssigner.heldForTheNextContract(ref, state)
-                && CropAssigner.contractedInto(ref, state, inputs) == null).count();
+        int rotationPatches = (int) rotation.stream().filter(ref -> CropAssigner.contractedInto(ref, state, inputs) == null).count();
         // Taken before the rotation draws, so the guild's seed is not also offered to a
         // herb patch. A trip takes it earlier still, in takeTheContractsSeedFirst.
         if (!contractSeedTaken) {
@@ -87,13 +85,14 @@ final class RunPlanning {
         // next two.
         //
         // A player who puts the best seeds everywhere has no quota: every patch worth a good
-        // seed takes one. The reserved guild patch still is not, so it keeps the filler.
-        int quota = FarmingCatalogue.seedPolicy().getGoodSeedsPerRun();
+        // seed takes one. The reserved guild patch still is not, so it keeps its pre-plant
+        // or the filler.
+        int quota = Preset.DEFAULT.getGoodSeedsPerRun();
         // The good end is sized against the rotation patches a good seed may go in, every one
         // not reserved for contracts, and not against the whole rotation. The Farming Guild
         // herb patch is the contract's entire family, so PatchPriority's ranking alone would
         // still put it first within that family. None means the contract, which draws from
-        // the filler end.
+        // the filler end where no contract or pre-plant claims its patch.
         int goodHomes = (int) rotation.stream().filter(ref -> !PatchPriority.isReservedForContracts(ref)).count();
         int goodPatches = Math.min(goodHomes, inputs.getPreferences().plantsBestSeedsEverywhere() ? rotationPatches
                 : quota - CropAssigner.goodSeatsSpent(plans, state, inputs, quota, walk));
@@ -291,11 +290,8 @@ final class RunPlanning {
 
     /** The cooldown teleports this plan's route casts; none for a stop routed from where the player stands. */
     static Set<Capability> cooldownsOf(StopPlan plan) {
-        Set<Capability> cooldowns = EnumSet.noneOf(Capability.class);
-        if (plan.getRoute() != null) {
-            plan.getRoute().getRequires().leafCapabilities().stream().filter(CapabilitySources::hasCooldown).forEach(cooldowns::add);
-        }
-        return cooldowns;
+        return plan.getRoute() == null ? Set.of()
+                : plan.getRoute().getRequires().leafCapabilities().stream().filter(CapabilitySources::hasCooldown).collect(Collectors.toSet());
     }
 
     /** The patches of the visited stops that plant from a seed list, not one fixed crop. */
@@ -312,25 +308,22 @@ final class RunPlanning {
      * stock's unit throughout.
      */
     private static void takeTheContractsSeed(List<StopPlan> plans, PlayerState state, FarmingInputs inputs, SeedSelector.Stock stock) {
-        for (PatchRef ref : visitedRotation(plans)) {
-            Crop crop = CropAssigner.contractedInto(ref, state, inputs);
-            if (crop != null) {
-                stock.spendOne(crop);
-            }
-        }
+        visitedRotation(plans).stream().map(ref -> CropAssigner.contractedInto(ref, state, inputs)).filter(Objects::nonNull)
+                .forEach(stock::spendOne);
     }
 
     /**
      * Takes this run's contract seed out of the stock before any family on the trip draws
      * the rotation, so {@link #drawsOnlyFiller} families can draw last. Plans the run the
      * way {@link #planRun} does, because only a visited stop takes its seed; a run with no
-     * reserved patch, or no contract crop to take, is not planned.
+     * reserved patch is not planned. A herb planted ahead of a contract is taken as the
+     * contract's own is.
      *
      * @return whether the seed was taken here, which {@link #planRun} must then skip
      */
     static boolean takeTheContractsSeedFirst(FarmingRun run, PlayerState state, FarmingInputs inputs, CapabilityResolver resolver,
             SeedSelector.Stock rotationStock) {
-        if (inputs.getContractCrop() == null || rotationPatchesOf(run.getStops().stream()).stream().noneMatch(PatchPriority::isReservedForContracts)) {
+        if (rotationPatchesOf(run.getStops().stream()).stream().noneMatch(PatchPriority::isReservedForContracts)) {
             return false;
         }
         List<StopPlan> plans = plansOf(run, new RunPlanner(resolver), state, inputs);
@@ -348,7 +341,8 @@ final class RunPlanning {
 
     /**
      * Whether this run draws on the herb rotation through reserved patches alone: the
-     * contract's guild herb patch. Such a run sizes no good seeds and takes only filler.
+     * contract's guild herb patch. Such a run sizes no good seeds, and draws only filler
+     * from the rotation: a contract's crop or a pre-plant is taken ahead of the draw.
      *
      * <p>A trip draws these families last. The filler end takes carried seeds first, so a
      * filler draw ahead of the herb run would plant the toadflax the player has just

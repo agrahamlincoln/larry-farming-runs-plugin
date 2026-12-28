@@ -75,8 +75,8 @@ public final class PatchAttributes {
     private static Map<PatchRef, Entry> table() {
         Map<PatchRef, Entry> entries = new LinkedHashMap<>();
         for (Site site : Site.values()) {
-            if (site.attributes() != null && entries.put(site.patch(), site.attributes()) != null) {
-                throw new IllegalStateException(site + ": a second site ranks its patch");
+            if (site.attributes() != null) {
+                entries.put(site.patch(), site.attributes());
             }
         }
         return Collections.unmodifiableMap(entries);

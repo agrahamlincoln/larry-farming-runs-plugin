@@ -136,16 +136,18 @@ final class InventoryDemands {
                 // Unmeasured rungs are skipped, which can only overstate the cost.
                 // Compared on the cost BankProximity grades, so an upstairs bank pays for its
                 // staircase and the bank chosen is judged on the number the player is told.
-                // A visit made from where the player stands still passed the bank its route did.
-                TravelOption route = plan.getRoute() != null ? plan.getRoute() : plan.getWalked();
-                if (route != null && route.hasBankFigure() && (bankTiles == TravelOption.UNMEASURED
-                        || Arrival.BankProximity.costInTiles(route.getBankDetour(), route.isBankUpstairs())
-                                < Arrival.BankProximity.costInTiles(bankTiles, bankUpstairs))) {
-                    bankTiles = route.getBankDetour();
-                    bankUpstairs = route.isBankUpstairs();
-                    // Always from the same rung as the figure: different rungs at one visit
-                    // can reach different bank buildings.
-                    bank = route.getBank();
+                // A visit made from where the player stands still passed the bank its route did,
+                // and so does a stop reached on the journey its arrival shares.
+                for (TravelOption route : Arrays.asList(plan.getRoute(), plan.getWalked())) {
+                    if (route != null && route.hasBankFigure() && (bankTiles == TravelOption.UNMEASURED
+                            || Arrival.BankProximity.costInTiles(route.getBankDetour(), route.isBankUpstairs())
+                                    < Arrival.BankProximity.costInTiles(bankTiles, bankUpstairs))) {
+                        bankTiles = route.getBankDetour();
+                        bankUpstairs = route.isBankUpstairs();
+                        // Always from the same rung as the figure: different rungs at one visit
+                        // can reach different bank buildings.
+                        bank = route.getBank();
+                    }
                 }
             }
             demands.add(new InventorySim.Demand(at, seeds, saplings, produce, protections,

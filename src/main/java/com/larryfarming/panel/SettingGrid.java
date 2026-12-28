@@ -89,8 +89,9 @@ final class SettingGrid
 	}
 
 	/**
-	 * Squares four across over the inventory colour, trailing cells left blank. The packing
-	 * grid and the settings grids share it.
+	 * Squares four across over the inventory colour, trailing cells left blank, not drawn as
+	 * empty slots, which would imply "room for more". The packing grid and the settings grids
+	 * share it.
 	 */
 	static InventoryBackdrop grid(List<? extends JComponent> cells, IconProvider icons)
 	{
@@ -100,8 +101,7 @@ final class SettingGrid
 	static InventoryBackdrop grid(List<? extends JComponent> cells, IconProvider icons, int columns)
 	{
 		int rows = Math.max(1, (cells.size() + columns - 1) / columns);
-		InventoryBackdrop grid = new InventoryBackdrop(new GridLayout(rows, columns, ItemSquare.GAP, ItemSquare.GAP));
-		grid.setIcons(icons);
+		InventoryBackdrop grid = new InventoryBackdrop(new GridLayout(0, columns, ItemSquare.GAP, ItemSquare.GAP), icons);
 		// GridLayout divides all the width it gets. Cap it so squares stay sprite-sized.
 		Dimension size = new Dimension(columns * ItemSquare.SIZE + (columns - 1) * ItemSquare.GAP,
 			rows * ItemSquare.SIZE + (rows - 1) * ItemSquare.GAP);
@@ -109,14 +109,7 @@ final class SettingGrid
 		grid.setPreferredSize(size);
 		for (JComponent cell : cells)
 		{
-			grid.addSlot(cell);
-		}
-		// Trailing cells are blanks, not empty slots, which would imply "room for more".
-		for (int i = cells.size(); i < rows * columns; i++)
-		{
-			JPanel blank = new JPanel();
-			blank.setOpaque(false);
-			grid.add(blank);
+			grid.add(cell);
 		}
 		return grid;
 	}

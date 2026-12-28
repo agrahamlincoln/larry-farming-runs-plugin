@@ -42,8 +42,6 @@ public class FarmingPlannerPersistence {
     public static final String SHOW_BANKS = "farmingShowBanks";
     /** Whether the side panel's travel fold is open. Shut when unset. */
     public static final String TRAVEL_OPEN = "farmingTravelOpen";
-    /** Whether the side panel's settings fold is open. Shut when unset. */
-    public static final String SETTINGS_OPEN = "farmingSettingsOpen";
     /** Whether the side panel's house fold is open. Shut when unset. */
     public static final String HOUSE_OPEN = "farmingHouseOpen";
     /** Whether the side panel's fold of further goals is open. Shut when unset. */
@@ -81,7 +79,7 @@ public class FarmingPlannerPersistence {
      * readable. A null crop clears the key.
      */
     public void saveFarmingContract(Crop crop) {
-        put(KEY_FARMING_CONTRACT, crop != null ? crop.name() : null);
+        put(KEY_FARMING_CONTRACT, crop);
     }
 
     /** Load the persisted contract crop for the current RS profile, or null if unknown. */
@@ -241,8 +239,7 @@ public class FarmingPlannerPersistence {
     /** A saved epoch-second stamp, or -1 when it is not one. */
     private static long parseStamp(String stamp) {
         try {
-            long parsed = Long.parseLong(stamp);
-            return parsed >= 0L ? parsed : -1L;
+            return Math.max(-1L, Long.parseLong(stamp));
         } catch (NumberFormatException ex) {
             return -1L;
         }

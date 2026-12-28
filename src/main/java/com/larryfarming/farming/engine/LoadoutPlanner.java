@@ -115,13 +115,8 @@ public final class LoadoutPlanner {
      *                other place they own items
      */
     private static int first(PlayerState state, GearPick pick, boolean carried) {
-        for (int itemId : pick.getItemIds()) {
-            int count = carried ? ItemCounts.countCarried(state, itemId) : ItemCounts.countOwned(state, itemId);
-            if (count > 0) {
-                return itemId;
-            }
-        }
-        return 0;
+        return pick.getItemIds().stream()
+                .filter(id -> (carried ? ItemCounts.countCarried(state, id) : ItemCounts.countOwned(state, id)) > 0).findFirst().orElse(0);
     }
 
     /**
@@ -137,17 +132,10 @@ public final class LoadoutPlanner {
         List<FarmingUpgrade> rows = new ArrayList<>();
         // Which groups already have their one row. Row order is kept by rows, not here.
         Set<String> groupsDone = new HashSet<>();
-        addEquips(plan, rows, false, groupsDone);
-        addEquips(plan, rows, true, groupsDone);
-        return rows;
-    }
-
-    private static void addEquips(List<SlotAdvice> plan, List<FarmingUpgrade> rows, boolean niceToHave, Set<String> groupsDone) {
-        for (SlotAdvice advice : plan) {
+        List<SlotAdvice> swaps = plan.stream().filter(advice -> advice.getVerdict() == SlotAdvice.Verdict.SWAP)
+                .sorted(Comparator.comparing(advice -> advice.getSlot().isNiceToHave())).collect(Collectors.toList());
+        for (SlotAdvice advice : swaps) {
             String group = advice.getSlot().getGroup();
-            if (advice.getVerdict() != SlotAdvice.Verdict.SWAP || advice.getSlot().isNiceToHave() != niceToHave) {
-                continue;
-            }
             if (group == null) {
                 rows.add(new FarmingUpgrade(FarmingUpgrade.Kind.EQUIP, advice.getBest().getIconItemId(), advice.getBest().getDisplayName(),
                         advice.getTip()));
@@ -157,5 +145,6 @@ public final class LoadoutPlanner {
                         advice.getBest().getIconItemId(), group, Loadouts.OUTFIT_TIP));
             }
         }
+        return rows;
     }
 }

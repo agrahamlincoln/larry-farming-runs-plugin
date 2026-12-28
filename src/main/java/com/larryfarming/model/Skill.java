@@ -38,6 +38,6 @@ public enum Skill {
         for (Skill s : values()) {
             if (s.name().equalsIgnoreCase(name)) return s;
         }
-        return "runecrafting".equalsIgnoreCase(name) ? RUNECRAFT : null;
+        return null;
     }
 }

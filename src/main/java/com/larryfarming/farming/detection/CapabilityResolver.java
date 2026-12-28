@@ -25,14 +25,18 @@ import lombok.With;
  * over a certain one.
  *
  * <p>The {@code with} copies call the all-arguments constructor, which takes every field in
- * declaration order. They return this resolver only for an identical value, so the
- * derivations below keep their own {@code equals} checks for an equal one.
+ * declaration order. They return this resolver only for an identical value, so
+ * {@link #declaringHouse} keeps its own {@code equals} check for an equal one.
  */
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public final class CapabilityResolver {
 
-    /** Decides which teleport spells are castable without a swap. Defaults to Standard. */
-    private final Spellbook onBook;
+    /**
+     * The book this resolver plans for: the one the trip will be walked on. Decides which
+     * teleport spells are castable without a swap.
+     */
+    @Getter
+    private final Spellbook book;
 
     /**
      * Today's spent rationed teleports, or null to skip allowance checks entirely. See
@@ -43,10 +47,10 @@ public final class CapabilityResolver {
     /** The instant {@link #dailyLedger} is read against, so its day rolls over correctly. */
     private final long nowEpochSec;
 
-    /** Never null: a caller with nothing to offer gets {@link PatchSight#blind()}. */
+    /** What is growing in the player's patches, or {@link PatchSight#blind()} with nothing to offer. */
     private final PatchSight sight;
 
-    /** Never null: a caller with nothing to offer gets {@link HouseSight#unseen()}. */
+    /** What the house was last seen to hold, or {@link HouseSight#unseen()} with nothing to offer. */
     private final HouseSight house;
 
     /**
@@ -88,6 +92,11 @@ public final class CapabilityResolver {
     @With
     private final int longestTreeWalk;
 
+    /** Tiles a route that spends a consumable must save to rank above one that spends none. */
+    @With
+    @Getter
+    private final int spendMargin;
+
     /** Cooldown teleports an earlier journey on the trip casts. See {@link #claiming}. */
     @With(AccessLevel.PRIVATE)
     private final Set<Capability> claimed;
@@ -106,21 +115,15 @@ public final class CapabilityResolver {
         final Map<Capability, CapabilityVerdict> verdicts = new EnumMap<>(Capability.class);
     }
 
-    /** The book this resolver plans for: the one the trip will be walked on. */
-    public Spellbook getBook() {
-        return onBook;
-    }
-
     /**
      * A resolver for this book, weighing daily teleport allowances (a null ledger never finds
      * one exhausted), what is growing in the player's patches, and what their house was last
      * seen to hold. Without a sight, patch capabilities such as a grown spirit tree read as
      * absent; without a house, every house capability does.
      */
-    public CapabilityResolver(Spellbook onBook, DailyTeleportLedger dailyLedger, long nowEpochSec, PatchSight sight, HouseSight house) {
-        this(onBook != null ? onBook : Spellbook.STANDARD, dailyLedger, nowEpochSec, sight != null ? sight : PatchSight.blind(),
-                house != null ? house : HouseSight.unseen(), true, Set.of(), Set.of(), TravelTaken.NONE, Integer.MAX_VALUE, Integer.MAX_VALUE, Set.of(),
-                new Known());
+    public CapabilityResolver(Spellbook book, DailyTeleportLedger dailyLedger, long nowEpochSec, PatchSight sight, HouseSight house) {
+        this(book, dailyLedger, nowEpochSec, sight, house, true, Set.of(), Set.of(), TravelTaken.NONE, Integer.MAX_VALUE, Integer.MAX_VALUE,
+                RungOrder.SPEND_MARGIN, Set.of(), new Known());
     }
 
     /**
@@ -142,9 +145,7 @@ public final class CapabilityResolver {
      * all ask here, so all three follow the switch.
      */
     public CapabilityResolver switchingOff(Set<TravelMethod> methods) {
-        Set<TravelMethod> wanted = methods == null || methods.isEmpty() ? Set.of()
-                : Collections.unmodifiableSet(EnumSet.copyOf(methods));
-        return wanted.equals(switchedOff) ? this : withSwitchedOff(wanted);
+        return withSwitchedOff(methods);
     }
 
     /**
@@ -156,10 +157,8 @@ public final class CapabilityResolver {
      * out.
      */
     public CapabilityResolver declaringHouse(Set<Capability> declared) {
-        Set<Capability> wanted = declared == null || declared.isEmpty() ? Set.of()
-                : Collections.unmodifiableSet(EnumSet.copyOf(declared));
         // A declaration changes what is owned, so the copy keeps verdicts of its own.
-        return wanted.equals(houseDeclared) ? this : withHouseDeclared(wanted).withKnown(new Known());
+        return declared.equals(houseDeclared) ? this : withHouseDeclared(declared).withKnown(new Known());
     }
 
     /**
@@ -186,8 +185,7 @@ public final class CapabilityResolver {
      * to bring for it.
      */
     public CapabilityResolver travelling(TravelTaken spent) {
-        TravelTaken wanted = spent != null ? spent : TravelTaken.NONE;
-        return wanted.equals(taken) ? this : withTaken(wanted);
+        return withTaken(spent);
     }
 
     /** Whether a spent teleport may answer for the stop this resolver plans. */
@@ -210,6 +208,11 @@ public final class CapabilityResolver {
         return method != null && switchedOff.contains(method) ? method : null;
     }
 
+    /** Whether the player has paid the fare on the way to this arrival. */
+    public boolean farePaidFor(Arrival arrival) {
+        return arrival.name().equals(taken.getFareFor());
+    }
+
     /** Whether this resolver may answer from where the player is standing. */
     public boolean readsPosition() {
         return readsPosition;
@@ -218,12 +221,20 @@ public final class CapabilityResolver {
     /**
      * How this player would reach a place today: standing there already, then spell, then
      * a tablet they have not switched off.
+     *
+     * @param swap whether to go by Spellbook Swap instead, which the player may have switched off
      */
-    public TeleportPlanner.Choice teleport(Destination destination, PlayerState state) {
-        if (readsPosition && taken.reached(destination)) {
-            return teleported(destination);
+    TeleportPlanner.Choice teleport(Destination destination, PlayerState state, boolean swap) {
+        if (swap && switchedOff.contains(TravelMethod.SPELLBOOK_SWAP)) {
+            return new TeleportPlanner.Choice(null, CapabilityState.LACK, TravelMethod.SPELLBOOK_SWAP.switchedOffReason());
         }
-        return TeleportPlanner.best(destination, state, onBook, readsPosition, tabletsOff(destination), runesToFetch());
+        // Taken already: no means, so the bag asks for nothing, as for a player standing in the
+        // place's zone.
+        if (readsPosition && taken.reached(destination)) {
+            return new TeleportPlanner.Choice(null, CapabilityState.HAVE, "you have teleported to " + destination.getDisplayName());
+        }
+        return swap ? TeleportPlanner.bySwap(destination, state, book, readsPosition, runesToFetch())
+                : TeleportPlanner.best(destination, state, book, readsPosition, tabletsOff(destination), runesToFetch());
     }
 
     /**
@@ -231,18 +242,7 @@ public final class CapabilityResolver {
      * names the swap.
      */
     public TeleportPlanner.Choice teleportFor(Requirement rung, Destination destination, PlayerState state) {
-        if (rung.contains(Requirement.reachBySwap(destination))) {
-            return bySwap(destination, state);
-        }
-        return teleport(destination, state);
-    }
-
-    /**
-     * Taken already: no means, so the bag asks for nothing, as for a player standing in the
-     * place's zone.
-     */
-    private static TeleportPlanner.Choice teleported(Destination destination) {
-        return new TeleportPlanner.Choice(null, CapabilityState.HAVE, "you have teleported to " + destination.getDisplayName());
+        return teleport(destination, state, rung.contains(Requirement.reachBySwap(destination)));
     }
 
     /**
@@ -266,17 +266,6 @@ public final class CapabilityResolver {
         Set<Rune> runes = EnumSet.copyOf(RunePurse.FETCHABLE);
         runes.removeIf(rune -> switchedOff.stream().anyMatch(method -> method.getIconItemId() == rune.getItemId()));
         return runes;
-    }
-
-    /** {@link TeleportPlanner#bySwap}, unless the player has switched the swap off. */
-    private TeleportPlanner.Choice bySwap(Destination destination, PlayerState state) {
-        if (switchedOff.contains(TravelMethod.SPELLBOOK_SWAP)) {
-            return new TeleportPlanner.Choice(null, CapabilityState.LACK, TravelMethod.SPELLBOOK_SWAP.switchedOffReason());
-        }
-        if (readsPosition && taken.reached(destination)) {
-            return teleported(destination);
-        }
-        return TeleportPlanner.bySwap(destination, state, onBook, readsPosition, runesToFetch());
     }
 
     /**
@@ -330,10 +319,10 @@ public final class CapabilityResolver {
         // A spell on another book is a LACK for this plan, whatever the account has
         // unlocked. ANY means no book is settled, so it falls through to the rules.
         Spellbook needs = CapabilitySources.spellbookFor(capability);
-        if (needs != null && onBook != Spellbook.ANY && needs != onBook) {
+        if (needs != null && book != Spellbook.ANY && needs != book) {
             return CapabilityVerdict.ruledOut(
                     capability.getDisplayName() + " is on the " + needs.getDisplayName()
-                            + " spellbook. You are on the " + onBook.getDisplayName() + " spellbook");
+                            + " spellbook. You are on the " + book.getDisplayName() + " spellbook");
         }
         CapabilityVerdict detected = CapabilitySources.resolve(capability, state, sight, house, houseDeclared);
         // A rule can still answer UNKNOWN, e.g. a varbit the login scan has not read, and so
@@ -363,14 +352,9 @@ public final class CapabilityResolver {
         // Ardougne cloak 1's Monastery teleport is unlimited, and must not inherit cloak 2's
         // farm-teleport limit.
         if (capability.isRationedDaily() && capability.getTierFamily() != Capability.TierFamily.NONE) {
-            Set<Capability> owned = new HashSet<>();
-            for (Capability tier : Capability.values()) {
-                if (tier.getTierFamily() == capability.getTierFamily()
-                        && resolveOwnership(tier, state).getState() == CapabilityState.HAVE) {
-                    owned.add(tier);
-                }
-            }
-            held = Capability.bestHeldTier(capability.getTierFamily(), owned);
+            held = Capability.bestHeldTier(capability.getTierFamily(), Arrays.stream(Capability.values())
+                    .filter(tier -> tier.getTierFamily() == capability.getTierFamily()
+                            && resolveOwnership(tier, state).getState() == CapabilityState.HAVE).collect(Collectors.toList()));
         }
         return held != null && held.isRationedDaily() && dailyLedger.isExhausted(held, nowEpochSec)
                 ? CapabilityVerdict.ruledOut("you have used today's " + held.getDisplayName() + " teleports")
@@ -403,8 +387,7 @@ public final class CapabilityResolver {
             case CAPABILITY:
                 return resolve(requirement.getCapability(), state).getState();
             case DESTINATION:
-                return (requirement.isBySwap() ? bySwap(requirement.getDestination(), state)
-                        : teleport(requirement.getDestination(), state)).getState();
+                return teleport(requirement.getDestination(), state, requirement.isBySwap()).getState();
             case REACHED_PATCH:
                 return reachedPatches == null ? CapabilityState.LACK : reachedPatches.getOrDefault(requirement.getPatch(),
                                 CapabilityState.LACK);
@@ -414,21 +397,16 @@ public final class CapabilityResolver {
                 return readsPosition && state != null && requirement.getZone().covers(state.getRegionId()) ? CapabilityState.HAVE
                         : CapabilityState.LACK;
             case ALL:
-                return CapabilityState.all(evaluateParts(requirement, granted, state, reachedPatches));
-            case ANY:
-                return CapabilityState.any(evaluateParts(requirement, granted, state, reachedPatches));
+            case ANY: {
+                List<CapabilityState> states = new ArrayList<>(requirement.getParts().size());
+                for (Requirement part : requirement.getParts()) {
+                    states.add(evaluateGranting(part, granted, state, reachedPatches));
+                }
+                return requirement.getKind() == Requirement.Kind.ALL ? CapabilityState.all(states) : CapabilityState.any(states);
+            }
             default:
                 throw new IllegalArgumentException("unknown requirement kind " + requirement.getKind());
         }
-    }
-
-    private List<CapabilityState> evaluateParts(Requirement requirement, Requirement granted,
-            PlayerState state, Map<PatchRef, CapabilityState> reachedPatches) {
-        List<CapabilityState> states = new ArrayList<>(requirement.getParts().size());
-        for (Requirement part : requirement.getParts()) {
-            states.add(evaluateGranting(part, granted, state, reachedPatches));
-        }
-        return states;
     }
 
     /**
@@ -451,10 +429,7 @@ public final class CapabilityResolver {
             }
             case ANY: {
                 Requirement taken = takenBranch(requirement, state, reachedPatches);
-                if (taken != null) {
-                    return reliedOn(taken, state, reachedPatches);
-                }
-                return requirement.leafCapabilities();
+                return taken != null ? reliedOn(taken, state, reachedPatches) : requirement.leafCapabilities();
             }
             // A destination is packed for from the teleport the planner chooses (see
             // reliedOnDestination). A reached patch and a position name ground, not anything
@@ -480,13 +455,8 @@ public final class CapabilityResolver {
             case DESTINATION:
                 return requirement.getDestination();
             case ALL:
-                for (Requirement part : requirement.getParts()) {
-                    Destination found = reliedOnDestination(part, state, reachedPatches);
-                    if (found != null) {
-                        return found;
-                    }
-                }
-                return null;
+                return requirement.getParts().stream().map(part -> reliedOnDestination(part, state, reachedPatches))
+                        .filter(Objects::nonNull).findFirst().orElse(null);
             case ANY: {
                 Requirement taken = takenBranch(requirement, state, reachedPatches);
                 return taken == null ? null : reliedOnDestination(taken, state, reachedPatches);
@@ -549,6 +519,9 @@ public final class CapabilityResolver {
      * and positions count as no gap, as in {@link #explainShortfall}.
      */
     public Gap gapTo(Requirement requirement, PlayerState state) {
+        if (evaluate(requirement, state, null) == CapabilityState.HAVE) {
+            return Gap.NONE;
+        }
         switch (requirement.getKind()) {
             case CAPABILITY:
                 return gapToCapability(requirement.getCapability(), state);
@@ -556,19 +529,9 @@ public final class CapabilityResolver {
                 return gapToPlace(requirement, state);
             case ALL:
                 return requirement.getParts().stream().map(part -> gapTo(part, state)).max(Comparator.naturalOrder()).orElse(Gap.NONE);
-            case ANY: {
-                Gap nearest = Gap.NONE;
-                for (Requirement part : requirement.getParts()) {
-                    if (evaluate(part, state, null) == CapabilityState.HAVE) {
-                        return Gap.NONE;
-                    }
-                    Gap gap = gapTo(part, state);
-                    if (gap != Gap.NONE && (nearest == Gap.NONE || gap.compareTo(nearest) < 0)) {
-                        nearest = gap;
-                    }
-                }
-                return nearest;
-            }
+            case ANY:
+                return requirement.getParts().stream().map(part -> gapTo(part, state)).filter(gap -> gap != Gap.NONE)
+                        .min(Comparator.naturalOrder()).orElse(Gap.NONE);
             // A reached patch or a position.
             default:
                 return Gap.NONE;
@@ -576,50 +539,43 @@ public final class CapabilityResolver {
     }
 
     /**
-     * A carried item the player owns yet cannot use is a restock: an empty Book of the Dead,
+     * The gap to a capability the player lacks.
+     *
+     * <p>A carried item the player owns yet cannot use is a restock: an empty Book of the Dead,
      * or an Explorer's ring with today's teleports spent. An item whose source asks for
      * something the player lacks, such as a cape behind every diary, is an unlock, and so is
      * an item the player switched off. Any other item read from the bank is one to get, and
      * anything read from a flag is an unlock.
      */
     private Gap gapToCapability(Capability capability, PlayerState state) {
-        if (resolve(capability, state).getState() == CapabilityState.HAVE) {
-            return Gap.NONE;
-        }
         if (switchFailing(capability) != null) {
             return Gap.UNLOCK;
         }
         CarryItems.Carry carry = CarryItems.forCapability(capability);
-        if (carry != null && state != null) {
-            for (int itemId : carry.getItemIds()) {
-                if (ItemCounts.ownsAny(state, itemId)) {
-                    return Gap.RESTOCK;
-                }
-            }
+        if (carry != null && Arrays.stream(carry.getItemIds()).anyMatch(itemId -> ItemCounts.ownsAny(state, itemId))) {
+            return Gap.RESTOCK;
         }
         return capability.getDetectability() == Capability.Detectability.ITEM && !CapabilitySources.isBarredFromGetting(capability, state)
                 ? Gap.ITEM : Gap.UNLOCK;
     }
 
     /**
-     * A spell on the open book short only of runes is a restock, and any other way in that
+     * The gap to a place the player cannot reach.
+     *
+     * <p>A spell on the open book short only of runes is a restock, and any other way in that
      * no unfinished quest bars is a teleport to get. A place whose every way in waits on a
      * quest, or on tablets or a swap the player switched off, is an unlock.
      */
     private Gap gapToPlace(Requirement place, PlayerState state) {
         Destination destination = place.getDestination();
-        boolean tablets = tabletsOff(destination) == null;
-        if (evaluate(place, state, null) == CapabilityState.HAVE) {
-            return Gap.NONE;
-        }
         if (place.isBySwap()) {
-            return !switchedOff.contains(TravelMethod.SPELLBOOK_SWAP) && TeleportPlanner.isOpenBySwap(destination, state, onBook)
+            return !switchedOff.contains(TravelMethod.SPELLBOOK_SWAP) && TeleportPlanner.isOpenBySwap(destination, state, book)
                     ? Gap.TELEPORT : Gap.UNLOCK;
         }
-        if (TeleportPlanner.wantsOnlyRunes(destination, state, onBook, runesToFetch())) {
+        if (TeleportPlanner.wantsOnlyRunes(destination, state, book, runesToFetch())) {
             return Gap.RESTOCK;
         }
-        return TeleportPlanner.isOpenToGet(destination, state, onBook, tablets) ? Gap.TELEPORT : Gap.UNLOCK;
+        return TeleportPlanner.isOpenToGet(destination, state, book, tabletsOff(destination) == null) ? Gap.TELEPORT : Gap.UNLOCK;
     }
 
     /**

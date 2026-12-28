@@ -11,6 +11,7 @@ import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.*;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.*;
 import net.runelite.api.gameval.ItemID;
 
@@ -62,13 +63,10 @@ public final class DepositPlanner {
      * the stop that wanted it.
      */
     public static TripRecord record(PlayerState state, FarmingAdvice built, TripRecord before) {
-        if (state == null || built == null || state.getInventory() == null) {
+        if (built == null) {
             return before;
         }
-        Map<Integer, Integer> counts = new HashMap<>();
-        for (ItemStack stack : held(state)) {
-            counts.merge(stack.getItemId(), stack.getQuantity(), Integer::sum);
-        }
+        Map<Integer, Integer> counts = quantitiesOf(held(state));
         Map<Integer, Integer> lowest;
         Set<Integer> packed = new HashSet<>();
         if (built.isUnderway()) {
@@ -90,16 +88,9 @@ public final class DepositPlanner {
             before.packed.stream().filter(counts::containsKey).forEach(packed::add);
         }
         // Every form of everything the packing list and the bank rows name.
-        List<FarmingCarryItem> lines = new ArrayList<>(built.getCarry() == null ? List.of() : built.getCarry());
-        for (FarmingStopAdvice stop : built.getStops() == null ? List.<FarmingStopAdvice>of() : built.getStops()) {
-            if (stop.getWithdraw() != null) {
-                lines.addAll(stop.getWithdraw());
-            }
-        }
-        Set<Integer> asked = new HashSet<>();
-        for (FarmingCarryItem line : lines) {
-            asked.addAll(CarryPlanner.formsOf(line.getItemId()));
-        }
+        Set<Integer> asked = Stream.concat(Stream.ofNullable(built.getCarry()),
+                        Stream.ofNullable(built.getStops()).flatMap(List::stream).map(FarmingStopAdvice::getWithdraw))
+                .flatMap(List::stream).flatMap(line -> CarryPlanner.formsOf(line.getItemId()).stream()).collect(Collectors.toSet());
         for (Map.Entry<Integer, Integer> held : counts.entrySet()) {
             int itemId = held.getKey();
             if (itemId != ItemID.COINS && asked.contains(itemId) && held.getValue() > lowest.getOrDefault(itemId, 0)) {
@@ -113,18 +104,10 @@ public final class DepositPlanner {
      * What the run leaves in the bag: pots, buckets, roots and grimy herbs from the table, and
      * what farming hands back, each produce id with the logs of a felled tree among them.
      */
-    private static final Set<Integer> LEFT_BEHIND = new HashSet<>();
-
-    static {
-        for (Tables.Row row : Tables.read("/com/larryfarming/left-behind.tsv", 2)) {
-            LEFT_BEHIND.add(row.integer(0));
-        }
-        for (Crop crop : Crop.values()) {
-            if (crop.isProduce() && crop.getItemId() > 0) {
-                LEFT_BEHIND.add(crop.getItemId());
-            }
-        }
-    }
+    private static final Set<Integer> LEFT_BEHIND = Stream.concat(
+            Tables.read("/com/larryfarming/left-behind.tsv", 2).stream().map(row -> row.integer(0)),
+            Arrays.stream(Crop.values()).filter(crop -> crop.isProduce() && crop.getItemId() > 0).map(Crop::getItemId))
+            .collect(Collectors.toSet());
 
     /**
      * The deposits for the next bank, in the bag's own order, one line per item.
@@ -137,9 +120,6 @@ public final class DepositPlanner {
      */
     static List<FarmingCarryItem> atNextBank(PlayerState state, Set<Integer> packedThisTrip,
             List<FarmingCarryItem> neededLater, boolean lastBank) {
-        if (state == null || state.getInventory() == null) {
-            return List.of();
-        }
         Set<Integer> keep = new HashSet<>(RunePouch.POUCH_ITEM_IDS);
         keep.addAll(SeedBox.BOX_ITEM_IDS);
         // How many of each thing the rest of the trip uses, by every form of it.
@@ -151,19 +131,18 @@ public final class DepositPlanner {
             CarryPlanner.formsOf(line.getItemId()).forEach(form -> later.merge(form, line.getQuantity(), Integer::sum));
         }
 
-        Map<Integer, Integer> counts = new LinkedHashMap<>();
-        Map<Integer, String> names = new LinkedHashMap<>();
-        for (ItemStack stack : held(state)) {
-            counts.merge(stack.getItemId(), stack.getQuantity(), Integer::sum);
-            names.putIfAbsent(stack.getItemId(), stack.getName());
-        }
+        // A note is judged as the item it stands for: noted herbs are still the run's leavings,
+        // and noted saplings are planting stock no patch can take, so all of them go back.
+        Map<Integer, ItemStack> stacks = new HashMap<>();
+        held(state).forEach(stack -> stacks.putIfAbsent(stack.getItemId(), stack));
 
         List<FarmingCarryItem> deposits = new ArrayList<>();
-        for (Map.Entry<Integer, Integer> held : counts.entrySet()) {
+        for (Map.Entry<Integer, Integer> held : quantitiesOf(held(state)).entrySet()) {
             int itemId = held.getKey();
+            int unnoted = stacks.get(itemId).getUnnotedId();
             // A seed or sapling is planting stock whoever packed it: what the rest of the trip
             // does not plant goes back, and only that many when some of it still goes in.
-            boolean stock = !CropData.tagForPlantable(itemId).isEmpty();
+            boolean stock = !CropData.tagForPlantable(unnoted).isEmpty();
             int spare = held.getValue() - later.getOrDefault(itemId, 0);
             if (stock ? spare <= 0 : keep.contains(itemId)) {
                 continue;
@@ -174,18 +153,18 @@ public final class DepositPlanner {
             }
             // A packed farming tool goes back to the leprechaun at its last stop, as that
             // stop's card says, not to a bank: two places for one thing would be one too many.
-            if (packedThisTrip.contains(itemId) && ItemCounts.leprechaunStores(itemId)) {
+            if (packedThisTrip.contains(itemId) && ItemCounts.leprechaunStores(unnoted)) {
                 continue;
             }
-            if (!stock && !packedThisTrip.contains(itemId) && !LEFT_BEHIND.contains(itemId)) {
+            if (!stock && !packedThisTrip.contains(itemId) && !LEFT_BEHIND.contains(unnoted)) {
                 continue;
             }
             // No count on the tile while the whole stack goes back: a count that ticks up with
             // every herb picked would redraw the route mid-harvest. Spare planting stock beside
             // what still goes in says how many.
             deposits.add(new FarmingCarryItem(travel ? FarmingCarryItem.Kind.TRAVEL : FarmingCarryItem.Kind.TOOL,
-                    itemId, names.get(itemId), spare < held.getValue() ? spare : 0, FarmingCarryItem.Availability.CARRIED,
-                    CropData.tagForPlantable(itemId), "", held.getValue()));
+                    itemId, stacks.get(itemId).getName(), spare < held.getValue() ? spare : 0, FarmingCarryItem.Availability.CARRIED,
+                    CropData.tagForPlantable(unnoted), "", held.getValue()));
         }
         return deposits;
     }
@@ -202,17 +181,15 @@ public final class DepositPlanner {
     static int slotsFor(List<FarmingCarryItem> withdrawals, PlayerState state, boolean ownsRunePouch) {
         int slots = 0;
         for (FarmingCarryItem line : withdrawals) {
+            boolean boxes = CropData.boxesAsAseed(line.getItemId());
+            boolean seed = line.getKind() == FarmingCarryItem.Kind.SEED;
             if (line.getAvailability() == FarmingCarryItem.Availability.IN_SEED_BOX
-                    || (line.getKind() == FarmingCarryItem.Kind.RUNES && ownsRunePouch)
-                    || (line.getKind() == FarmingCarryItem.Kind.SEED && SeedBox.carried(state)
-                            && CropData.boxesAsAseed(line.getItemId()))) {
+                    || (line.getKind() == FarmingCarryItem.Kind.RUNES && ownsRunePouch) || (seed && boxes && SeedBox.carried(state))) {
                 continue;
             }
             // A seed the plan does not box is a sapling, or a tree seed to be potted into one:
             // each pot takes its own slot.
-            boolean eachTakesOne = ONE_SLOT_EACH.contains(line.getItemId()) || (line.getKind() == FarmingCarryItem.Kind.SEED
-                            && !CropData.boxesAsAseed(line.getItemId()));
-            slots += eachTakesOne ? Math.max(1, line.getQuantity()) : 1;
+            slots += ONE_SLOT_EACH.contains(line.getItemId()) || (seed && !boxes) ? Math.max(1, line.getQuantity()) : 1;
         }
         return slots;
     }
@@ -223,14 +200,16 @@ public final class DepositPlanner {
      * player may skip.
      */
     static boolean bagWouldFill(PlayerState state, List<FarmingCarryItem> withdrawals) {
-        if (state == null || state.getInventory() == null) {
-            return false;
-        }
         return InventorySim.SLOTS - held(state).size() < slotsFor(withdrawals, state, ItemCounts.ownsAny(state, RunePouch.POUCH_ITEM_IDS))
                 + InventorySim.HARVEST_HEADROOM;
     }
 
-    /** The inventory's occupied slots, in slot order; the caller has checked it was read. */
+    /** How many of each item these stacks hold, by item id, in their own order. */
+    static Map<Integer, Integer> quantitiesOf(List<ItemStack> stacks) {
+        return stacks.stream().collect(Collectors.toMap(ItemStack::getItemId, ItemStack::getQuantity, Integer::sum, LinkedHashMap::new));
+    }
+
+    /** The inventory's occupied slots, in slot order. */
     private static List<ItemStack> held(PlayerState state) {
         return state.getInventory().stream().filter(stack -> stack != null && stack.getItemId() > 0).collect(Collectors.toList());
     }

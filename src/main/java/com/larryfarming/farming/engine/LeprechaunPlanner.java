@@ -55,31 +55,20 @@ final class LeprechaunPlanner {
             if (BottomlessBucket.ITEM_IDS.contains(line.getItemId()) && BottomlessBucket.isStored(state)) {
                 continue;
             }
-            int last = lastUse(made, plans, cropFor, PLANTING_ONLY.contains(line.getItemId()));
+            // The last arrival that uses the tool: any visit for the spade and the like, a
+            // planting for the dibber and the composts. -1 when none does.
+            boolean plantingOnly = PLANTING_ONLY.contains(line.getItemId());
+            int last = made.size() - 1;
+            while (last >= 0 && made.get(last).stream().noneMatch(index -> plans.get(index).isVisit()
+                    && (!plantingOnly || !cropFor.get(index).isEmpty()))) {
+                last--;
+            }
             if (last < 0 || !hasLeprechaun(made.get(last), plans)) {
                 continue;
             }
             leave.computeIfAbsent(last, at -> new ArrayList<>()).add(line);
         }
         return leave;
-    }
-
-    /**
-     * The last arrival that uses the tool: any visit for the spade and the like, a planting
-     * for the dibber and the composts. -1 when none does.
-     */
-    private static int lastUse(List<List<Integer>> made, List<StopPlan> plans, List<List<Crop>> cropFor, boolean plantingOnly) {
-        for (int arrival = made.size() - 1; arrival >= 0; arrival--) {
-            for (int index : made.get(arrival)) {
-                if (!plans.get(index).isVisit()) {
-                    continue;
-                }
-                if (!plantingOnly || !cropFor.get(index).isEmpty()) {
-                    return arrival;
-                }
-            }
-        }
-        return -1;
     }
 
     /** Whether a tool leprechaun stands at this arrival. */

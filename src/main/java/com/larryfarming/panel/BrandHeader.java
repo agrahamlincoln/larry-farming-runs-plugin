@@ -8,9 +8,9 @@ import net.runelite.client.util.ImageUtil;
 
 /**
  * The strip at the top of the panel, logged in or out: Larry's face, his name with his mood
- * under it, and the plugin's version on the right.
+ * under it, and on the right the cog that opens the settings.
  */
-class BrandHeader extends JPanel
+class BrandHeader extends StretchPanel
 {
 	/** Larry's own 16-pixel sidebar art, which every face in the panel scales up. */
 	private static final String FACE = "/com/larryfarming/panel_icon.png";
@@ -26,11 +26,16 @@ class BrandHeader extends JPanel
 	/** Under the name while logged out, where Larry has no mood to show. */
 	static final String DESCRIPTOR = "Farming Runs";
 
-	private final JLabel mood;
+	private static final Icon COG = new Cog(PanelColors.HEADER);
+	private static final Icon COG_OPEN = new Cog(FarmingPanel.COLOR_DUE);
 
-	BrandHeader()
+	private final JLabel mood;
+	private final JLabel cog = new JLabel(COG);
+
+	/** @param settings runs when the player clicks the cog */
+	BrandHeader(Runnable settings)
 	{
-		super(new BorderLayout(6, 0));
+		setLayout(new BorderLayout(6, 0));
 		setOpaque(false);
 		setAlignmentX(LEFT_ALIGNMENT);
 		// The rule under the strip, then a gap before whatever the panel shows below it.
@@ -45,11 +50,18 @@ class BrandHeader extends JPanel
 		name.add(mood);
 		add(name, BorderLayout.CENTER);
 
-		JLabel version = PanelText.label(LarryVersion.SHOWN, PanelColors.META);
-		version.setVerticalAlignment(SwingConstants.TOP);
-		add(version, BorderLayout.EAST);
+		cog.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
+		cog.setToolTipText("Settings");
+		cog.setVisible(false);
+		PanelText.onLeftClick(cog, settings);
+		add(cog, BorderLayout.EAST);
+	}
 
-		setMaximumSize(new Dimension(Short.MAX_VALUE, getPreferredSize().height));
+	/** Shows the cog while there are settings to open, gold while they are open. */
+	void showCog(boolean shown, boolean open)
+	{
+		cog.setVisible(shown);
+		cog.setIcon(open ? COG_OPEN : COG);
 	}
 
 	/**

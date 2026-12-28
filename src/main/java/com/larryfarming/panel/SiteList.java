@@ -24,7 +24,7 @@ import net.runelite.client.ui.FontManager;
  * <p>A click flips the box and its text at once, before the re-plan that follows it. Nothing
  * here wraps, so the block holding it can be rebuilt without the re-measure flicker.
  */
-final class SiteList extends JPanel
+final class SiteList extends StretchPanel
 {
 	private static final int COLUMNS = 2;
 	private static final int ROW_HEIGHT = 19;
@@ -34,7 +34,7 @@ final class SiteList extends JPanel
 
 	private SiteList()
 	{
-		super(new GridBagLayout());
+		setLayout(new GridBagLayout());
 		setOpaque(false);
 		setAlignmentX(LEFT_ALIGNMENT);
 	}
@@ -48,7 +48,6 @@ final class SiteList extends JPanel
 		{
 			addRow(sites.get(i), i / rows, i % rows, send);
 		}
-		setMaximumSize(new Dimension(Short.MAX_VALUE, rows * ROW_HEIGHT));
 	}
 
 	/**
@@ -61,11 +60,8 @@ final class SiteList extends JPanel
 		int y = 0;
 		for (FarmingSettingGroup group : groups)
 		{
-			GridBagConstraints c = new GridBagConstraints();
-			c.gridx = 0;
-			c.gridy = y;
+			GridBagConstraints c = PanelText.cell(0, y, GridBagConstraints.WEST);
 			c.gridwidth = COLUMNS;
-			c.anchor = GridBagConstraints.WEST;
 			list.add(caption(group.getLabel(), y == 0 ? 0 : CAPTION_GAP), c);
 			y++;
 			List<FarmingSettingChoice> choices = group.getChoices();
@@ -75,7 +71,6 @@ final class SiteList extends JPanel
 			}
 			y += (choices.size() + COLUMNS - 1) / COLUMNS;
 		}
-		list.setMaximumSize(new Dimension(Short.MAX_VALUE, list.getPreferredSize().height));
 		return list;
 	}
 
@@ -89,10 +84,7 @@ final class SiteList extends JPanel
 
 	private void addRow(FarmingSettingChoice choice, int column, int line, BiConsumer<String, String> send)
 	{
-		GridBagConstraints c = new GridBagConstraints();
-		c.gridx = column;
-		c.gridy = line;
-		c.anchor = GridBagConstraints.WEST;
+		GridBagConstraints c = PanelText.cell(column, line, GridBagConstraints.WEST);
 		c.fill = GridBagConstraints.HORIZONTAL;
 		// The last column takes the spare width, so every name keeps its own.
 		c.weightx = column == COLUMNS - 1 ? 1 : 0;
@@ -141,9 +133,8 @@ final class SiteList extends JPanel
 	 */
 	private static JLabel marked(String name, JCheckBox like, Icon mark, Color text)
 	{
-		JLabel label = new JLabel(name, mark, SwingConstants.LEFT);
-		label.setFont(FontManager.getRunescapeSmallFont());
-		label.setForeground(text);
+		JLabel label = PanelText.label(name, text);
+		label.setIcon(mark);
 		label.setIconTextGap(like.getIconTextGap());
 		label.setBorder(like.getBorder());
 		return label;
@@ -166,13 +157,13 @@ final class SiteList extends JPanel
 		}
 
 		@Override
-		void drawAt(Graphics2D g, int x, int y, Color colour)
+		void draw(Graphics2D g)
 		{
 			g.setFont(FontManager.getRunescapeSmallFont());
 			FontMetrics metrics = g.getFontMetrics();
-			int textX = x + (getIconWidth() - metrics.stringWidth(level)) / 2;
-			int baseline = y + (getIconHeight() + metrics.getAscent()) / 2 - 1;
-			PanelText.drawShadowed(g, level, textX, baseline, colour);
+			int x = (getIconWidth() - metrics.stringWidth(level)) / 2;
+			int baseline = (getIconHeight() + metrics.getAscent()) / 2 - 1;
+			PanelText.drawShadowed(g, level, x, baseline, PanelColors.LEVEL);
 		}
 	}
 

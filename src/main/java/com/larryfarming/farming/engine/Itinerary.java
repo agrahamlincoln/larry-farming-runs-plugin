@@ -1,10 +1,12 @@
 package com.larryfarming.farming.engine;
 
 import com.larryfarming.engine.farming.*;
-import com.larryfarming.farming.catalogue.Arrivals;
+import com.larryfarming.farming.catalogue.FarmingCatalogue;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import lombok.Value;
 
 /**
@@ -151,13 +153,9 @@ public final class Itinerary {
 
         // Stop indices in the order the trip walks them, sorted by the circuit's seats. The
         // sort is stable, so ties keep each run's own patch order and the trip does not
-        // reshuffle between snapshots. Every Arrival constant has a seat in Arrivals, which
-        // refuses to load otherwise.
-        List<Integer> order = new ArrayList<>(plans.size());
-        for (int i = 0; i < plans.size(); i++) {
-            order.add(i);
-        }
-        order.sort(Comparator.comparingInt(index -> Arrivals.seat(plans.get(index).getStop().getArrival())));
+        // reshuffle between snapshots. Every Arrival constant has a seat.
+        List<Integer> order = IntStream.range(0, plans.size()).boxed()
+                .sorted(Comparator.comparingInt(index -> FarmingCatalogue.seat(plans.get(index).getStop().getArrival()))).collect(Collectors.toList());
         // Grouping consecutive stops suffices: an arrival has a single seat, so the sort has
         // put its stops together.
         List<List<Integer>> visits = TripOrder.groupByArrival(order, plans);
@@ -218,14 +216,8 @@ public final class Itinerary {
      *     so a caller that intends to keep hold of it should copy
      */
     static List<List<Integer>> bestHomesFirst(List<List<Integer>> visits, List<StopPlan> plans, PlayerState state) {
-        int[] rank = new int[visits.size()];
-        List<Integer> seats = new ArrayList<>();
-        for (int visit = 0; visit < visits.size(); visit++) {
-            rank[visit] = rankOf(visits.get(visit), plans, state);
-            if (rank[visit] != UNRANKED) {
-                seats.add(visit);
-            }
-        }
+        int[] rank = visits.stream().mapToInt(visit -> rankOf(visit, plans, state)).toArray();
+        List<Integer> seats = IntStream.range(0, rank.length).filter(visit -> rank[visit] != UNRANKED).boxed().collect(Collectors.toList());
         // One seat cannot be out of order with itself, and neither can none.
         if (seats.size() < 2) {
             return visits;
@@ -238,10 +230,7 @@ public final class Itinerary {
         // shares the caller's walk.
         byRank.sort(Comparator.comparingInt((Integer visit) -> rank[visit]).reversed());
 
-        int[] walk = new int[visits.size()];
-        for (int position = 0; position < walk.length; position++) {
-            walk[position] = position;
-        }
+        int[] walk = IntStream.range(0, rank.length).toArray();
         for (int seat = 0; seat < seats.size(); seat++) {
             walk[seats.get(seat)] = byRank.get(seat);
         }
@@ -250,12 +239,10 @@ public final class Itinerary {
         Map<Integer, Integer> riders = ridersOf(seats, visits, plans);
         List<List<Integer>> placed = new ArrayList<>(visits.size());
         for (int visit : walk) {
-            if (riders.containsKey(visit)) {
-                continue;
+            if (!riders.containsKey(visit)) {
+                IntStream.range(0, walk.length).filter(each -> each == visit || riders.getOrDefault(each, -1) == visit)
+                        .forEach(each -> placed.add(visits.get(each)));
             }
-            addRiders(placed, visit, visits, riders, true);
-            placed.add(visits.get(visit));
-            addRiders(placed, visit, visits, riders, false);
         }
         return placed;
     }
@@ -271,7 +258,6 @@ public final class Itinerary {
      * would slot its skipped arrivals in between, part the rider from its seat, and move it.
      */
     private static Map<Integer, Integer> ridersOf(List<Integer> seats, List<List<Integer>> visits, List<StopPlan> plans) {
-        Set<Integer> isSeat = new HashSet<>(seats);
         Map<Integer, Integer> riders = new HashMap<>();
         for (int seat : seats) {
             Destination landing = landingOf(visits.get(seat), plans);
@@ -280,13 +266,13 @@ public final class Itinerary {
             }
             for (int step : new int[] {-1, 1}) {
                 int neighbour = seat + step;
-                while (neighbour >= 0 && neighbour < visits.size() && !isSeat.contains(neighbour)
+                while (neighbour >= 0 && neighbour < visits.size() && !seats.contains(neighbour)
                         && StopRowWriter.visitsIn(visits.get(neighbour), plans).isEmpty()) {
                     neighbour += step;
                 }
-                if (neighbour >= 0 && neighbour < visits.size() && !isSeat.contains(neighbour) && !riders.containsKey(neighbour)
+                if (neighbour >= 0 && neighbour < visits.size() && !seats.contains(neighbour)
                         && landing == landingOf(visits.get(neighbour), plans)) {
-                    riders.put(neighbour, seat);
+                    riders.putIfAbsent(neighbour, seat);
                 }
             }
         }
@@ -295,22 +281,8 @@ public final class Itinerary {
 
     /** The place a visit's teleport lands at, or null for a route that names none. */
     private static Destination landingOf(List<Integer> visit, List<StopPlan> plans) {
-        for (int index : visit) {
-            StopPlan plan = plans.get(index);
-            if (plan.isVisit() && plan.getRoute() != null && plan.getRoute().getDestination() != null) {
-                return plan.getRoute().getDestination();
-            }
-        }
-        return null;
-    }
-
-    private static void addRiders(List<List<Integer>> placed, int seat,
-            List<List<Integer>> visits, Map<Integer, Integer> riders, boolean before) {
-        for (Map.Entry<Integer, Integer> rider : new TreeMap<>(riders).entrySet()) {
-            if (rider.getValue() == seat && rider.getKey() < seat == before) {
-                placed.add(visits.get(rider.getKey()));
-            }
-        }
+        return StopRowWriter.visitsIn(visit, plans).stream().map(StopPlan::getRoute).filter(Objects::nonNull)
+                .map(TravelOption::getDestination).filter(Objects::nonNull).findFirst().orElse(null);
     }
 
     /**
@@ -329,24 +301,15 @@ public final class Itinerary {
      * patches have no better or worse home, so ranking them would only add travel.
      */
     private static int rankOf(List<Integer> visit, List<StopPlan> plans, PlayerState state) {
-        int best = UNRANKED;
-        for (int index : visit) {
-            StopPlan plan = plans.get(index);
-            // A herb patch per the world map rather than the run that named it; an
-            // unresolvable reference is no herb patch, so it never reorders the trip. A stop's
-            // patches all share one type (RunStop's builder enforces it), so the primary
-            // answers for them all.
-            if (plan.getStop().isFixedCrop() || !plan.getStop().isPlanting() || plan.getStop().primaryPatch().type() != PatchType.HERB) {
-                continue;
-            }
-            for (PatchRef patch : plan.getStop().getPatches()) {
-                // A patch reserved for contracts is not a rotation seat. Ranking it would
-                // move the Farming Guild out of its banking lead.
-                if (!PatchPriority.isReservedForContracts(patch)) {
-                    best = Math.max(best, PatchPriority.scoreOf(patch, state));
-                }
-            }
-        }
-        return best;
+        // A herb patch per the world map rather than the run that named it; an
+        // unresolvable reference is no herb patch, so it never reorders the trip. A stop's
+        // patches all share one type (RunStop's builder enforces it).
+        //
+        // A patch reserved for contracts is not a rotation seat. Ranking it would move the
+        // Farming Guild out of its banking lead.
+        return StopPlan.pick(plans, visit).stream().map(StopPlan::getStop)
+                .filter(stop -> !stop.isFixedCrop() && stop.isPlanting() && stop.patchType() == PatchType.HERB)
+                .flatMap(stop -> stop.getPatches().stream()).filter(patch -> !PatchPriority.isReservedForContracts(patch))
+                .mapToInt(patch -> PatchPriority.scoreOf(patch, state)).max().orElse(UNRANKED);
     }
 }

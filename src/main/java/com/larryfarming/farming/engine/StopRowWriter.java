@@ -12,7 +12,9 @@ import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.*;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.AllArgsConstructor;
+import net.runelite.api.coords.WorldPoint;
 
 /**
  * One arrival of a walkthrough written as its row: the heading, the route, the work waiting,
@@ -26,6 +28,9 @@ import lombok.AllArgsConstructor;
  */
 @AllArgsConstructor
 final class StopRowWriter {
+
+    /** Guildmaster Jane's tile in the Farming Guild, from the OSRS Wiki's map of her. */
+    private static final WorldPoint JANE = new WorldPoint(1249, 3727, 0);
 
     /** The arrival, as indices into {@link #plans}. */
     private final List<Integer> group;
@@ -60,16 +65,11 @@ final class StopRowWriter {
     FarmingStopAdvice advise(StopPlan routing) {
         StopPlan lead = leadOf(group, plans);
         StopPlan travel = routing != null ? routing : lead;
-        // The two enums name the same four outcomes.
-        FarmingStopAdvice.Outcome outcome = FarmingStopAdvice.Outcome.valueOf(lead.getOutcome().name());
 
         // Tallied by crop across the arrival, in first-met order. Counted in patches, not
         // seeds; the bag answers how many seeds a patch takes.
         boolean visiting = lead.isVisit();
         Map<Crop, Integer> patchesPerCrop = new LinkedHashMap<>();
-        // The hedge belongs to the route this row prints. A sibling's doubt is moot: an
-        // arrival is one journey, so reaching it reaches every patch there.
-        boolean uncertain = travel.isUncertain();
         String note = "";
         CompostBins.Row bin = visiting ? CompostBins.rowAt(group, plans, inputs, state) : CompostBins.Row.NONE;
         for (int index : group) {
@@ -106,6 +106,11 @@ final class StopRowWriter {
         // here is an extra. Read once, for the sentence and for the contract-line check.
         List<Work> waiting = visiting ? worksAt(bin.getFills(), felling, diggingUp) : Collections.emptyList();
         int iconItemId = pictureOf(plants, waiting);
+        // The guild herb that waits on Jane's next contract. Out of the plantings while the act
+        // lines are written, so no "Harvest, replant" claims it, and said in its own line below.
+        Crop unlessJaneAsks = group.stream().map(index -> CropAssigner.unlessJaneAsks(plans.get(index), cropFor.get(index), state, inputs))
+                .filter(Objects::nonNull).findFirst().orElse(null);
+        plants.removeIf(plant -> unlessJaneAsks != null && plant.getProduceItemId() == unlessJaneAsks.getItemId());
         List<String> actions = actionAt(waiting, plants, felling.values(), diggingUp.values());
         // The bin first: emptying it stocks the bucket for the patches here, and a full bin
         // closed at once starts rotting sooner.
@@ -146,11 +151,37 @@ final class StopRowWriter {
         // health check and a harvest word the same tree differently. An act covering two crops
         // names neither, so the contract's line survives.
         Crop contracted = inputs.getContractCrop();
-        if (visiting && visitsIn(group, plans).stream().anyMatch(plan -> plan.getStop().isErrand())
-                && !(contracted != null && inputs.contractIsAboutThePatch()
+        // An extra visited at a skipped arrival is worked only in passing, so no way leads there.
+        List<StopPlan> worked = visiting ? visitsIn(group, plans) : List.of();
+        boolean errand = worked.stream().anyMatch(plan -> plan.getStop().isErrand());
+        String detail = inputs.contractDetail();
+        boolean borrows = errand && !(inputs.contractIsAboutThePatch()
                         && (patchesPerCrop.containsKey(contracted) || waiting.stream().anyMatch(work -> work.crop == contracted)))
-                && !inputs.contractDetail().isEmpty() && !inputs.contractDetail().startsWith(RunScheduler.HERB_PATCH_WORK)) {
-            actions.add(0, capitalise(inputs.contractDetail()));
+                && !detail.isEmpty() && !detail.startsWith(RunScheduler.HERB_PATCH_WORK);
+        if (borrows) {
+            actions.add(0, capitalise(detail));
+        }
+        // A contract this visit finishes is handed in straight after the act that finishes it:
+        // the line just borrowed, or the herb patch's harvest, which Act ranks last.
+        if (errand && RunScheduler.finishesTheContract(inputs)) {
+            actions.add(borrows ? 1 : actions.size(), capitalise(RunScheduler.HAND_IN));
+        }
+        if (unlessJaneAsks != null) {
+            actions.add("Plant " + inSentence(unlessJaneAsks) + ", unless Jane asks for another herb");
+            plants.add(plants.size() - unsaid(plants).size(), new FarmingPlantAdvice(displayNameOf(unlessJaneAsks), unlessJaneAsks.getItemId(), 1, true));
+        }
+        // Where Shortest Path leads: the stand tiles of the patches worked here. The contract's
+        // errand is told at the herb patch's stop, so that patch counts only with work of its
+        // own, and the errand's own act adds the guild patches of the contract's kind, or
+        // Jane. A row left with no tile would hand the way to the next stop, so it leads to
+        // Jane too.
+        PatchType asked = borrows && inputs.contractIsAboutThePatch() ? CropData.forCrop(contracted).getPatchType() : null;
+        List<WorldPoint> targets = Stream.concat(worked.stream().filter(plan -> !errand || !plants.isEmpty() || !waiting.isEmpty())
+                                .flatMap(plan -> plan.getStop().getPatches().stream()),
+                        FarmingCatalogue.contractPatches().stream().filter(patch -> patch.type() == asked))
+                .map(patch -> patch.resolve().getStand()).distinct().collect(Collectors.toList());
+        if (targets.isEmpty() && errand || borrows && asked == null) {
+            targets.add(JANE);
         }
 
         // Every patch here not being worked, except the lead, which speaks for the row.
@@ -174,10 +205,10 @@ final class StopRowWriter {
         }
 
         // The place this route's teleport lands at, or null for a route written as an item.
-        Destination landing = travel.isVisit() && travel.getRoute() != null ? travel.getRoute().getDestination() : null;
-        // An extra visited at a skipped arrival is worked only in passing, so no way leads there.
-        List<StopPlan> worked = visiting ? visitsIn(group, plans) : List.of();
-        return FarmingStopAdvice.builder().patchName(nameOfGroup()).arrival(lead.getStop().getArrival().name()).outcome(outcome)
+        Destination landing = travel.getRoute() != null ? travel.getRoute().getDestination() : null;
+        return FarmingStopAdvice.builder().patchName(nameOfGroup()).arrival(lead.getStop().getArrival().name())
+                // The two enums name the same four outcomes.
+                .outcome(FarmingStopAdvice.Outcome.valueOf(lead.getOutcome().name()))
                 // The planner's composed sentence. A destination-named rung stores only its
                 // tail ("then run east"); the teleport clause is added at planning time.
                 .instruction(visiting ? travel.getBecause() : "").actions(actions).iconItemId(iconItemId).because(travel.getBecause())
@@ -185,13 +216,15 @@ final class StopRowWriter {
                 // detail. From the lead, so heading and sentence describe the same patch.
                 .skipReason(visiting ? null : lead.getSkipReason()).subject(subjectOf(lead))
                 // The lead's clock, matching the rest of the heading.
-                .readyAtEpochSec(lead.getReadyAtEpochSec()).uncertain(uncertain)
+                .readyAtEpochSec(lead.getReadyAtEpochSec())
+                // The hedge belongs to the route this row prints. A sibling's doubt is moot: an
+                // arrival is one journey, so reaching it reaches every patch there.
+                .uncertain(travel.isUncertain())
                 .plants(plants).setAside(setAside).travelItemId(travelItemOf(travel)).travelSpriteId(travelSpriteOf(travel))
                 .landing(landing == null ? null : landing.name()).note(note).assumption(visiting ? assumptionAt() : "")
                 .payment(paid.entrySet().stream().filter(gardener -> !gardener.getValue().isEmpty())
                         .map(gardener -> feeLine("Pay " + gardener.getKey() + ": ", gardener.getValue())).collect(Collectors.joining("; "))).unprotected(feeLine("Not protected: needs ", unpaid))
-                .targets(worked.stream().flatMap(plan -> plan.getStop().getPatches().stream())
-                        .map(patch -> patch.resolve().getStand()).distinct().collect(Collectors.toList())).build();
+                .targets(targets).build();
     }
 
     /** "Pay Heskel: coconut ×25", or empty for no fee. */
@@ -230,31 +263,26 @@ final class StopRowWriter {
             // say its own crop's replanting, so the Farming Guild reads "Kill, replant Hespori"
             // and "Harvest, replant irit" rather than leaving both to the planting line.
             String phrase;
-            if (i == 0 && work.crop != null && unspoken.contains(work.crop)) {
+            if (i == 0 && work.act == PatchWork.Act.HARVEST && unspoken.contains(work.crop)) {
                 // The line for an arrival whose reason to exist is the replanting, not the
                 // fruit. Fruit on a tree will still be there next time, so the trip is for the
                 // better tree going in. The line reads as a tree picked clean does, from
                 // sayItMustComeDown: fruit or none, the tree comes down. The planting keeps its
                 // own line unless the same crop goes back in.
-                phrase = work.act != PatchWork.Act.HARVEST ? work.word()
-                        : sayItMustComeDown(Collections.nCopies(work.count, work.crop), gardenerClears(work.crop), plants);
+                phrase = sayItMustComeDown(Collections.nCopies(work.count, work.crop), gardenerClears(work.crop), plants);
                 // Crossed off only for a harvest, which is the only act worded as a felling,
                 // and only for as many trees as it claimed.
-                if (work.act == PatchWork.Act.HARVEST) {
-                    for (int spoken = 0; spoken < work.count; spoken++) {
-                        unspoken.remove(work.crop);
-                    }
+                for (int spoken = 0; spoken < work.count; spoken++) {
+                    unspoken.remove(work.crop);
                 }
-            } else if (i == 0) {
+            } else {
                 // A check never says a digging: the check of a plant coming out goes unsaid.
-                boolean digs = work.act == PatchWork.Act.HARVEST && !diggingUp.isEmpty() && Collections.frequency(diggingUp, work.crop) == diggingUp.size()
+                boolean digs = i == 0 && work.act == PatchWork.Act.HARVEST && Collections.frequency(diggingUp, work.crop) == diggingUp.size()
                         && diggingUp.size() == work.count;
                 // A digging the fold cannot say would follow its replant, so no fold then.
                 phrase = digs || diggingUp.isEmpty() ? foldReplant(work, plants, digs) : work.word();
                 // A fold says the digging with it.
-                dugUpSaid = digs && !phrase.equals(work.word());
-            } else {
-                phrase = diggingUp.isEmpty() ? foldReplant(work, plants, false) : work.word();
+                dugUpSaid |= digs && !phrase.equals(work.word());
             }
             if (firstRoutine < 0 && (work.act == PatchWork.Act.CHECK || work.act == PatchWork.Act.HARVEST)) {
                 firstRoutine = lines.size();
@@ -363,7 +391,7 @@ final class StopRowWriter {
     /** Whether the gardener clears this grown tree, the same answer the bag packs by. */
     private boolean gardenerClears(Crop tree) {
         CropData data = CropData.forCrop(tree);
-        return data != null && CarryPlanner.gardenerClears(data.getPatchType(), tree, state);
+        return data != null && CarryPlanner.gardenerClears(data.getPatchType(), tree, state, inputs.getPreferences());
     }
 
     /**
@@ -584,12 +612,11 @@ final class StopRowWriter {
             if (plan.isVisit()) {
                 // A visit with no route is one the player stands at: a farm they are working
                 // keeps its row until its work is done, extras included.
-                if (plan.getStop().isOptional() && plan.getRoute() != null) {
-                    if (inPassing == null) {
-                        inPassing = plan;
-                    }
-                } else {
+                if (!plan.getStop().isOptional() || plan.getRoute() == null) {
                     return plan;
+                }
+                if (inPassing == null) {
+                    inPassing = plan;
                 }
                 continue;
             }
@@ -627,9 +654,6 @@ final class StopRowWriter {
      */
     static String patchLabel(PatchRef patch) {
         FarmingWorldMap.PatchDef def = patch.resolve();
-        if (def == null) {
-            return patch.getLabel();
-        }
         String kind = kindOf(def.getType());
         String name = def.getPatchName();
         if (name == null || name.isEmpty()) {
@@ -659,15 +683,11 @@ final class StopRowWriter {
      * <p>Counts patches, not plans: one Fossil Island stop is three hardwood patches.
      */
     private String nameOfGroup() {
-        PatchRef primary = plans.get(group.get(0)).getStop().primaryPatch();
         int patches = 0;
         for (int index : group) {
             patches += plans.get(index).getStop().getPatches().size();
         }
-        FarmingWorldMap.PatchDef def = primary.resolve();
-        if (def == null) {
-            return primary.getLabel();
-        }
+        FarmingWorldMap.PatchDef def = plans.get(group.get(0)).getStop().primaryPatch().resolve();
         // One patch takes the game's own name for it, so the panel and the world agree.
         return patches == 1 ? def.displayName() : def.getLocation();
     }
@@ -705,38 +725,23 @@ final class StopRowWriter {
     private String assumptionAt() {
         // Every patch, as the scheduler counts them: Fossil Island's three hardwood patches
         // are one stop.
-        int planting = 0;
-        int unseen = 0;
-        for (StopPlan plan : visitsIn(group, plans)) {
-            if (!plan.getStop().isPlanting()) {
-                continue;
-            }
-            for (PatchRef patch : plan.getStop().getPatches()) {
-                planting++;
-                if (inputs.patchAt(patch) == null) {
-                    unseen++;
-                }
-            }
-        }
-        if (unseen == 0) {
-            return "";
-        }
-        return (unseen == planting ? "Unseen" : unseen + " unseen") + ", assumed empty";
+        List<PatchPrediction> planting = visitsIn(group, plans).stream().filter(plan -> plan.getStop().isPlanting())
+                .flatMap(plan -> plan.getStop().getPatches().stream()).map(inputs::patchAt).collect(Collectors.toList());
+        int unseen = Collections.frequency(planting, null);
+        return unseen == 0 ? "" : (unseen == planting.size() ? "Unseen" : unseen + " unseen") + ", assumed empty";
     }
 
     // --- What a route looks like ---------------------------------------------
 
     /**
-     * The item this stop's route is taken on, or 0 for one that is cast or walked.
+     * The item this stop's route is taken on, or 0 for one that is cast or walked, and for a
+     * stop not visited, which has no teleport and no needs.
      *
      * <p>A tablet answers for itself. Otherwise the first of the route's needs with an icon:
      * a rung is often an item plus something invisible (a cloak and a diary tier), and the
      * player clicks the item.
      */
     private int travelItemOf(StopPlan plan) {
-        if (!plan.isVisit()) {
-            return 0;
-        }
         TeleportMeans means = plan.getTeleport();
         if (means != null && means.isTablet()) {
             return means.getItemId();
@@ -753,9 +758,6 @@ final class StopRowWriter {
 
     /** The spell icon this stop's route is cast from, or 0 when it is not a spell. */
     private static int travelSpriteOf(StopPlan plan) {
-        if (!plan.isVisit()) {
-            return 0;
-        }
         TeleportMeans means = plan.getTeleport();
         if (means != null && means.isSpell()) {
             return means.getSpriteId();

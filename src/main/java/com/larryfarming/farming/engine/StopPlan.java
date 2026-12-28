@@ -89,10 +89,12 @@ public class StopPlan {
     TeleportMeans teleport;
 
     /**
-     * The route that brought the player here, on a visit made from where they stand, and null
-     * on any other. The row prints no route and the bag packs no teleport for it, but the
-     * bank that route passed is still the bank the player is beside.
+     * This stop's own route, where the row prints another or none: a visit made from where the
+     * player stands, and one reached on the journey its arrival's stops share. Null on any
+     * other. The bag packs no teleport for it, but the bank it passes is one the player is
+     * beside.
      */
+    @With
     TravelOption walked;
 
     /** A skip for a reason found in the ground or the stock, after the route was settled. */

@@ -25,7 +25,10 @@ final class SettingRow
 
 	static JPanel of(String label, JComponent control)
 	{
-		JPanel row = PanelText.panel(new BorderLayout(4, 0));
+		// A plain panel, not a StretchPanel, whose own limit would override the row height set below.
+		JPanel row = new JPanel(new BorderLayout(4, 0));
+		row.setOpaque(false);
+		row.setAlignmentX(JPanel.LEFT_ALIGNMENT);
 		row.setBorder(BorderFactory.createEmptyBorder(3, 2, 0, 0));
 		JLabel name = PanelText.label(label, PanelColors.HEADER);
 		name.setPreferredSize(new Dimension(LABEL_WIDTH, ROW_HEIGHT - 3));
@@ -43,16 +46,24 @@ final class SettingRow
 	 */
 	static JPanel of(FarmingSettingPick pick, BiConsumer<String, String> send)
 	{
+		JComponent control;
 		if (pick.getShape() == FarmingSettingPick.Shape.SLIDER)
 		{
-			return of(pick.getLabel(), new PickSlider(pick, send));
+			control = new PickSlider(pick, send);
 		}
-		if (pick.getShape() == FarmingSettingPick.Shape.DROPDOWN)
+		else if (pick.getShape() == FarmingSettingPick.Shape.DROPDOWN)
 		{
-			return of(pick.getLabel(), new PickDropdown(pick, send));
+			control = new PickDropdown(pick, send);
 		}
-		ChoiceChips chips = new ChoiceChips(send);
-		chips.show(pick);
-		return of(pick.getLabel(), chips);
+		else
+		{
+			ChoiceChips chips = new ChoiceChips(send);
+			chips.show(pick);
+			control = chips;
+		}
+		JPanel row = of(pick.getLabel(), control);
+		// On the row, so the hint shows over the label too, where a player looks first.
+		row.setToolTipText(pick.getHint());
+		return row;
 	}
 }

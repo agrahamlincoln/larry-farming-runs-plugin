@@ -45,13 +45,8 @@ final class FertileSoil {
      * @param tripBook the book the trip is planned for
      */
     static boolean inUse(FarmingPreferences prefs, PlayerState state, Spellbook tripBook) {
-        if (prefs == null || !prefs.compostsWithFertileSoil() || state == null || state.getSkillLevel(Skill.MAGIC) < MAGIC_LEVEL) {
-            return false;
-        }
-        if (tripBook != Spellbook.ANY) {
-            return tripBook == Spellbook.LUNAR;
-        }
-        return FarmingAdviceBuilder.openBookOf(state) == Spellbook.LUNAR;
+        return prefs.compostsWithFertileSoil() && state.getSkillLevel(Skill.MAGIC) >= MAGIC_LEVEL
+                && (tripBook != Spellbook.ANY ? tripBook : FarmingAdviceBuilder.openBookOf(state)) == Spellbook.LUNAR;
     }
 
     /**

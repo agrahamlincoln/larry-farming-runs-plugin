@@ -26,8 +26,9 @@ public final class Teleports {
 
     private static final String RESOURCE = "/com/larryfarming/teleports.tsv";
 
-    private static final Map<Destination, List<TeleportMeans>> MEANS;
-    private static final Map<Capability, Map<Rune, Integer>> SPELL_COSTS;
+    private static final Map<Destination, List<TeleportMeans>> MEANS = new EnumMap<>(Destination.class);
+    private static final Map<Capability, Map<Rune, Integer>> SPELL_COSTS = new EnumMap<>(Capability.class);
+    private static final Map<Destination, TeleportMeans> BY_SWAP = new EnumMap<>(Destination.class);
 
     /**
      * Spellbook Swap: Lunar, 96 Magic, Dream Mentor. It opens another book the player has
@@ -41,11 +42,8 @@ public final class Teleports {
     /** The spellbook icon of each spell cast with no destination and no runes. */
     private static final Map<Capability, Integer> ICONS = new EnumMap<>(Capability.class);
 
-    // The teleports table, read once. Assigned here rather than in initialisers because one
-    // pass over the rows fills all three.
+    // The teleports table, read once: one pass over the rows fills them all.
     static {
-        Map<Destination, List<TeleportMeans>> byPlace = new EnumMap<>(Destination.class);
-        Map<Capability, Map<Rune, Integer>> byCapability = new EnumMap<>(Capability.class);
         TeleportMeans swapRow = null;
         for (Tables.Row row : Tables.read(RESOURCE)) {
             switch (row.text(0)) {
@@ -59,23 +57,23 @@ public final class Teleports {
                         }
                         swapRow = spell;
                     } else {
-                        byPlace.computeIfAbsent(row.constant(Destination.class, 1), place -> new ArrayList<>()).add(spell);
+                        MEANS.computeIfAbsent(row.constant(Destination.class, 1), place -> new ArrayList<>()).add(spell);
                     }
                     break;
                 case "tablet":
                     TABLET_IDS.add(row.integer(3));
-                    byPlace.computeIfAbsent(row.requireWidth(6).constant(Destination.class, 1),
+                    MEANS.computeIfAbsent(row.requireWidth(6).constant(Destination.class, 1),
                             place -> new ArrayList<>()).add(TeleportMeans.tablet(row.text(2), row.integer(3), row.optionalText(5)));
                     break;
                 case "same":
-                    List<TeleportMeans> shared = byPlace.get(row.requireWidth(3).constant(Destination.class, 2));
+                    List<TeleportMeans> shared = MEANS.get(row.requireWidth(3).constant(Destination.class, 2));
                     if (shared == null) {
                         throw row.error("no means above this line to share");
                     }
-                    byPlace.put(row.constant(Destination.class, 1), shared);
+                    MEANS.put(row.constant(Destination.class, 1), shared);
                     break;
                 case "runes":
-                    byCapability.put(row.constant(Capability.class, 1),
+                    SPELL_COSTS.put(row.constant(Capability.class, 1),
                             Collections.unmodifiableMap(runes(row.requireWidth(3), 2)));
                     break;
                 case "icon":
@@ -88,16 +86,12 @@ public final class Teleports {
         if (swapRow == null) {
             throw new IllegalStateException(RESOURCE + ": no swap row");
         }
-        // Places that share means share one list, as the table says.
-        Map<List<TeleportMeans>, List<TeleportMeans>> frozen = new IdentityHashMap<>();
-        byPlace.replaceAll((place, list) -> frozen.computeIfAbsent(list, List::copyOf));
-        MEANS = Collections.unmodifiableMap(byPlace);
-        SPELL_COSTS = Collections.unmodifiableMap(byCapability);
         SPELLBOOK_SWAP = swapRow;
+        MEANS.replaceAll((place, list) -> List.copyOf(list));
+        MEANS.forEach((place, list) -> list.stream()
+                .filter(means -> means.isSpell() && means.getSpellbook() != SPELLBOOK_SWAP.getSpellbook()).findFirst()
+                .ifPresent(means -> BY_SWAP.put(place, TeleportMeans.afterSwap(SPELLBOOK_SWAP, means))));
     }
-
-    // After the table, which BY_SWAP reads.
-    private static final Map<Destination, TeleportMeans> BY_SWAP = bySwap();
 
     /** Every teleport tablet the table names, by item id. */
     public static Set<Integer> tabletIds() {
@@ -120,14 +114,6 @@ public final class Teleports {
      */
     public static TeleportMeans bySwap(Destination destination) {
         return BY_SWAP.get(destination);
-    }
-
-    private static Map<Destination, TeleportMeans> bySwap() {
-        Map<Destination, TeleportMeans> swaps = new EnumMap<>(Destination.class);
-        MEANS.forEach((place, list) -> list.stream()
-                .filter(means -> means.isSpell() && means.getSpellbook() != SPELLBOOK_SWAP.getSpellbook()).findFirst()
-                .ifPresent(means -> swaps.put(place, TeleportMeans.afterSwap(SPELLBOOK_SWAP, means))));
-        return Collections.unmodifiableMap(swaps);
     }
 
     /**

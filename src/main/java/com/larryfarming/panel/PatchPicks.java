@@ -90,7 +90,7 @@ final class PatchPicks extends JPanel
 		// A pick above the player's level plants once they reach it, so it keeps its colour.
 		if (on && picked.isLocked())
 		{
-			square.showLevel();
+			square.setLevelShown(true);
 		}
 		if (icons != null && patch.isComposting())
 		{
@@ -159,7 +159,6 @@ final class PatchPicks extends JPanel
 		row.add(lead);
 		row.add(Box.createHorizontalStrut(ItemSquare.GAP * 2));
 		row.add(rest);
-		row.setMaximumSize(new Dimension(Short.MAX_VALUE, ItemSquare.SIZE + ItemSquare.GAP));
 		return row;
 	}
 }

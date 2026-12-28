@@ -11,6 +11,8 @@ public final class LarryVersion
 {
 	/** The version as drawn: "v" and the Hub's version, or "dev". */
 	public static final String SHOWN = shown(hubVersion());
+	/** The plugin's name and version on one line. */
+	static final String NAMED = "Larry: Farming Runs " + SHOWN;
 
 	private LarryVersion()
 	{

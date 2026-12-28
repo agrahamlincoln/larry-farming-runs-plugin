@@ -39,24 +39,24 @@ public final class FarmingAdviceBuilder {
             // The caller's clock overrides the inputs' clock, so one second is in play. Inputs
             // built without a clock would otherwise never say what any stop was for.
             FarmingInputs given = (inputs != null ? inputs : FarmingInputs.none()).withNowEpochSec(nowEpochSec).seeing(state);
-            FarmingAdvice advice = advise(state, given, nowEpochSec);
+            FarmingAdvice advice = advise(state, given);
             // The bins are first judged on all the ash, before the trip's Fertile Soil casts are
             // counted. When the two together want more than the player owns, the casts keep their
             // ash and the trip is planned again with the bins sharing the rest. Each build decides
             // this from scratch, so the plan never swings between the two answers.
             int fertileAsh = advice != null ? advice.getFertileAsh() : 0;
             if (CompostBins.outrunTheAsh(given, state, fertileAsh)) {
-                return advise(state, given.withFertileAsh(fertileAsh).seeing(state), nowEpochSec);
+                return advise(state, given.withFertileAsh(fertileAsh).seeing(state));
             }
             return advice;
         });
     }
 
     /** The advice for these inputs, already seen for this player. */
-    private static FarmingAdvice advise(PlayerState state, FarmingInputs given, long nowEpochSec) {
+    private static FarmingAdvice advise(PlayerState state, FarmingInputs given) {
         Spellbook openBook = openBookOf(state);
         Map<RunId, Set<String>> reached = new EnumMap<>(RunId.class);
-        List<FarmingRunStatus> runs = RunScheduler.schedule(state, given, openBook, nowEpochSec, reached);
+        List<FarmingRunStatus> runs = RunScheduler.schedule(state, given, openBook, reached);
         // Both paths below read the contract's row from the runs list's verdict, so the trip
         // and the quiet-day run cannot disagree about the contract.
         // Seen again, so the copy judges its bins once rather than at every reader.
@@ -82,7 +82,7 @@ public final class FarmingAdviceBuilder {
                 .switchedOff(RunSettings.switchedOff(prefs)).runSettings(RunSettings.forRuns(prefs, state, given::patchAt, given.getCompost(),
                         given.quietPicks(state)))
                 .runFirst(RunSettings.runFirst(prefs)).waitForEveryPatch(RunSettings.waitForEveryPatch(prefs))
-                .travelGroups(RunSettings.travelGroups(prefs, state, given.getHouse())).longestRuns(RunSettings.longestRuns(prefs)).house(house)
+                .travelGroups(RunSettings.travelGroups(prefs, state, given.getHouse())).travelSliders(RunSettings.travelSliders(prefs)).house(house)
                 // Nothing the player uses reaches a ring, while the network itself is open to them.
                 .fairyRingBlocked(asked.evaluate(FarmingCatalogue.toAfairyRing(), state, Map.of()) == CapabilityState.LACK
                         && asked.resolve(Capability.FAIRY_RINGS, state).getState() != CapabilityState.LACK).build();
@@ -102,9 +102,6 @@ public final class FarmingAdviceBuilder {
         // the inputs and the book.
         Map<Spellbook, CapabilityResolver> resolvers = RunVariants.newResolverCache();
         RunVariants.Choice pick = variantFor(id, state, given, resolvers);
-        if (pick == null) {
-            return null;
-        }
         FarmingAdvice trip = walkTrip(List.of(pick), id.getDisplayName(), state, given, resolvers);
         return trip != null ? trip : adviseOn(pick.getRun(), state, given, pick.getPlanFor());
     }
@@ -128,20 +125,9 @@ public final class FarmingAdviceBuilder {
         }
         // A round of patches first: the contract and Hespori are single errands and make
         // a poor quiet-day walkthrough.
-        RunId fallback = null;
-        for (FarmingRunStatus run : runs) {
-            RunId id = RunId.valueOf(run.getRunId());
-            if (id == RunId.HERB || RunScheduler.waitsForTheLevel(id, prefs, state)) {
-                continue;
-            }
-            if (!ERRANDS.contains(id)) {
-                return id;
-            }
-            if (fallback == null) {
-                fallback = id;
-            }
-        }
-        return fallback != null ? fallback : herb;
+        List<RunId> others = runs.stream().map(run -> RunId.valueOf(run.getRunId()))
+                .filter(id -> id != RunId.HERB && !RunScheduler.waitsForTheLevel(id, prefs, state)).collect(Collectors.toList());
+        return others.stream().filter(id -> !ERRANDS.contains(id)).findFirst().orElse(others.isEmpty() ? herb : others.get(0));
     }
 
     /** The runs that are not a round of patches, which a quiet day walks only for want of one. */
@@ -156,15 +142,12 @@ public final class FarmingAdviceBuilder {
     }
 
     /**
-     * @param book the spellbook to plan the routes on, or null to follow the preview book
-     *             and then the open one. Callers that already chose a variant pass the
-     *             book it was chosen on, so the walkthrough and the runs list plan the
-     *             same run on the same book even before the player swaps.
+     * @param planFor the spellbook to plan the routes on: the one the variant was chosen on,
+     *                so the walkthrough and the runs list plan the same run on the same book
+     *                even before the player swaps.
      */
-    public static FarmingAdvice adviseOn(FarmingRun run, PlayerState state, FarmingInputs given, Spellbook book) {
+    public static FarmingAdvice adviseOn(FarmingRun run, PlayerState state, FarmingInputs given, Spellbook planFor) {
         FarmingInputs inputs = given.seeing(state);
-        Spellbook openBook = openBookOf(state);
-        Spellbook planFor = book != null ? book : inputs.getPreviewBook() != null ? inputs.getPreviewBook() : openBook;
         // Without the ledger every route resolves as though the day's limited teleports
         // were unspent.
         CapabilityResolver resolver = inputs.resolverOn(planFor);
@@ -201,7 +184,7 @@ public final class FarmingAdviceBuilder {
         // out of DUE, and a trip built on DUE alone would drop its woven-in stops
         // (Ortus Farm, the Monastery bushes) before the player reached them.
         List<RunVariants.Choice> due = runs.stream().filter(status -> RunStatus.DUE.name().equals(status.getStatus()) || status.isTripUnfinished())
-                .map(status -> variantFor(RunId.valueOf(status.getRunId()), state, inputs, resolvers)).filter(Objects::nonNull)
+                .map(status -> variantFor(RunId.valueOf(status.getRunId()), state, inputs, resolvers))
                 .collect(Collectors.toList());
         return due.isEmpty() ? null : walkTrip(due, "Farm run", state, inputs, resolvers);
     }
@@ -233,10 +216,10 @@ public final class FarmingAdviceBuilder {
         // Counted once and drawn down as the families take from it, so two families
         // drawing the rotation cannot each claim the same stack in full.
         SeedSelector.Stock rotationStock = SeedSelector.rotationStock(inputs.getPreferences(), state);
-        // The contract's named seed leaves the stock before anything draws, so no herb patch
-        // is offered it. Then the families that draw only filler (the contract's reserved
-        // guild patch) draw last: filler takes carried seeds first, and must not take the
-        // good seeds the player withdrew for the herb run.
+        // The contract's named seed, or the guild patch's pre-plant, leaves the stock before
+        // anything draws, so no herb patch is offered it. Then the families that draw only
+        // filler (the contract's reserved guild patch) draw last: filler takes carried seeds
+        // first, and must not take the good seeds the player withdrew for the herb run.
         boolean[] contractSeedTaken = new boolean[merged.size()];
         List<Integer> drawOrder = new ArrayList<>(merged.size());
         for (int i = 0; i < merged.size(); i++) {
@@ -336,6 +319,16 @@ public final class FarmingAdviceBuilder {
                 for (int index : visit) {
                     RunPlanner.stood(reached, tripPlans.get(index));
                 }
+                // The journey the row prints is the one the bag packs for. Each stop ranked its
+                // own way here, so without this the packing list would count whichever stop
+                // comes first, which may be a free route the row never shows. Each keeps its
+                // own route as the one walked, for the bank that route passes.
+                if (route != null) {
+                    StopPlan lead = StopRowWriter.leadOf(visit, tripPlans);
+                    tripPlans.set(tripPlans.indexOf(lead), route.withWalked(lead.getRoute()));
+                    RunPlanning.standAt(visit.stream().filter(index -> tripPlans.get(index).getStop() != lead.getStop()).collect(Collectors.toList()),
+                            tripPlans);
+                }
                 mayStandHere = false;
                 // Claimed from the route the row prints, which is the cast the player makes. A
                 // sibling's own route is not taken: it comes along on the lead's journey.
@@ -364,29 +357,28 @@ public final class FarmingAdviceBuilder {
         // skipped lead, such as an allotment beside a herb patch with no seed, sends nobody to
         // its farm (StopRowWriter.isJourney), so the bag packs no teleport, seed or compost
         // for it.
+        List<Integer> walk = made.stream().flatMap(List::stream).collect(Collectors.toList());
         List<StopPlan> plans = new ArrayList<>(tripPlans.size());
-        for (StopPlan plan : tripPlans) {
-            plans.add(plan.isVisit() ? StopPlan.skip(plan.getStop(), "", FarmingSkipReason.NOT_WORTH_TRIP, plan.getReadyAtEpochSec()) : plan);
-        }
-        for (List<Integer> visit : made) {
-            for (int index : visit) {
-                plans.set(index, tripPlans.get(index));
-            }
+        for (int index = 0; index < tripPlans.size(); index++) {
+            StopPlan plan = tripPlans.get(index);
+            plans.add(plan.isVisit() && !walk.contains(index) ? StopPlan.skip(plan.getStop(), "",
+                    FarmingSkipReason.NOT_WORTH_TRIP, plan.getReadyAtEpochSec()) : plan);
         }
         // One answer for the loadout and the bag simulation. The packing list names the
         // basket either way.
         CarryPlanner.BasketPlace basket = CarryPlanner.basketPlace(plans, cropFor, state, inputs);
         // The packing list first, in the order the stops are walked: the purse picks the trip's
         // runes as it pays, and the bank rows name the same ones.
-        List<Integer> walk = made.stream().flatMap(List::stream).collect(Collectors.toList());
         RunePurse purse = new RunePurse(state, resolver.runesToFetch());
         List<StopPlan> walked = StopPlan.pick(plans, walk);
         List<List<Crop>> walkedCrops = StopPlan.pick(cropFor, walk);
         List<Protection.AtStop> payments = Protection.over(walked, walkedCrops, inputs, state);
         List<FarmingCarryItem> carry = CarryPlanner.plan(walked, walkedCrops, state, resolver, inputs, purse);
         List<InventorySim.Demand> demands = InventoryDemands.forTrip(made, plans, cropFor, payments, inputs, state, resolver, purse);
-        InventorySim.Plan bag = InventorySim.plan(demands,
-                InventoryDemands.fixturesFor(state, resolver, walked, payments, inputs, basket == CarryPlanner.BasketPlace.BAG));
+        Set<InventorySim.Fixture> along = InventoryDemands.fixturesFor(state, resolver, walked, payments, inputs,
+                basket == CarryPlanner.BasketPlace.BAG);
+        InventorySim.Plan bag = InventorySim.plan(demands, along, 0);
+        WithdrawalPlanner.Trip toPack = new WithdrawalPlanner.Trip(made, plans, cropFor, state, resolver, inputs, purse);
         // Whether a visited stop teleports by the Explorer's ring. The planner offers such a rung
         // only while the ring has a teleport left today, so this also says one is left.
         boolean byExplorersRing = plans.stream().filter(StopPlan::isVisit).flatMap(plan -> plan.getNeeds().stream())
@@ -400,19 +392,32 @@ public final class FarmingAdviceBuilder {
         // tiles, but is no bank ahead: for the bank the next stop's route was walked to, at
         // whatever distance, else the stop's own, else the own bank of the farm the player
         // stands at.
+        //
+        // With no bank ahead, the bag is the one the player left with and no bank is on
+        // hand, so what it lacks for a later stop waits for the last bank before that stop,
+        // and the trip is cut there.
+        int fetchBy = 0;
         Bank near = bag.getFirstBank();
-        if (underway && near == null && !made.isEmpty()) {
-            Integer region = state == null ? null : state.getRegionId();
-            near = Arrays.stream(Bank.values()).filter(bank -> bank.tiles().stream()
-                    .anyMatch(tile -> Objects.equals(tile.getRegionID(), region))).findFirst().orElse(null);
-            bag = new InventorySim.Plan(bag.getLegs(), near);
+        Integer region = state.getRegionId();
+        // The bank the player stands at, unless the bank on the way in is here too.
+        // A farm that shares its region with a bank is not that bank: the Stronghold's fruit
+        // tree is a long walk from the bank south of it.
+        Bank atHand = made.isEmpty() || FarmingCatalogue.regionsAt(demands.get(0).getAt()).contains(region) ? null
+                : Arrays.stream(Bank.values()).filter(bank -> bank.isIn(region)).findFirst().orElse(null);
+        if (underway && !made.isEmpty() && (near == null || atHand != null && !near.isIn(region))) {
+            near = atHand;
+            if (near == null) {
+                fetchBy = toPack.fetchBy();
+                bag = InventorySim.plan(demands, along, fetchBy);
+            } else {
+                bag = new InventorySim.Plan(bag.getLegs(), near);
+            }
             near = Stream.concat(Stream.of(near, demands.get(0).getBankPlace(), demands.get(0).getAt().getBankPlace()),
                             Arrays.stream(Arrival.values()).filter(at -> region != null && FarmingCatalogue.regionsAt(at).contains(region))
                                     .map(Arrival::getBankPlace))
                     .filter(Objects::nonNull).findFirst().orElse(null);
         }
-        WithdrawalPlanner.Withdrawals withdrawals = WithdrawalPlanner.forBankStops(bag, made,
-                plans, cropFor, state, resolver, inputs, underway, purse);
+        WithdrawalPlanner.Withdrawals withdrawals = WithdrawalPlanner.forBankStops(bag, toPack, underway, fetchBy);
         int fertileAsh = FertileSoil.inUse(inputs.getPreferences(), state, resolver.getBook())
                 ? FertileSoil.castsFor(walked, walkedCrops, payments) * FertileSoil.ASH_PER_CAST : 0;
         // The rows get their card notes: the tools to leave with the leprechaun at the last
@@ -505,6 +510,9 @@ public final class FarmingAdviceBuilder {
      * whenever the player packs there. A guild herb patch planted alone just before another
      * run starts reads the same, which no clock can tell apart.
      *
+     * <p>A Hespori seed going in does not count. The fight takes food and no farming kit, and
+     * the player banks straight after it, so the trip is still to pack for.
+     *
      * @param arrivals the arrivals that drew a row, as indices into {@code plans}
      * @param runFor the family each plan belongs to, index for index with {@code plans}
      */
@@ -519,7 +527,7 @@ public final class FarmingAdviceBuilder {
         // takes its row along.
         return arrivals.stream().flatMap(List::stream)
                 .anyMatch(index -> stillVisiting.contains(runFor.get(index)) && grewThisTrip(plans.get(index), inputs))
-                || (!stillVisiting.isEmpty() && ERRANDS.stream().flatMap(id -> FarmingCatalogue.runsById().get(id).stream())
+                || (!stillVisiting.isEmpty() && ERRANDS.stream().filter(id -> id != RunId.HESPORI).flatMap(id -> FarmingCatalogue.runsById().get(id).stream())
                         .flatMap(run -> run.getStops().stream()).flatMap(stop -> stop.getPatches().stream()).map(inputs::patchAt)
                         .anyMatch(seen -> seen != null && RunScheduler.seenThisTrip(seen.getPlantedAtEpochSec(), inputs.getNowEpochSec())));
     }
@@ -636,10 +644,7 @@ public final class FarmingAdviceBuilder {
      */
     static RunVariants.Choice variantFor(RunId id, PlayerState state,
             FarmingInputs inputs, Map<Spellbook, CapabilityResolver> resolvers) {
-        List<FarmingRun> variants = FarmingCatalogue.runsById().getOrDefault(id, List.of());
-        if (variants.isEmpty()) {
-            return null;
-        }
+        List<FarmingRun> variants = FarmingCatalogue.runsById().get(id);
         Spellbook preview = inputs.getPreviewBook();
         if (preview != null) {
             for (FarmingRun run : variants) {
@@ -709,20 +714,13 @@ public final class FarmingAdviceBuilder {
      */
     private static String respawnAction(FarmingRun run, PlayerState state, CapabilityResolver resolver) {
         String wanted = run.getRespawnTown();
-        if (wanted == null || wanted.isEmpty()) {
-            return "";
-        }
-        // Respawn Teleport (Arceuus, 34 Magic) is the only thing a respawn point helps.
-        if (resolver.resolve(Capability.RESPAWN_TELEPORT, state).getState() == CapabilityState.LACK) {
-            return "";
-        }
         String selected = CapabilitySources.selectedRespawnTown(state);
-        if (selected == null || selected.equals(wanted)) {
-            return "";
-        }
-        // Suggest only on a definite yes; UNKNOWN (including a town with no unlock rule)
+        // Respawn Teleport (Arceuus, 34 Magic) is the only thing a respawn point helps. A town
+        // is suggested only on a definite yes; UNKNOWN (including a town with no unlock rule)
         // stays silent.
-        if (CapabilitySources.canSelectRespawn(wanted, state) != CapabilityState.HAVE) {
+        if (wanted == null || selected == null || selected.equals(wanted)
+                || resolver.resolve(Capability.RESPAWN_TELEPORT, state).getState() == CapabilityState.LACK
+                || CapabilitySources.canSelectRespawn(wanted, state) != CapabilityState.HAVE) {
             return "";
         }
         return "Set your respawn point to " + wanted + " to shorten this run. It is " + selected + " now.";

@@ -94,7 +94,7 @@ public class StateEngine {
         });
         playerState.setInventory(inventory);
         EventApplier.applyEquipmentChanged(playerState, equipment);
-        afterEvent();
+        triggerResolve();
     }
 
     /**
@@ -114,7 +114,7 @@ public class StateEngine {
     private void change(Runnable apply) {
         if (playerState == null) return;
         apply.run();
-        afterEvent();
+        triggerResolve();
     }
 
     public void onInventoryChanged(List<ItemStack> items) {
@@ -212,7 +212,7 @@ public class StateEngine {
         if (listener != null) {
             listener.varbitChanged(varbitId, value);
         }
-        afterEvent();
+        triggerResolve();
     }
 
     /** A varp the planner reads whole, such as a teleport cooldown's last use. */
@@ -245,11 +245,12 @@ public class StateEngine {
     // ---------------------------------------------------------------
 
     /**
-     * Mark the state changed after a bulk write straight into the player state, such as the
-     * login varbit scan.
+     * Mark the state changed, by an event or by a bulk write straight into the player state,
+     * such as the login varbit scan.
      */
     public void triggerResolve() {
-        afterEvent();
+        persistence.markDirty();
+        dirty = true;
     }
 
     /**
@@ -281,11 +282,6 @@ public class StateEngine {
         if (playerState != null) {
             persistence.saveFarmingTrip(farmingTracker.getTripStartEpochSec(), farmingTracker.getTripLastEpochSec());
         }
-    }
-
-    private void afterEvent() {
-        persistence.markDirty();
-        dirty = true;
     }
 
     private void announce() {

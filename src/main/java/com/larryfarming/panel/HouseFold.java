@@ -28,7 +28,6 @@ class HouseFold extends Fold
 	{
 		super("Your house");
 		this.send = send;
-		setVisible(false);
 	}
 
 	/** Draws the fold's rows from the advice. Hidden for advice without them. */
@@ -41,7 +40,8 @@ class HouseFold extends Fold
 			return;
 		}
 		// The header is set in place: a one-line label cannot flicker.
-		setHeader(suffix(house.getSight()), PanelColors.HEADER);
+		setHeader(house.getSight() == FarmingHouse.Sight.NOT_SEEN ? ": not seen yet"
+			: house.getSight() == FarmingHouse.Sight.NEXUS_NOT_SEEN ? ": Nexus not opened yet" : "", PanelColors.HEADER);
 		if (!guard.shouldRebuild(house.getGroups()))
 		{
 			return;
@@ -50,18 +50,5 @@ class HouseFold extends Fold
 		content().add(SiteList.inGroups(house.getGroups(), send));
 		content().revalidate();
 		content().repaint();
-	}
-
-	private static String suffix(FarmingHouse.Sight sight)
-	{
-		switch (sight)
-		{
-			case NOT_SEEN:
-				return ": not seen yet";
-			case NEXUS_NOT_SEEN:
-				return ": Nexus not opened yet";
-			default:
-				return "";
-		}
 	}
 }

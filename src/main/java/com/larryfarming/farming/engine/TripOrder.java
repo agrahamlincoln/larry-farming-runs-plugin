@@ -30,32 +30,21 @@ final class TripOrder {
      * <p>Order only. Seeds are settled against the catalogue's order before this runs.
      */
     static List<Integer> inTripOrder(List<StopPlan> plans) {
-        // Decided up front because the match looks both ways: an extra written last can
-        // belong early.
-        boolean[] movesToItsPatch = new boolean[plans.size()];
-        for (int i = 0; i < plans.size(); i++) {
-            // Whether the run proper already goes to this arrival, so an extra there rides along.
-            Arrival arrival = arrivalOf(plans.get(i));
-            movesToItsPatch[i] = plans.get(i).getStop().isOptional()
-                    && plans.stream().anyMatch(plan -> !plan.getStop().isOptional() && arrivalOf(plan) == arrival);
-        }
-
         List<Integer> ordered = new ArrayList<>(plans.size());
-        boolean[] placed = new boolean[plans.size()];
         for (int i = 0; i < plans.size(); i++) {
-            if (movesToItsPatch[i]) {
-                continue;
-            }
-            ordered.add(i);
-            if (plans.get(i).getStop().isOptional()) {
-                continue;
-            }
             Arrival arrival = arrivalOf(plans.get(i));
-            for (int extra = 0; extra < plans.size(); extra++) {
-                if (movesToItsPatch[extra] && !placed[extra] && arrivalOf(plans.get(extra)) == arrival) {
-                    ordered.add(extra);
-                    placed[extra] = true;
+            if (!plans.get(i).getStop().isOptional()) {
+                ordered.add(i);
+                // Every extra here rides along, wherever the list wrote it: one written last
+                // can belong early.
+                for (int extra = 0; extra < plans.size(); extra++) {
+                    if (plans.get(extra).getStop().isOptional() && arrivalOf(plans.get(extra)) == arrival && !ordered.contains(extra)) {
+                        ordered.add(extra);
+                    }
                 }
+            } else if (plans.stream().noneMatch(plan -> !plan.getStop().isOptional() && arrivalOf(plan) == arrival)) {
+                // The run proper never goes to this arrival, so the extra keeps its place.
+                ordered.add(i);
             }
         }
         return ordered;

@@ -15,7 +15,7 @@ final class Eye extends Mark
 
 	private static final Stroke STROKE = new BasicStroke(1.2f);
 
-	/** The lids, two arcs meeting at the corners, drawn once and translated to each place. */
+	/** The lids, two arcs meeting at the corners, drawn once and shared by every eye. */
 	private static final Path2D LIDS = lids();
 
 	/**
@@ -36,16 +36,12 @@ final class Eye extends Mark
 		return lids;
 	}
 
-	/** Draws the eye with its bounding box's top-left corner at x, y. */
 	@Override
-	void drawAt(Graphics2D g, int x, int y, Color colour)
+	void draw(Graphics2D g)
 	{
 		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-		g.setColor(colour);
 		g.setStroke(STROKE);
-		g.translate(x, y);
 		g.draw(LIDS);
 		g.fillOval(3, 1, 5, 5);
-		g.translate(-x, -y);
 	}
 }

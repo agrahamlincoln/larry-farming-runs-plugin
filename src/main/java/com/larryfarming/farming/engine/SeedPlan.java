@@ -20,8 +20,8 @@ public class SeedPlan {
     SeedAllocation bad;
 
     /**
-     * What the trip is actually going to put in the ground, one entry per crop with the
-     * patches taking it.
+     * What the trip is actually going to put in the ground, each crop with the count of
+     * patches taking it, in the order the trip first meets them.
      *
      * <p>The allocation records the seeds a run was <em>dealt</em>, and a dealt seed can be
      * declined:
@@ -34,7 +34,7 @@ public class SeedPlan {
      *
      * @param cropFor what each stop is planting, index-aligned with {@code plans}
      */
-    public static List<SeedAllocation.Tally> goingInTheGround(List<StopPlan> plans, List<List<Crop>> cropFor) {
+    public static Map<Crop, Integer> goingInTheGround(List<StopPlan> plans, List<List<Crop>> cropFor) {
         Map<Crop, Integer> perCrop = new LinkedHashMap<>();
         for (int index = 0; index < plans.size(); index++) {
             StopPlan plan = plans.get(index);
@@ -45,10 +45,6 @@ public class SeedPlan {
                 perCrop.merge(crop, 1, Integer::sum);
             }
         }
-        List<SeedAllocation.Tally> tallies = new ArrayList<>(perCrop.size());
-        for (Map.Entry<Crop, Integer> wanted : perCrop.entrySet()) {
-            tallies.add(new SeedAllocation.Tally(wanted.getKey(), wanted.getValue()));
-        }
-        return tallies;
+        return perCrop;
     }
 }

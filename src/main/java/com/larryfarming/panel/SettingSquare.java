@@ -3,8 +3,9 @@ package com.larryfarming.panel;
 import java.awt.*;
 import javax.swing.*;
 import javax.swing.border.Border;
+import lombok.Getter;
+import lombok.Setter;
 import net.runelite.client.ui.ColorScheme;
-import net.runelite.client.ui.FontManager;
 
 /**
  * One clickable square in a farming setting grid: a crop or item to switch on or off.
@@ -30,7 +31,7 @@ class SettingSquare extends JPanel
 
 	private static final Color COLOR_TAG = Color.WHITE;
 	private static final Color COLOR_LEVEL = PanelColors.LEVEL;
-	private static final Color COLOR_LOCK = ColorScheme.LIGHT_GRAY_COLOR;
+	private static final Icon LOCK = new Padlock(ColorScheme.LIGHT_GRAY_COLOR, 0, 0);
 	private static final Color COLOR_LOCK_BACK = new Color(0, 0, 0, 160);
 
 	/** The unmarked square: no outline, but the same footprint as the outlined one. */
@@ -44,12 +45,18 @@ class SettingSquare extends JPanel
 	private final String level;
 	private final boolean locked;
 	private final boolean missing;
+	@Getter
 	private boolean on;
 	/** Whether a locked square that is on still shows the outline; see {@link #outlineWhileLocked}. */
 	private boolean lockedOutline;
-	/** Whether an unlocked square shows its level in the corner; see {@link #showLevel}. */
+	/**
+	 * Whether an unlocked square shows its level in the corner, as a locked one does: a pick
+	 * that plants once the player reaches the level, which is not impossible.
+	 */
+	@Setter
 	private boolean levelShown;
 	/** A small icon in the bottom-right corner at full strength, or null for none. */
+	@Setter
 	private ImageIcon badge;
 
 	/**
@@ -65,22 +72,12 @@ class SettingSquare extends JPanel
 		this.locked = locked;
 		this.on = on;
 		this.missing = missing;
-		// Transparent so the InventoryBackdrop slot colour shows through.
-		setOpaque(false);
-		setFont(FontManager.getRunescapeSmallFont());
-		Dimension size = new Dimension(ItemSquare.SIZE, ItemSquare.SIZE);
-		setPreferredSize(size);
-		setMinimumSize(size);
+		ItemSquare.shape(this);
 		setBorder(isOutlined() ? ON_BORDER : PLAIN_BORDER);
 		if (!locked)
 		{
 			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		}
-	}
-
-	boolean isOn()
-	{
-		return on;
 	}
 
 	/** Whether the sprite is drawn drained of colour: locked, or not owned. */
@@ -111,30 +108,11 @@ class SettingSquare extends JPanel
 		setBorder(isOutlined() ? ON_BORDER : PLAIN_BORDER);
 	}
 
-	/**
-	 * Shows the level in the corner, as a locked square does, on a square drawn at full
-	 * colour: a pick that plants once the player reaches the level, which is not impossible.
-	 */
-	void showLevel()
-	{
-		levelShown = true;
-		repaint();
-	}
-
-	void setBadge(ImageIcon badge)
-	{
-		this.badge = badge;
-		repaint();
-	}
-
 	void setOn(boolean on)
 	{
-		if (this.on != on)
-		{
-			this.on = on;
-			setBorder(isOutlined() ? ON_BORDER : PLAIN_BORDER);
-			repaint();
-		}
+		this.on = on;
+		setBorder(isOutlined() ? ON_BORDER : PLAIN_BORDER);
+		repaint();
 	}
 
 	@Override
@@ -164,7 +142,11 @@ class SettingSquare extends JPanel
 			}
 			if (locked)
 			{
-				drawLock(g2, getWidth() - 12, 3);
+				// The padlock on a dark backing, so it reads over any sprite.
+				g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+				g2.setColor(COLOR_LOCK_BACK);
+				g2.fillRoundRect(getWidth() - 13, 6, 10, 9, 2, 2);
+				LOCK.paintIcon(this, g2, getWidth() - 12, 3);
 			}
 			else if (tag != null && !tag.isEmpty())
 			{
@@ -184,14 +166,5 @@ class SettingSquare extends JPanel
 		{
 			g2.dispose();
 		}
-	}
-
-	/** The padlock on a dark backing, so it reads over any sprite. */
-	private static void drawLock(Graphics2D g, int x, int y)
-	{
-		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-		g.setColor(COLOR_LOCK_BACK);
-		g.fillRoundRect(x - 1, y + 3, 10, 9, 2, 2);
-		Padlock.draw(g, x, y, COLOR_LOCK);
 	}
 }

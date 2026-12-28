@@ -60,6 +60,8 @@ public class StatePersistence {
         }
         try {
             JsonObject tree = gson.fromJson(json, JsonObject.class);
+            // Gson would write a saved null over the field's own empty value.
+            tree.entrySet().removeIf(field -> field.getValue().isJsonNull());
             JsonElement held = tree.remove(KEY_BANK_HELD);
             if (held != null && held.isJsonArray()) {
                 // The saved id, quantity pairs as the stacks PlayerState reads, unnamed.

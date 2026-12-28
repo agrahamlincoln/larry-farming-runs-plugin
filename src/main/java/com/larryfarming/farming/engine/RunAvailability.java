@@ -1,7 +1,6 @@
 package com.larryfarming.farming.engine;
 
 import com.larryfarming.engine.ItemCounts;
-import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.farming.catalogue.CropData;
 import com.larryfarming.farming.detection.CapabilityState;
 import com.larryfarming.farming.detection.DiaryTiers;
@@ -67,11 +66,8 @@ public final class RunAvailability {
                 || written.isBoostable() || written.getRecommendedFromLevel() != 0) {
             return written;
         }
-        int cheapest = Integer.MAX_VALUE;
-        for (Crop crop : SeedSelector.plantingLadder(prefs, run.getSeedPatchType())) {
-            cheapest = Math.min(cheapest, CropData.forCrop(crop).getFarmingLevel());
-        }
-        return cheapest == Integer.MAX_VALUE ? written : UnlockGate.skill(Skill.FARMING, cheapest);
+        return SeedSelector.plantingLadder(prefs, run.getSeedPatchType()).stream().map(crop -> CropData.forCrop(crop).getFarmingLevel())
+                .min(Comparator.naturalOrder()).map(cheapest -> UnlockGate.skill(Skill.FARMING, cheapest)).orElse(written);
     }
 
     /**

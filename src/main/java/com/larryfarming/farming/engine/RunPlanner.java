@@ -8,6 +8,7 @@ import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import com.larryfarming.snapshot.FarmingSkipReason;
 import java.util.*;
+import java.util.stream.Collectors;
 import lombok.Value;
 
 /**
@@ -285,19 +286,17 @@ public final class RunPlanner {
 
     /**
      * The ladder as this player, starting from {@code start}, climbs it: each rung ranked by
-     * its whole walk for this account ({@link RungOrder}), less every rung walking further
-     * than the player allows. A rung with no walk figure stays.
+     * its whole walk and ticks for this account ({@link RungOrder}), with the margin the
+     * player asks a spent teleport to save, less every rung walking further than the player
+     * allows. A rung with no walk figure stays.
      *
      * <p>A rung waiting for a start ({@link TravelOption#isStartOnly()}) stays on only when
-     * this start grants it, and then counts the start's walk in place of its approach. With no
-     * start and no approach, every figure is the catalogue's own, so ranking keeps the
-     * catalogue's order and only drops the rungs past the limit.
+     * this start grants it, and then counts the start's walk in place of its approach.
      *
-     * <p>The catalogue has already ranked every rung whose walk is the same for everyone. A
-     * rung asking for an approach ({@link FarmingCatalogue#approaches()}) adds the walk of the
-     * way in this player takes, the one the bag packs for, and costs the dearer of the two. So
-     * whether a fairy ring rung ranks above a teleport depends on whether the player reaches a
-     * ring by a house ring or by a Salve graveyard tablet.
+     * <p>A rung asking for an approach ({@link FarmingCatalogue#approaches()}) adds the walk
+     * and ticks of the way in this player takes, the one the bag packs for, and costs the
+     * dearer of the two. So whether a fairy ring rung ranks above a teleport depends on
+     * whether the player reaches a ring by a house ring or by a Salve graveyard tablet.
      *
      * <p>A rung whose every way in is a definite no has no total, so it keeps its place
      * among the rest: it cannot be taken.
@@ -313,6 +312,7 @@ public final class RunPlanner {
                 continue;
             }
             int walk = rung.getWalk();
+            int ticks = rung.getTicks();
             TravelOption.Cost cost = rung.getCost();
             for (Approach approach : FarmingCatalogue.approaches()) {
                 if (!rung.hasWalkFigure() || !rung.getRequires().contains(approach.getWay())) {
@@ -324,18 +324,19 @@ public final class RunPlanner {
                     break;
                 }
                 walk += leg.getWalk();
+                ticks += leg.getTicks();
                 cost = RungOrder.dearer(cost, leg.getCost());
             }
             if (!rung.hasWalkFigure() || walk == TravelOption.UNMEASURED || walk <= asked.getLongestWalk()) {
                 kept.add(rung);
-                walks.add(walk);
+                walks.add(rung.hasWalkFigure() && walk != TravelOption.UNMEASURED ? walk + 2 * ticks : walk);
                 costs.add(cost);
             }
         }
         if (kept.size() < 2) {
             return kept;
         }
-        return RungOrder.rank(kept, walks::get, costs::get);
+        return RungOrder.rank(kept, walks::get, costs::get, asked.getSpendMargin());
     }
 
     /** The resolver every stop is asked with, before position is withheld. */
@@ -473,13 +474,8 @@ public final class RunPlanner {
      */
     static CapabilityState withAwayToAring(RunStop stop, PlayerState state, CapabilityResolver asked) {
         Requirement approach = FarmingCatalogue.toAfairyRing();
-        List<CapabilityState> rungs = new ArrayList<>();
-        for (TravelOption option : stop.getTravel()) {
-            if (!option.isCertainOnly() && option.getRequires().contains(approach)) {
-                rungs.add(asked.evaluateGranting(option.getRequires(), approach, state, Collections.emptyMap()));
-            }
-        }
-        return CapabilityState.any(rungs);
+        return CapabilityState.any(stop.getTravel().stream().filter(option -> !option.isCertainOnly() && option.getRequires().contains(approach))
+                .map(option -> asked.evaluateGranting(option.getRequires(), approach, state, Collections.emptyMap())).collect(Collectors.toList()));
     }
 
     /**

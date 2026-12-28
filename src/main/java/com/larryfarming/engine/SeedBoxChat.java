@@ -35,14 +35,10 @@ public final class SeedBoxChat
 	 *
 	 * <p>Digits are bounded to nine so a malformed line cannot overflow the parse.
 	 */
-	private static final Pattern SEED_BOX_STORED = Pattern.compile("^Stored " + COUNT + " x (.+?) in your seed box\\.?$",
-			Pattern.CASE_INSENSITIVE);
-	private static final Pattern SEED_BOX_EMPTIED = Pattern.compile("^Emptied " + COUNT + " x (.+?) to your inventory\\.?$",
-			Pattern.CASE_INSENSITIVE);
-	private static final Pattern SEED_BOX_TAKEN_ONE = Pattern.compile("^An? (.+?) was taken from your seed box\\.?$",
-			Pattern.CASE_INSENSITIVE);
-	private static final Pattern SEED_BOX_TAKEN_MANY = Pattern.compile("^" + COUNT + " (.+?) were taken from your seed box\\.?$",
-			Pattern.CASE_INSENSITIVE);
+	private static final Pattern SEED_BOX_STORED = line("Stored " + COUNT + " x (.+?) in your seed box\\.?");
+	private static final Pattern SEED_BOX_EMPTIED = line("Emptied " + COUNT + " x (.+?) to your inventory\\.?");
+	private static final Pattern SEED_BOX_TAKEN_ONE = line("An? (.+?) was taken from your seed box\\.?");
+	private static final Pattern SEED_BOX_TAKEN_MANY = line(COUNT + " (.+?) were taken from your seed box\\.?");
 
 	/**
 	 * The box saying it holds nothing: answering Check empty, or emptied into the bank.
@@ -58,7 +54,7 @@ public final class SeedBoxChat
 	 * <p>The pattern accepts both "the" and "your"; nothing else in the game says "seed box
 	 * is empty".
 	 */
-	private static final Pattern SEED_BOX_EMPTY = Pattern.compile("^(?:the|your) seed box is (?:now |already )?empty\\.?$", Pattern.CASE_INSENSITIVE);
+	private static final Pattern SEED_BOX_EMPTY = line("(?:the|your) seed box is (?:now |already )?empty\\.?");
 
 	/**
 	 * The box answering Check with something in it: a header, then one line per seed.
@@ -73,7 +69,7 @@ public final class SeedBoxChat
 	 * <p>Each line arrives as its own message, so reading the listing needs state across
 	 * messages. {@code SeedBoxListing} holds that state.
 	 */
-	private static final Pattern SEED_BOX_CONTENTS_HEADER = Pattern.compile("^(?:the|your) seed box contains:?$", Pattern.CASE_INSENSITIVE);
+	private static final Pattern SEED_BOX_CONTENTS_HEADER = line("(?:the|your) seed box contains:?");
 
 	/**
 	 * One line of a listing: a count, the separator, and the seed's name.
@@ -81,10 +77,16 @@ public final class SeedBoxChat
 	 * <p>Only valid in the lines following a header. The game prints "1 x Harralander seed."
 	 * in many places unrelated to a seed box. See {@link #parseSeedBoxContentsEntry}.
 	 */
-	private static final Pattern SEED_BOX_CONTENTS_ENTRY = Pattern.compile("^" + COUNT + " x (.+?)\\.?$", Pattern.CASE_INSENSITIVE);
+	private static final Pattern SEED_BOX_CONTENTS_ENTRY = line(COUNT + " x (.+?)\\.?");
 
 	private SeedBoxChat()
 	{
+	}
+
+	/** A wording in any case. It must match the whole message. */
+	private static Pattern line(String wording)
+	{
+		return Pattern.compile(wording, Pattern.CASE_INSENSITIVE);
 	}
 
 	/**
@@ -129,11 +131,6 @@ public final class SeedBoxChat
 	 */
 	public static Optional<SeedBoxMove> parseSeedBoxMove(String message)
 	{
-		if (message == null)
-		{
-			return Optional.empty();
-		}
-
 		return match(SEED_BOX_STORED, message, 1)
 				.or(() -> match(SEED_BOX_EMPTIED, message, -1))
 				.or(() -> match(SEED_BOX_TAKEN_ONE, message, -1))
@@ -146,7 +143,7 @@ public final class SeedBoxChat
 	 */
 	private static Optional<SeedBoxMove> match(Pattern pattern, String message, int sign)
 	{
-		Matcher matcher = pattern.matcher(message);
+		Matcher matcher = pattern.matcher(message == null ? "" : message);
 		if (!matcher.matches())
 		{
 			return Optional.empty();
@@ -183,10 +180,6 @@ public final class SeedBoxChat
 	 */
 	public static Optional<SeedBoxMove> parseSeedBoxContentsEntry(String message)
 	{
-		if (message == null)
-		{
-			return Optional.empty();
-		}
 		return match(SEED_BOX_CONTENTS_ENTRY, message, 1);
 	}
 }

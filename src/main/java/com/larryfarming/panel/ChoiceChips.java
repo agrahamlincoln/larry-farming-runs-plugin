@@ -69,8 +69,7 @@ class ChoiceChips extends JPanel
 			int width = chip.getPreferredSize().width;
 			chip.setPreferredSize(new Dimension(width, CHIP_HEIGHT));
 			chip.addActionListener(e -> pick(option.getValue()));
-			GridBagConstraints c = new GridBagConstraints();
-			c.gridx = i;
+			GridBagConstraints c = PanelText.cell(i, 0, GridBagConstraints.CENTER);
 			c.weightx = width;
 			c.fill = GridBagConstraints.HORIZONTAL;
 			c.insets = new Insets(0, i == 0 ? 0 : GAP, 0, 0);
@@ -87,10 +86,7 @@ class ChoiceChips extends JPanel
 			return;
 		}
 		select(value);
-		if (key != null)
-		{
-			send.accept(key, value);
-		}
+		send.accept(key, value);
 	}
 
 	private void select(String value)

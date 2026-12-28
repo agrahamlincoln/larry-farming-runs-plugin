@@ -71,10 +71,9 @@ public final class ArdougneFarmTeleportWatch {
      * at the patch, where an arrival would otherwise confirm itself at once.
      */
     public void clicked(int tick, int x, int y) {
-        if (atLanding(x, y)) {
-            return;
+        if (!atLanding(x, y)) {
+            armedAtTick = tick;
         }
-        armedAtTick = tick;
     }
 
     /**
@@ -82,18 +81,15 @@ public final class ArdougneFarmTeleportWatch {
      * True once per teleport, because the watch disarms as it answers.
      */
     public boolean arrived(int tick, int x, int y) {
-        if (armedAtTick == NOT_ARMED) {
+        if (!isArmed()) {
             return false;
         }
-        if (tick - armedAtTick > WINDOW_TICKS || tick < armedAtTick) {
-            armedAtTick = NOT_ARMED;
-            return false;
+        boolean expired = tick - armedAtTick > WINDOW_TICKS || tick < armedAtTick;
+        boolean landed = !expired && atLanding(x, y);
+        if (expired || landed) {
+            clear();
         }
-        if (!atLanding(x, y)) {
-            return false;
-        }
-        armedAtTick = NOT_ARMED;
-        return true;
+        return landed;
     }
 
     /** Whether a click is waiting to be confirmed, so a quiet tick can skip the rest. */

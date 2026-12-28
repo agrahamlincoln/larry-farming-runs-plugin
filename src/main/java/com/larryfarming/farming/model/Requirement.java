@@ -2,6 +2,7 @@ package com.larryfarming.farming.model;
 
 import java.util.*;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.*;
 
 /**
@@ -69,6 +70,7 @@ public class Requirement {
     boolean bySwap;
 
     /** Immutable; empty unless {@link #kind} is {@link Kind#ALL} or {@link Kind#ANY}. */
+    @With(AccessLevel.PRIVATE)
     List<Requirement> parts;
 
     /**
@@ -147,14 +149,8 @@ public class Requirement {
         if (parts.isEmpty()) {
             return this;
         }
-        List<Requirement> granted = new ArrayList<>(parts.size());
-        boolean changed = false;
-        for (Requirement each : parts) {
-            Requirement after = each.granting(part);
-            changed |= after != each;
-            granted.add(after);
-        }
-        return changed ? new Requirement(kind, capability, destination, patch, zone, bySwap, List.copyOf(granted)) : this;
+        List<Requirement> granted = parts.stream().map(each -> each.granting(part)).collect(Collectors.toUnmodifiableList());
+        return granted.equals(parts) ? this : withParts(granted);
     }
 
     /** Whether this expression, or any part of it, is exactly {@code other}. */

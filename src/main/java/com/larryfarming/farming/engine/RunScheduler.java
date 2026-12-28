@@ -44,6 +44,15 @@ public final class RunScheduler {
      */
     static final String HERB_PATCH_WORK = "guild herb patch: ";
 
+    static final String HAND_IN = "hand the contract to Guildmaster Jane";
+
+    /** How a contract verdict that puts the contract's seed in its patch opens, or ends. */
+    private static final String PLANT = "plant ";
+    private static final String AND_REPLANT = " and replant";
+    /** How the detail begins when the contract's crop is ready: the act that finishes it. */
+    private static final String HARVEST_YOUR = "harvest your ";
+    private static final String CHECK_YOUR = "check the health of your ";
+
     /** Everywhere a contracted crop could be growing. */
     private static final List<PatchRef> CONTRACT_PATCHES = FarmingCatalogue.contractPatches();
 
@@ -52,16 +61,14 @@ public final class RunScheduler {
      *
      * @param openBook which spellbook the player is on, deciding which variant of a run
      *                 that has two gets scheduled. Null follows neither.
+     * @param inputs carrying the current second, and already {@link FarmingInputs#seeing} the
+     *               state
      * @param reached filled with the labels of the patches each run's plan visits, and of those
      *                at sites the player switched off, so no goal offers to open a patch the
      *                runs already reach or the player does not want
      */
-    static List<FarmingRunStatus> schedule(PlayerState state, FarmingInputs inputs, Spellbook openBook, long nowEpochSec,
-            Map<RunId, Set<String>> reached) {
-        // The patch walk reads the clock from the inputs, so they carry this schedule's clock.
-        // The clock goes on before the inputs see the state, which judges against it.
-        FarmingInputs given = (inputs != null ? inputs : FarmingInputs.none()).withNowEpochSec(nowEpochSec)
-                .seeing(state);
+    static List<FarmingRunStatus> schedule(PlayerState state, FarmingInputs inputs, Spellbook openBook, Map<RunId, Set<String>> reached) {
+        FarmingPreferences prefs = inputs.getPreferences();
         // One resolver per book, cached across the schedule: a run written for another book
         // is measured on both, and building a resolver is the expensive half.
         Map<Spellbook, CapabilityResolver> resolvers = RunVariants.newResolverCache();
@@ -69,42 +76,39 @@ public final class RunScheduler {
         // One variant of each run. The herb run is in the catalogue once per spellbook, and
         // RunVariants picks between them on reachable patches.
         for (List<FarmingRun> variants : FarmingCatalogue.runsById().values()) {
-            RunVariants.Choice choice = RunVariants.best(variants, state, openBook, null, given, resolvers);
+            RunVariants.Choice choice = RunVariants.best(variants, state, openBook, null, inputs, resolvers);
             // A run with every crop switched off is one the player has said they do not do,
             // so it leaves the list.
-            if (PlantingGate.silencesWholeRun(choice.getRun(), given.getPreferences())) {
+            if (PlantingGate.silencesWholeRun(choice.getRun(), prefs)) {
                 continue;
             }
             // Scoring the variant already planned it, so reuse those plans, and the resolver
             // they were planned with.
-            CapabilityResolver resolver = resolvers.computeIfAbsent(choice.getPlanFor(), given::resolverOn);
+            CapabilityResolver resolver = resolvers.computeIfAbsent(choice.getPlanFor(), inputs::resolverOn);
             Set<String> visited = new HashSet<>();
             choice.getPlans().stream().filter(StopPlan::isVisit).forEach(plan -> plan.getStop().getPatches()
                     .forEach(patch -> visited.add(patch.getLabel())));
             for (RunStop stop : choice.getRun().getStops()) {
                 String site = FarmingCatalogue.siteKey(stop.primaryPatch());
-                if (site != null && !given.getPreferences().visits(site)) {
+                if (site != null && !prefs.visits(site)) {
                     stop.getPatches().forEach(patch -> visited.add(patch.getLabel()));
                 }
             }
             reached.put(choice.getRun().getId(), visited);
-            statuses.add(statusOf(choice.getRun(), state, given, choice.getPlans(), resolver, nowEpochSec));
+            statuses.add(statusOf(choice.getRun(), state, inputs, choice.getPlans(), resolver));
         }
-        FarmingPreferences prefs = given.getPreferences();
         // Due runs first, then everything waiting, then the unseen, then the locked, last
-        // because the player can do nothing about them on the run today. Within a group, the
-        // player's run priority decides.
-        statuses.sort(Comparator.comparingInt(status -> {
-            RunStatus verdict = RunStatus.valueOf(status.getStatus());
-            return prefs.priorityOf(RunId.valueOf(status.getRunId()))
-                    + (verdict == RunStatus.DUE ? 0 : verdict == RunStatus.PENDING ? 100 : verdict == RunStatus.UNSEEN ? 200 : 300);
-        }));
+        // because the player can do nothing about them on the run today. RunStatus declares its
+        // verdicts in that order. Within a group, the player's run priority decides.
+        statuses.sort(Comparator.comparing((FarmingRunStatus status) -> RunStatus.valueOf(status.getStatus()))
+                .thenComparingInt(status -> prefs.priorityOf(RunId.valueOf(status.getRunId()))));
         return statuses;
     }
 
     private static FarmingRunStatus statusOf(FarmingRun run, PlayerState state,
-            FarmingInputs inputs, List<StopPlan> plans, CapabilityResolver resolver, long nowEpochSec) {
+            FarmingInputs inputs, List<StopPlan> plans, CapabilityResolver resolver) {
         FarmingPreferences prefs = inputs.getPreferences();
+        long nowEpochSec = inputs.getNowEpochSec();
         UnlockGate gate = RunAvailability.gateOf(run, prefs);
         if (RunAvailability.of(gate, state) == CapabilityState.LACK) {
             return build(run, RunStatus.LOCKED, RunAvailability.shortfall(gate, state));
@@ -114,15 +118,16 @@ public final class RunScheduler {
         }
         if (run.getId() == RunId.CONTRACT) {
             // The contract answers from the guild's varbits, and walks its stop only for the
-            // herb patch a contract waiting elsewhere leaves owed a filler herb. It needs no
+            // herb patch a contract waiting elsewhere leaves owed a herb of its own. It needs no
             // reachability guard: the guild chain ends in a minecart rung open to everyone.
-            FarmingRunStatus contract = contractStatus(run, state, inputs, nowEpochSec);
+            FarmingRunStatus contract = contractStatus(run, state, inputs);
             CropData wanted = CropData.forCrop(inputs.getContractCrop());
             if (!RunStatus.PENDING.name().equals(contract.getStatus()) || wanted == null || wanted.getPatchType() == PatchType.HERB) {
                 return contract;
             }
             // A contract waiting on a crop outside the herb patch leaves that patch owed a
-            // filler herb, and the contract's stop is the only one that visits it.
+            // pre-plant or a filler herb, and the contract's stop is the only one that visits
+            // it. A herb left ripe there for a contract is no work.
             Tally tally = walkPatches(run, plans, inputs, state, false);
             return tally.actionable == 0 ? contract : build(run, RunStatus.DUE,
                     HERB_PATCH_WORK + dueDetail(tally));
@@ -173,7 +178,7 @@ public final class RunScheduler {
         // The player set off for the run, so a patch found growing on the way, planted where
         // Larry never saw it, drops only itself and not the rest of the run. Only the tree
         // runs name their own seed list, so every other run answers no. The herb run can't
-        // tell its seeds from the contract's filler herb.
+        // tell its seeds from the guild patch's herb.
         boolean holding = tally.growing > 0 && tally.plantedThisTrip == 0
                 && !(run.getSeedPatchType() != null && CropData.plantableIn(run.getSeedPatchType()).stream()
                         .anyMatch(crop -> !Collections.disjoint(inputs.getPackedThisTrip(), CropData.forCrop(crop).getPlantingForms())));
@@ -208,7 +213,7 @@ public final class RunScheduler {
      * switch is off, or nothing proves the count.
      *
      * <p>A patch is due a sapling when it stands bare, holds a dead tree, which is cleared and
-     * replanted, or holds a checked tree, when grown trees are replanted. A tree kept for its
+     * replanted, or holds a checked tree a sapling may replace, when grown trees are replanted. A tree kept for its
      * fruit is checked and picked, and felled only for a better one, so it needs none. Nor
      * does a diseased tree, which is cured, or a growing one. A run with a tree planted on
      * this trip is under way and never held, or planting the first sapling would end the
@@ -321,7 +326,7 @@ public final class RunScheduler {
      * next contract is a fresh roll.
      *
      * <p><b>False when the varbits have not arrived.</b> Reading silence as "no contract"
-     * would hold the reserved patch empty for a contract that may not exist.
+     * would hang the reserved patch's seed on a contract that may not exist.
      *
      * <p>Kept beside {@link #contractStatus}, which reads the same two varbits. Both read
      * them by the detection tables' ids, so they and the login scan cannot drift apart.
@@ -342,12 +347,29 @@ public final class RunScheduler {
     }
 
     /**
+     * Whether working the contract's ripe crop finishes the contract on this visit, so Jane
+     * names the next one before the player leaves. Read off the contract's own verdict.
+     */
+    static boolean finishesTheContract(FarmingInputs inputs) {
+        return inputs.contractDetail().startsWith(HARVEST_YOUR) || inputs.contractDetail().startsWith(CHECK_YOUR);
+    }
+
+    /**
+     * Whether the contract's verdict has the player plant its crop at the guild: into an
+     * empty patch, or after digging up a dead one. It says so only for a seed they own.
+     */
+    static boolean plantsTheContract(FarmingInputs inputs) {
+        return inputs.contractIsAboutThePatch() && (inputs.contractDetail().startsWith(PLANT) || inputs.contractDetail().endsWith(AND_REPLANT));
+    }
+
+    /**
      * The contract, answered from three sources because no one of them is enough: the
      * varbits say whether a contract exists and whether it is finished, and the plugin
      * decodes which crop it wants. Without the crop, reading the whole guild
      * would report a contract ready whenever any guild crop is.
      */
-    private static FarmingRunStatus contractStatus(FarmingRun run, PlayerState state, FarmingInputs inputs, long nowEpochSec) {
+    private static FarmingRunStatus contractStatus(FarmingRun run, PlayerState state, FarmingInputs inputs) {
+        long nowEpochSec = inputs.getNowEpochSec();
         Integer produce = state == null ? null : state.getVarbits().get(CapabilitySources.CONTRACT_PRODUCE_VARBIT);
         if (produce == null) {
             return build(run, RunStatus.UNSEEN, "contract not checked yet");
@@ -357,7 +379,7 @@ public final class RunScheduler {
         // walk to Jane is left. The act depends on the crop: see completedByCheck.
         if (nextContractCropUnknown(state)) {
             return build(run, RunStatus.DUE, produce == 0 ? "get a contract from Guildmaster Jane"
-                    : "hand the contract to Guildmaster Jane");
+                    : HAND_IN);
         }
 
         Crop crop = inputs.getContractCrop();
@@ -384,6 +406,9 @@ public final class RunScheduler {
         // completes the contract.
         boolean completedByCheck = data.getPatchType().isHealthCheckRequired();
         String name = CropNames.inSentence(crop);
+        // A contract accepts only the crop it names, so preferences and the seed ladder have
+        // no say.
+        boolean outOfSeed = SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch());
         boolean seen = false;
         boolean needsCuring = false;
         boolean needsClearing = false;
@@ -423,7 +448,7 @@ public final class RunScheduler {
             }
             if (patch.isReadyAt(nowEpochSec)) {
                 // Not possessive: crop names mix singular and plural ("jangerberries's").
-                return dueAtThePatch(run, completedByCheck ? "check the health of your " + name : "harvest your " + name);
+                return dueAtThePatch(run, (completedByCheck ? CHECK_YOUR : HARVEST_YOUR) + name);
             }
             soonest = earlier(patch.getDoneEstimateEpochSec(), soonest);
         }
@@ -436,8 +461,7 @@ public final class RunScheduler {
         if (needsClearing) {
             // "And replant" only when they have the seed, as in the empty-patch branch
             // below. Still DUE either way: the patch is not free until it is dug.
-            return dueAtThePatch(run, outOfSeedFor(crop, state) ? "dig up your dead " + name
-                    : "dig up your dead " + name + " and replant");
+            return dueAtThePatch(run, "dig up your dead " + name + (outOfSeed ? "" : AND_REPLANT));
         }
         if (soonest > 0) {
             return build(run, RunStatus.PENDING, "ready in " + FarmingDurations.describe(soonest - nowEpochSec), soonest, false, false);
@@ -447,24 +471,11 @@ public final class RunScheduler {
             // An empty patch is a reason to go only while the player has the seed, as for
             // every other run. Only a definite nothing counts, so an unopened bank still
             // sends them.
-            return outOfSeedFor(crop, state) ? build(run, RunStatus.PENDING, "no " + CropNames.inSentence(data.getSeedName()))
-                    : dueAtThePatch(run, "plant " + name + " at the guild");
+            return outOfSeed ? build(run, RunStatus.PENDING, "no " + CropNames.inSentence(data.getSeedName()))
+                    : dueAtThePatch(run, PLANT + name + " at the guild");
         }
         // Not been to the guild since the plugin started, so there is nothing to read.
         return build(run, RunStatus.UNSEEN, "guild patches not checked yet");
-    }
-
-    /**
-     * Whether this one crop is one the player is known to have no seed for: a contract's
-     * crop, or a fixed-crop stop's.
-     *
-     * <p>Asked of the crop itself rather than through {@link #definitelyOutOfSeeds}: a
-     * contract accepts only the crop it names, so preferences and the seed ladder have no
-     * say.
-     */
-    static boolean outOfSeedFor(Crop crop, PlayerState state) {
-        CropData data = CropData.forCrop(crop);
-        return data != null && SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch());
     }
 
     /** What each of a run's patches is doing, rolled up. */
@@ -500,8 +511,6 @@ public final class RunScheduler {
         long latestReady;
         /** The most recent time any of these patches was actually observed. */
         long lastSeen;
-        /** When the player's trip began, as the tracker latched it; zero for none. */
-        long tripStart;
     }
 
     /**
@@ -523,8 +532,6 @@ public final class RunScheduler {
             FarmingInputs inputs, PlayerState state, boolean extras) {
         FarmingPreferences prefs = inputs.getPreferences();
         Tally tally = new Tally();
-        // One trip spans whichever runs the player is doing.
-        tally.tripStart = inputs.getTripStartedAt();
         for (StopPlan plan : plans) {
             RunStop stop = plan.getStop();
             // Visited stops on this pass's side only. A silenced stop is a patch the player
@@ -555,7 +562,7 @@ public final class RunScheduler {
                     if (knownHere == null) {
                         knownHere = knowsAseedFor(run, stop, state, prefs);
                     }
-                    if (stop.isPlanting() && knownHere) {
+                    if (knownHere) {
                         tally.unseen++;
                         tally.actionable++;
                     }
@@ -563,6 +570,26 @@ public final class RunScheduler {
                 }
                 tally.seen++;
                 tally.lastSeen = Math.max(tally.lastSeen, prediction.getObservedAtEpochSec());
+                // An extra seen going in on this trip is done with, ripe or not: a limpwurt
+                // ripens within a trip's span, and the walkthrough sends nobody back for it
+                // while the herb beside it grows. Diseased, it still wants its cure.
+                if (extras && inputs.getTripStartedAt() > 0 && prediction.getPlantedAtEpochSec() >= inputs.getTripStartedAt()
+                        && prediction.getState() != CropState.DISEASED) {
+                    continue;
+                }
+                // A checked fruit tree no sapling may replace is left standing, as the
+                // walkthrough leaves it, whether in fruit or picked bare. Fruit picked in
+                // passing is work all the same, and with no sapling owned at all the tree
+                // goes on to be counted as ground with nothing to plant.
+                PatchWork.Act act = PatchWork.at(prediction, stop, inputs);
+                if (stop.patchType() == PatchType.FRUIT_TREE && (act == PatchWork.Act.HARVEST ? !prefs.picksFruitInPassing()
+                        : act == null && prediction.isFellable() && !seedless)) {
+                    int floor = CropAssigner.worstReplacement(prediction.getCrop(), patch, inputs);
+                    if (choicesAt(run, stop, state, prefs).stream()
+                            .noneMatch(crop -> CropAssigner.tierOf(crop, patch) <= floor && !SeedSelector.definitelyOutOf(crop, state, 1))) {
+                        continue;
+                    }
+                }
                 classify(prediction, stop, inputs, state, tally, seedless);
             }
         }
@@ -587,26 +614,30 @@ public final class RunScheduler {
     // Package-private: the walkthrough asks the same question of a single stop, and one
     // implementation keeps the two from disagreeing on the same screen.
     static boolean definitelyOutOfSeeds(FarmingRun run, RunStop stop, PlayerState state, FarmingPreferences prefs) {
-        // A stop that plants nothing, such as the contract errand, cannot be short of seeds.
-        if (!stop.isPlanting()) {
-            return false;
-        }
-        if (stop.isFixedCrop()) {
-            // The crop the stop would plant, which has already fallen past every ticked
-            // crop the player is out of.
-            Crop crop = FixedCrops.cropFor(stop, prefs, state);
-            return crop == null || outOfSeedFor(crop, state);
-        }
-        PatchType type = stop.patchType();
-        if (type == null) {
-            return false;
-        }
-        return SeedSelector.definitelyOutOfAll(ladderAt(run, stop, type, state, prefs), state, CropData.seedsPerPatch(type));
+        List<Crop> choices = choicesAt(run, stop, state, prefs);
+        // A stop that plants nothing, such as the contract errand, cannot be short of seeds. A
+        // fixed-crop stop with every crop switched off is, whatever the player owns.
+        return stop.isPlanting() && (stop.isFixedCrop() && choices.isEmpty()
+                || SeedSelector.definitelyOutOfAll(choices, state, CropData.seedsPerPatch(stop.patchType())));
     }
 
-    /** The crops this stop may take, best first. */
-    private static List<Crop> ladderAt(FarmingRun run, RunStop stop, PatchType type, PlayerState state, FarmingPreferences prefs) {
-        return DiaryPlantings.ladderAt(SeedSelector.plantableFrom(prefs, run.getSeedPatchType(), type), stop, state, prefs);
+    /**
+     * The crops this stop may take, best first. A fixed-crop stop takes the one it would
+     * plant, which has already fallen past every ticked crop the player is out of. The
+     * reserved guild patch also takes the preset's pre-plant herbs while the player pre-plants
+     * it, ticked or not.
+     */
+    private static List<Crop> choicesAt(FarmingRun run, RunStop stop, PlayerState state, FarmingPreferences prefs) {
+        if (stop.isFixedCrop()) {
+            Crop crop = FixedCrops.cropFor(stop, prefs, state);
+            return crop == null ? List.of() : List.of(crop);
+        }
+        List<Crop> ladder = new ArrayList<>(DiaryPlantings.ladderAt(SeedSelector.plantableFrom(prefs, run.getSeedPatchType(), stop.patchType()),
+                stop, state, prefs));
+        if (prefs.preplantsGuildHerb() && PatchPriority.isReservedForContracts(stop.primaryPatch())) {
+            ladder.addAll(Preset.DEFAULT.getPreplantHerbs());
+        }
+        return ladder;
     }
 
     /**
@@ -615,20 +646,8 @@ public final class RunScheduler {
      * holds.
      */
     static boolean knowsAseedFor(FarmingRun run, RunStop stop, PlayerState state, FarmingPreferences prefs) {
-        if (!stop.isPlanting() || state == null) {
-            return false;
-        }
-        if (stop.isFixedCrop()) {
-            Crop crop = FixedCrops.cropFor(stop, prefs, state);
-            CropData data = crop == null ? null : CropData.forCrop(crop);
-            return data != null && SeedSelector.knownToHold(crop, state, data.getSeedsPerPatch());
-        }
-        PatchType type = stop.patchType();
-        if (type == null) {
-            return false;
-        }
-        int needed = CropData.seedsPerPatch(type);
-        return ladderAt(run, stop, type, state, prefs).stream().anyMatch(crop -> SeedSelector.knownToHold(crop, state, needed));
+        return stop.isPlanting() && choicesAt(run, stop, state, prefs).stream()
+                .anyMatch(crop -> SeedSelector.knownToHold(crop, state, CropData.seedsPerPatch(stop.patchType())));
     }
 
     /**
@@ -644,24 +663,18 @@ public final class RunScheduler {
         PatchType type = stop.patchType();
         // An anima plant dies at the end of its time, seen or not, and is cleared only to
         // plant the next one: with no seed for that, it is ground with nothing to plant.
-        if (type == PatchType.ANIMA && act == PatchWork.Act.CLEAR_DEAD) {
-            if (seedless) {
-                tally.empty++;
-                tally.seedless++;
-            } else {
-                tally.needsClearing++;
-                tally.actionable++;
-            }
+        if (type == PatchType.ANIMA && act == PatchWork.Act.CLEAR_DEAD && seedless) {
+            tally.empty++;
+            tally.seedless++;
             return;
         }
-        if (state == CropState.DISEASED || state == CropState.DEAD) {
-            // Disease and death come only from a direct observation, never a prediction.
-            // Counted apart: a plant cure saves a diseased patch, and a dead one wants a
-            // spade.
-            if (state == CropState.DEAD) {
-                tally.needsClearing++;
-            } else {
+        // Any other disease or death comes only from a direct observation, never a prediction.
+        // Counted apart: a plant cure saves a diseased patch, and a dead one wants a spade.
+        if (act == PatchWork.Act.CLEAR_DEAD || state == CropState.DISEASED) {
+            if (state == CropState.DISEASED) {
                 tally.needsHelp++;
+            } else {
+                tally.needsClearing++;
             }
             tally.actionable++;
             return;
@@ -719,7 +732,7 @@ public final class RunScheduler {
         tally.growing++;
         if (done <= 0) {
             tally.undated++;
-        } else if (plantedThisTrip(prediction, done, tally.tripStart)) {
+        } else if (plantedThisTrip(prediction, done, inputs.getTripStartedAt())) {
             tally.plantedThisTrip++;
         }
         tally.earliestReady = earlier(done, tally.earliestReady);

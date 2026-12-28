@@ -19,12 +19,6 @@ import lombok.Getter;
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TeleportMeans {
 
-    public enum Kind {
-        SPELL,
-        TABLET
-    }
-
-    private final Kind kind;
     /** What to call this in an instruction: "Catherby Teleport", "Camelot teleport tablet". */
     private final String displayName;
     /** The book this spell lives on, or {@link Spellbook#ANY} for a tablet. */
@@ -50,7 +44,7 @@ public final class TeleportMeans {
      */
     public static TeleportMeans spell(String displayName, Spellbook spellbook, int magicLevel,
             String questName, int spriteId, Map<Rune, Integer> runes) {
-        return new TeleportMeans(Kind.SPELL, displayName, spellbook, magicLevel, questName,
+        return new TeleportMeans(displayName, spellbook, magicLevel, questName,
                 List.of(Collections.unmodifiableMap(new EnumMap<>(runes))), 0, spriteId, null);
     }
 
@@ -61,7 +55,7 @@ public final class TeleportMeans {
      * @param questName the quest the tablet refuses to work without, or null for none
      */
     public static TeleportMeans tablet(String displayName, int itemId, String questName) {
-        return new TeleportMeans(Kind.TABLET, displayName, Spellbook.ANY, 0, questName, List.of(), itemId, 0, null);
+        return new TeleportMeans(displayName, Spellbook.ANY, 0, questName, List.of(), itemId, 0, null);
     }
 
     /**
@@ -74,16 +68,16 @@ public final class TeleportMeans {
      * spell's own level and quest.
      */
     public static TeleportMeans afterSwap(TeleportMeans swap, TeleportMeans spell) {
-        return new TeleportMeans(Kind.SPELL, swap.getDisplayName() + ", then " + spell.getDisplayName(),
+        return new TeleportMeans(swap.getDisplayName() + ", then " + spell.getDisplayName(),
                 swap.getSpellbook(), swap.getMagicLevel(), swap.getQuestName(), List.of(swap.casts.get(0), spell.casts.get(0)), 0,
                 swap.getSpriteId(), spell);
     }
 
     public boolean isSpell() {
-        return kind == Kind.SPELL;
+        return !isTablet();
     }
 
     public boolean isTablet() {
-        return kind == Kind.TABLET;
+        return itemId != 0;
     }
 }

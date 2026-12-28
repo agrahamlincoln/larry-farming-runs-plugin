@@ -18,10 +18,18 @@ import lombok.*;
  *
  * <p>Pure arithmetic over a list of {@link Demand}s, with no catalogue and no player state.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class InventorySim {
 
-    private InventorySim() {
-    }
+    private final List<Demand> stops;
+    /** Slots taken by what the player carries the whole way. */
+    private final int carried;
+    private final boolean seedsBoxed;
+    /**
+     * The latest arrival whose bank is in time for what the bag lacks, or zero when no leg
+     * ends for that.
+     */
+    private final int fetchBy;
 
     /** Inventory size. */
     public static final int SLOTS = 28;
@@ -293,6 +301,11 @@ public final class InventorySim {
          * look like a mistake.
          */
         private final boolean bankBroughtForward;
+        /**
+         * Whether the bag had room to go on, and the trip banks here for something the
+         * player set off without.
+         */
+        private final boolean bankedToFetch;
         /** The fullest the bag gets on this leg, which is what had to fit. */
         private final int peakSlots;
         /**
@@ -345,113 +358,99 @@ public final class InventorySim {
      * <p>Banking late avoids detours the player does not need. The trip starts at a bank,
      * so the first leg runs as far as it can.
      *
+     * <p>Partway round the trip does not start at a bank, and the bag may lack something a
+     * later arrival wants. The opening leg then ends at the last bank in time for it, so the
+     * player fetches it there. With no bank that soon the legs stand as the bag alone cuts
+     * them, and the caller sends the player to a bank first.
+     *
      * @param stops every arrival being visited, in the order the circuit visits them
      * @param along what the player carries the whole way
+     * @param fetchBy the latest arrival whose bank is in time for what the bag lacks, as an
+     *     index into {@code stops}. Zero, or their number, ends no leg for it
      */
-    public static Plan plan(List<Demand> stops, Set<Fixture> along) {
+    public static Plan plan(List<Demand> stops, Set<Fixture> along, int fetchBy) {
         // The seed box is charged only on a trip that plants seeds, as opposed to saplings,
         // the same condition CarryPlanner uses to list it.
         boolean seedsBoxed = along.contains(Fixture.SEED_BOX) && stops.stream().anyMatch(stop -> !stop.getSeeds().isEmpty());
         int carried = along.contains(Fixture.SEED_BOX) && !seedsBoxed ? along.size() - 1 : along.size();
+        return new InventorySim(stops, carried, seedsBoxed, fetchBy).breakIntoLegs();
+    }
 
+    private Plan breakIntoLegs() {
         List<Leg> legs = new ArrayList<>();
         int from = 0;
-        Arrival bankAt = null;
         // These describe the next leg to be built: the iteration that chooses a cut sets
         // them one turn before that leg exists. A shortfall belongs to the leg the player
         // carries on into over-full.
-        Arrival.BankProximity bankCost = null;
-        Bank bankPlace = null;
+        Demand bank = null;
         boolean broughtForward = false;
+        boolean toFetch = false;
         String unbanked = null;
         boolean harvestRoomOnly = false;
         while (from < stops.size()) {
-            int to = furthestThatFits(stops, from, carried, seedsBoxed);
-            int wanted = to < from ? peakOver(stops, from, from, carried, seedsBoxed) : 0;
-            if (to < from && wanted <= SLOTS) {
-                // Tight, not impossible: one arrival over WORKING_SLOTS but within SLOTS.
-                // Taken as a leg of one rather than reported. Every path below still
-                // advances `from`, so the loop still terminates.
-                to = from;
+            // Never before `from`, so every turn advances and the loop terminates.
+            int to = furthestThatFits(from);
+            // The opening leg stops short of the first thing the bag lacks, where a bank
+            // stands in time to fetch it.
+            boolean fetches = from == 0 && fetchBy <= to && latestBankIn(1, fetchBy) > 0;
+            if (fetches) {
+                to = fetchBy - 1;
             }
-            if (to < from) {
-                // One arrival alone exceeds the bag. Nothing to split, so report it.
-                //
-                // Required for termination: this branch must advance `from`. The paths
-                // below all advance it too, since latestBankIn searches [from + 1, to + 1].
-                // Without this branch the loop builds legs for the same arrival forever.
-                String said = stops.get(from).getAt().getDisplayName() + " alone needs " + wanted + " inventory slots.";
-                // An earlier shortfall and this one can both apply; report both.
-                legs.add(new Leg(from, bankAt, bankCost, bankPlace, broughtForward,
-                        wanted, unbanked == null ? said : unbanked + " " + said, false, passableBanksIn(stops, from, from)));
-                from++;
-                bankAt = null;
-                bankCost = null;
-                bankPlace = null;
-                broughtForward = false;
-                unbanked = null;
-                harvestRoomOnly = false;
-                continue;
-            }
+            // One arrival alone exceeds the bag. Nothing to split, so report it. A longer leg
+            // is within WORKING_SLOTS already.
+            int wanted = peakOver(from, to);
+            boolean impossible = wanted > SLOTS;
             boolean last = to + 1 >= stops.size();
-            int cut = last ? -1 : latestBankIn(stops, from + 1, to + 1);
-            if (cut < 0) {
-                legs.add(new Leg(from, bankAt, bankCost, bankPlace, broughtForward,
-                        peakOver(stops, from, to, carried, seedsBoxed), unbanked,
-                        harvestRoomOnly, passableBanksIn(stops, from, to)));
-                if (last) {
-                    break;
-                }
+            int latest = impossible || last ? -1 : latestBankIn(from + 1, to + 1);
+            // A cut to fetch stays at the last bank in time: an earlier one would leave that
+            // bank on the new leg to hand the items over, and stop the player twice.
+            int cut = latest < 0 ? -1 : fetches ? latest : orAcheaperBankNoLater(from, latest);
+            // A leg ends before its cut, not at `to`. The bank arrival opens the next leg,
+            // since its demands come out of the bank. Ending at `to` would put arrivals on
+            // two legs and charge their saplings twice.
+            int end = cut < 0 ? to : cut - 1;
+            String name = stops.get(from).getAt().getDisplayName();
+            if (impossible) {
+                // An earlier shortfall and this one can both apply; report both.
+                unbanked = (unbanked == null ? "" : unbanked + " ") + name + " alone needs " + wanted + " inventory slots.";
+                harvestRoomOnly = false;
+            }
+            // The bank's cost is null where the rung has no figure; see Demand#isBankMeasured.
+            legs.add(new Leg(from, bank == null ? null : bank.getAt(), bank != null && bank.isBankMeasured() ? bank.getBank() : null,
+                    bank == null ? null : bank.getBankPlace(), broughtForward, toFetch, peakOver(from, end), unbanked, harvestRoomOnly,
+                    passableBanksIn(from, end)));
+            unbanked = null;
+            harvestRoomOnly = false;
+            if (cut < 0 && !impossible && !last) {
                 // The next arrival does not fit and no bank is in reach. Name both ends.
                 // Exceeding SLOTS is a real shortfall. Eating into the harvest reserve only
                 // means picking less, and must not be reported as a full bag.
-                boolean beyondTheBag = peakOver(stops, from, to + 1, carried, seedsBoxed) > SLOTS;
+                harvestRoomOnly = peakOver(from, to + 1) <= SLOTS;
                 String full = stops.get(to + 1).getAt().getDisplayName();
-                unbanked = (beyondTheBag ? "Your inventory fills at " : "Your inventory has no room left for the harvest at ")
-                        + full + ". No bank lies between " + stops.get(from).getAt().getDisplayName() + " and " + full + ".";
-                harvestRoomOnly = !beyondTheBag;
-                from = to + 1;
-                bankAt = null;
-                bankCost = null;
-                bankPlace = null;
-                broughtForward = false;
-                continue;
+                unbanked = (harvestRoomOnly ? "Your inventory has no room left for the harvest at " : "Your inventory fills at ")
+                        + full + ". No bank lies between " + name + " and " + full + ".";
             }
-            int latest = cut;
-            cut = orAcheaperBankNoLater(stops, from, cut, carried, seedsBoxed);
-            // The leg ends before the cut, not at `to`. The bank arrival opens the next leg,
-            // since its demands come out of the bank. Ending at `to` would put arrivals on
-            // two legs and charge their saplings twice.
-            legs.add(new Leg(from, bankAt, bankCost, bankPlace, broughtForward,
-                    peakOver(stops, from, cut - 1, carried, seedsBoxed),
-                    unbanked, harvestRoomOnly, passableBanksIn(stops, from, cut - 1)));
-            unbanked = null;
-            harvestRoomOnly = false;
-            from = cut;
-            bankAt = stops.get(cut).getAt();
-            // Null where the rung has no figure; see Demand#isBankMeasured.
-            bankCost = stops.get(cut).isBankMeasured() ? stops.get(cut).getBank() : null;
-            bankPlace = stops.get(cut).getBankPlace();
+            from = end + 1;
+            bank = cut < 0 ? null : stops.get(cut);
             broughtForward = cut < latest;
+            toFetch = fetches;
         }
         // Only the first arrival: from -1, since passableBanksIn skips the one it starts from.
-        List<Opportunity> first = passableBanksIn(stops, -1, stops.isEmpty() ? -1 : 0);
+        List<Opportunity> first = passableBanksIn(-1, stops.isEmpty() ? -1 : 0);
         return new Plan(legs, first.isEmpty() ? null : first.get(0).getBankPlace());
     }
 
     /**
      * The last arrival this leg can reach before the bag is fuller than it holds.
      *
-     * <p>Returns {@code from - 1} when the first arrival alone exceeds
-     * {@link #WORKING_SLOTS}.
+     * <p>Never before {@code from}. A first arrival over {@link #WORKING_SLOTS} on its own but
+     * within {@link #SLOTS} is tight, not impossible, so it is a leg of one. A longer leg is
+     * never less full, so the search can stop at the first that does not fit.
      */
-    private static int furthestThatFits(List<Demand> stops, int from, int carried, boolean seedsBoxed) {
-        int to = from - 1;
-        for (int end = from; end < stops.size(); end++) {
-            if (peakOver(stops, from, end, carried, seedsBoxed) > WORKING_SLOTS) {
-                break;
-            }
-            to = end;
+    private int furthestThatFits(int from) {
+        int to = from;
+        while (to + 1 < stops.size() && peakOver(from, to + 1) <= WORKING_SLOTS) {
+            to++;
         }
         return to;
     }
@@ -463,7 +462,7 @@ public final class InventorySim {
      * it is picked. Within one arrival the harvest comes first, because a patch must be
      * emptied before it takes a seed.
      */
-    private static int peakOver(List<Demand> stops, int from, int to, int carried, boolean seedsBoxed) {
+    private int peakOver(int from, int to) {
         // Withdrawn before setting out: one slot per kind, for the whole leg's worth. A
         // planted sapling leaves its empty pot in the bag, so each costs its slot the whole
         // leg, planted or not. Barbarian Training can destroy the pot, but the player can
@@ -475,31 +474,31 @@ public final class InventorySim {
             seedsLeft.addAll(stops.get(i).getSeeds());
             saplings += stops.get(i).getSaplings();
         }
-        Set<Integer> paymentsLeft = paymentsFrom(stops, from, to);
+        Set<Integer> paymentsLeft = paymentsFrom(from, to);
 
-        List<Integer> itemsGoneAt = itemsGoneAt(stops, to);
+        List<Integer> itemsGoneAt = itemsGoneAt(to);
         Set<Crop> picked = EnumSet.noneOf(Crop.class);
         // Setting off: from the trip's starting bank on the opening leg, otherwise from the
         // bank at the leg's first arrival, reached already.
-        int peak = carried + itemsHeldAt(itemsGoneAt, from == 0 ? -1 : from) + seedSlots(seedsLeft.size(), seedsBoxed)
+        int peak = carried + itemsHeldAt(itemsGoneAt, from == 0 ? -1 : from) + seedSlots(seedsLeft.size())
                 + paymentsLeft.size() + saplings;
         for (int i = from; i <= to; i++) {
             Demand stop = stops.get(i);
             // Peak read after picking and before spending: the fullest moment at an arrival
             // is the harvest in hand with this stop's seed and payment still held.
             picked.addAll(stop.getProduce());
-            peak = Math.max(peak, carried + itemsHeldAt(itemsGoneAt, i) + seedSlots(seedsLeft.size(), seedsBoxed)
+            peak = Math.max(peak, carried + itemsHeldAt(itemsGoneAt, i) + seedSlots(seedsLeft.size())
                     + paymentsLeft.size() + saplings + picked.size());
 
             // Spent on the way out. Nothing below raises the total, so the peak is not re-read.
             seedsLeft.removeAll(stop.getSeeds());
-            paymentsLeft = paymentsFrom(stops, i + 1, to);
+            paymentsLeft = paymentsFrom(i + 1, to);
         }
         return peak;
     }
 
     /** The fee items paid from stop {@code from} to stop {@code to}: a stack stays until its last fee. */
-    private static Set<Integer> paymentsFrom(List<Demand> stops, int from, int to) {
+    private Set<Integer> paymentsFrom(int from, int to) {
         Set<Integer> fees = new HashSet<>();
         for (int i = from; i <= to; i++) {
             fees.addAll(stops.get(i).getProtections());
@@ -519,7 +518,7 @@ public final class InventorySim {
      * @return each item a leg ending at {@code to} has withdrawn by its end, as the arrival
      *     it is gone at
      */
-    private static List<Integer> itemsGoneAt(List<Demand> stops, int to) {
+    private List<Integer> itemsGoneAt(int to) {
         Map<Integer, Integer> firstNeeded = new HashMap<>();
         Map<Integer, Integer> lastSpent = new HashMap<>();
         for (int i = 0; i < stops.size(); i++) {
@@ -556,7 +555,7 @@ public final class InventorySim {
      * What a leg's seed kinds cost in slots. With the box along, only kinds beyond
      * {@link SeedBox#KINDS_HELD} cost a slot; the box's own slot is charged with the fixtures.
      */
-    private static int seedSlots(int kinds, boolean seedsBoxed) {
+    private int seedSlots(int kinds) {
         return seedsBoxed ? Math.max(0, kinds - SeedBox.KINDS_HELD) : kinds;
     }
 
@@ -568,7 +567,7 @@ public final class InventorySim {
      * where that costs no extra leg. An arrival whose bank grades {@code NONE} is never a
      * candidate.
      */
-    private static int latestBankIn(List<Demand> stops, int from, int to) {
+    private int latestBankIn(int from, int to) {
         for (int i = to; i >= from; i--) {
             if (stops.get(i).getBank() != Arrival.BankProximity.NONE) {
                 return i;
@@ -598,7 +597,7 @@ public final class InventorySim {
      * <p>This narrows only what is <em>offered</em>. A forced break still uses
      * {@link #latestBankIn}, which may pick a real detour.
      */
-    private static List<Opportunity> passableBanksIn(List<Demand> stops, int from, int to) {
+    private List<Opportunity> passableBanksIn(int from, int to) {
         List<Opportunity> passed = new ArrayList<>();
         for (int i = from + 1; i <= to; i++) {
             Demand stop = stops.get(i);
@@ -621,16 +620,16 @@ public final class InventorySim {
      * Grades exist for measured and unmeasured rungs alike, so both compare on equal terms.
      * Ties keep the later arrival.
      */
-    private static int orAcheaperBankNoLater(List<Demand> stops, int from, int cut, int carried, boolean seedsBoxed) {
+    private int orAcheaperBankNoLater(int from, int cut) {
         Arrival.BankProximity best = stops.get(cut).getBank();
         if (best == Arrival.BankProximity.AT_ARRIVAL) {
             return cut;
         }
-        int allowed = legsFrom(stops, cut, carried, seedsBoxed);
+        int allowed = legsFrom(cut);
         int chosen = cut;
         for (int i = cut - 1; i > from; i--) {
             Arrival.BankProximity here = stops.get(i).getBank();
-            if (here.compareTo(best) < 0 && legsFrom(stops, i, carried, seedsBoxed) <= allowed) {
+            if (here.compareTo(best) < 0 && legsFrom(i) <= allowed) {
                 best = here;
                 chosen = i;
             }
@@ -645,22 +644,16 @@ public final class InventorySim {
      * latest-bank walk, not a recursive copy of the caller, so it terminates and is
      * deterministic. Latest-bank cutting gives the minimal count.
      */
-    private static int legsFrom(List<Demand> stops, int start, int carried, boolean seedsBoxed) {
+    private int legsFrom(int start) {
         int legs = 0;
         int from = start;
         while (from < stops.size()) {
-            int to = furthestThatFits(stops, from, carried, seedsBoxed);
+            int to = furthestThatFits(from);
             legs++;
-            if (to < from) {
-                // Covers both plan()'s tight-arrival and impossible-arrival branches, which
-                // each emit one leg and advance one arrival.
-                from++;
-                continue;
-            }
             if (to + 1 >= stops.size()) {
                 break;
             }
-            int cut = latestBankIn(stops, from + 1, to + 1);
+            int cut = latestBankIn(from + 1, to + 1);
             from = cut < 0 ? to + 1 : cut;
         }
         return legs;

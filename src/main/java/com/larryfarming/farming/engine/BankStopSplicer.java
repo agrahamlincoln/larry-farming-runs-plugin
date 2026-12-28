@@ -74,23 +74,19 @@ final class BankStopSplicer {
                 // prescribed bank. Outcome VISIT because the bank sits at an arrival already on
                 // the circuit. Before setting off the kind makes it read as optional: the panel
                 // draws it muted and unnumbered.
-                String cost = costOfDetour(passed.getCost());
-                // Named by the bank, as a prescribed bank's row is. Offered banks carry withdrawals
-                // too. Most trips never fill the bag, so every bank row on them is an offered one.
-                // A long detour carries none before setting off, nor partway round with a bank
-                // ahead of it: WithdrawalPlanner sends its items out with the bank before it.
+                // Named by the bank, as a prescribed bank's row is. It carries a withdrawal only
+                // partway round with no bank ahead of it: WithdrawalPlanner otherwise sends its
+                // items out with the bank before it.
                 //
-                // Partway round, a bank with something to hand over is no longer the player's
-                // to skip: they set off without it and the stops after the bank want it. It is
-                // a stop like a prescribed bank, with tiles to walk to. Before setting off it
-                // stays an offer, since everything can still be packed at the start.
+                // A bank with something to hand over is no longer the player's to skip: they
+                // set off without it and the stops after the bank want it. It is a stop like a
+                // prescribed bank, with tiles to walk to.
                 List<FarmingCarryItem> take = withdrawals.offeredAt(passed.getIndex());
                 Bank place = passed.getBankPlace();
                 boolean needed = underway && !take.isEmpty();
                 (passed.isOnTheWayIn() ? offeredBefore : offeredAfter).put(rowOf.get(passed.getIndex()),
                         row(needed ? FarmingStopAdvice.Kind.BANK : FarmingStopAdvice.Kind.BANK_OPTIONAL, bankNamed(place),
-                                cost.isEmpty() ? "" : cost + ".").withdraw(take)
-                                .targets(needed && place != null ? place.tiles() : List.of()).build());
+                                costOfDetour(passed.getCost()), needed ? place : null).withdraw(take).build());
             }
         }
 
@@ -114,9 +110,8 @@ final class BankStopSplicer {
         // Partway round, deposits alone are reason enough for the row.
         if (!first.isEmpty() || !withdrawals.getDeposits().isEmpty()) {
             withBanks.add(row(FarmingStopAdvice.Kind.BANK_START, !underway ? SETTING_OFF_HEADING
-                            : first.isEmpty() ? NEXT_BANK_HEADING : ahead == null ? BANK_FIRST_HEADING : ahead.getRowTitle(), "")
-                    .withdraw(first).deposit(withdrawals.getDeposits()).depositUrgent(withdrawals.isDepositsUrgent())
-                    .targets(ahead == null ? List.of() : ahead.tiles()).build());
+                            : first.isEmpty() ? NEXT_BANK_HEADING : ahead == null ? BANK_FIRST_HEADING : ahead.getRowTitle(), "", ahead)
+                    .withdraw(first).deposit(withdrawals.getDeposits()).depositUrgent(withdrawals.isDepositsUrgent()).build());
         }
         // The bank or overflow row at each leg's break, by the row it stands before. Legs
         // partition the arrivals, so no two break at one row.
@@ -126,22 +121,37 @@ final class BankStopSplicer {
             int breaksAt = rowOf.get(leg.getFrom());
             if (leg.getBankAt() != null) {
                 // Where to break, and how full the inventory was going to get if they did not.
-                // The slot count ("26 of 28 slots full") gives the player a claim to check
-                // against their own inventory, so the row does not read as mere caution. It
-                // goes in the route line under the heading: the panel draws a row's "because" only
-                // for skipped stops, and its note only as a hover. The bank sits at an arrival already
-                // on the circuit, so there is no journey for that line to describe otherwise.
+                // The slot count ("18 of 28 slots full", the rest kept for the harvest) says the stop
+                // is necessary, and gives the player a claim to check against their own inventory,
+                // so the row does not read as mere caution. It goes in the route line under the
+                // heading: the panel draws a row's "because" only for skipped stops, and its note
+                // only as a hover. The bank sits at an arrival already on the circuit, so there is
+                // no journey for that line to describe otherwise.
                 //
                 // Named by the bank, never by the arrival: Ortus Farm has no bank, and its
                 // rungs bank at the Hunter Guild or in Civitas illa Fortis.
-                atBreak.put(breaksAt, row(FarmingStopAdvice.Kind.BANK, bankNamed(leg.getBankPlace()),
-                        leg.getPeakSlots() + " of " + InventorySim.SLOTS + " slots full." + whyHere(leg)).withdraw(withdrawals.atLeg(index))
-                        .targets(leg.getBankPlace() == null ? List.of() : leg.getBankPlace().tiles()).build());
+                //
+                // What the detour costs follows the count, since that decides whether the player
+                // follows the row. A brought-forward bank says so, because stopping with the
+                // inventory half empty otherwise looks like a mistake. Both are left out unless
+                // the rung the player is taking carries a measured figure: unmeasured rungs grade
+                // from the arrival's constant, which plans the split but is not shown.
+                //
+                // A bank the player makes for something they set off without has room to
+                // spare, so its row gives the detour alone, as an offered bank's does.
+                String cost = costOfDetour(leg.getBankCost());
+                // Never brought forward at FAR: the cut only moves for a strictly better grade, so a
+                // leg that still grades FAR is one the inventory picked rather than the route.
+                String early = leg.isBankBroughtForward() && leg.getBankCost() != Arrival.BankProximity.FAR
+                        ? " Bank here early. This bank is closer." : "";
+                atBreak.put(breaksAt, row(FarmingStopAdvice.Kind.BANK, bankNamed(leg.getBankPlace()), leg.isBankedToFetch() ? cost
+                        : leg.getPeakSlots() + " of " + InventorySim.SLOTS + " slots full." + (cost.isEmpty() ? "" : " " + cost + early),
+                        leg.getBankPlace()).withdraw(withdrawals.atLeg(index)).build());
             } else if (leg.getOverflow() != null) {
                 // The leg the bag does not survive and no bank can be reached on. Outcome VISIT,
                 // so the fold never hides it behind the skipped patches.
                 atBreak.put(breaksAt, row(FarmingStopAdvice.Kind.OVERFLOW, leg.isHarvestRoomOnly() ? "No room left for the harvest here"
-                                : "Your inventory fills up here", "")
+                                : "Your inventory fills up here", "", null)
                         // What the sim found, then what the player can do about it.
                         .actions(List.of(leg.getOverflow(), "Drop what you can spare, or leave the rest for another trip.")).build());
             }
@@ -172,11 +182,16 @@ final class BankStopSplicer {
      */
     static final String BANK_FIRST_HEADING = "Bank first";
 
-    /** A row of this kind under this heading, with nothing planted or set aside. */
-    private static FarmingStopAdvice.FarmingStopAdviceBuilder row(FarmingStopAdvice.Kind kind, String heading, String instruction) {
+    /**
+     * A row of this kind under this heading, with nothing planted or set aside.
+     *
+     * @param walkTo the bank whose tiles the row leads to, or null for a row that leads nowhere
+     */
+    private static FarmingStopAdvice.FarmingStopAdviceBuilder row(FarmingStopAdvice.Kind kind, String heading, String instruction,
+            Bank walkTo) {
         return FarmingStopAdvice.builder().kind(kind).patchName(heading)
                 .outcome(FarmingStopAdvice.Outcome.VISIT).instruction(instruction).because("")
-                .plants(Collections.emptyList()).setAside(Collections.emptyList());
+                .targets(walkTo == null ? List.of() : walkTo.tiles()).plants(Collections.emptyList()).setAside(Collections.emptyList());
     }
 
     /**
@@ -195,43 +210,11 @@ final class BankStopSplicer {
     }
 
     /**
-     * What reaching this bank costs, on one scale for every bank row: "On the way", "Short
-     * detour", "Long detour". Empty for an unmeasured rung; the row is still drawn.
+     * What reaching this bank costs, on one scale for every bank row: "On the way.", "Short
+     * detour.", "Long detour.". Empty for an unmeasured rung; the row is still drawn.
      */
     private static String costOfDetour(Arrival.BankProximity cost) {
-        if (cost == null) {
-            return "";
-        }
-        switch (cost) {
-            case AT_ARRIVAL:
-                return "On the way";
-            case SHORT_WALK:
-                return "Short detour";
-            case FAR:
-                return "Long detour";
-            default:
-                return "";
-        }
-    }
-
-    /**
-     * Why this bank and not a later one, in the player's terms, as sentences that follow
-     * the slot count.
-     *
-     * <p>The slot count says the stop is necessary; this says whether it is cheap, which
-     * decides whether the player follows the row. A brought-forward bank says so, because
-     * stopping with the inventory half empty otherwise looks like a mistake.
-     *
-     * <p>Empty unless the rung the player is taking carries a measured figure. Unmeasured
-     * rungs grade from the arrival's constant, which plans the split but is not shown;
-     * {@code getBankCost} is null for them, which {@link #costOfDetour} answers with "".
-     */
-    private static String whyHere(InventorySim.Leg leg) {
-        // Never brought forward at FAR: the cut only moves for a strictly better grade, so a
-        // leg that still grades FAR is one the inventory picked rather than the route.
-        String early = leg.isBankBroughtForward() && leg.getBankCost() != Arrival.BankProximity.FAR
-                ? " Bank here early. This bank is closer." : "";
-        String cost = costOfDetour(leg.getBankCost());
-        return cost.isEmpty() ? "" : " " + cost + "." + early;
+        return cost == Arrival.BankProximity.AT_ARRIVAL ? "On the way." : cost == Arrival.BankProximity.SHORT_WALK ? "Short detour."
+                : cost == Arrival.BankProximity.FAR ? "Long detour." : "";
     }
 }

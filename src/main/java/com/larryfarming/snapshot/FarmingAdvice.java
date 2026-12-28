@@ -76,8 +76,8 @@ public class FarmingAdvice {
      * Which carried herb seeds the run leaves in the bag because the player has not ticked
      * them, as a sentence telling them where to tick. Empty otherwise.
      *
-     * <p>Ticks decide what is planted, so the run never plants an unticked herb. This tells
-     * the player why the seeds they brought are passed over.
+     * <p>Ticks decide what the herb patches take, all but the Farming Guild's. This tells the
+     * player why the seeds they brought are passed over.
      */
     String herbNote;
 
@@ -135,11 +135,11 @@ public class FarmingAdvice {
     List<FarmingSettingGroup> travelGroups;
 
     /**
-     * The longest run after a teleport a route may ask for, drawn above the travel methods:
-     * one slider for herb runs, then one for the runs that grow slowly.
+     * The sliders drawn above the travel methods: the longest run after a teleport a route may
+     * ask for, on herb runs and on the runs that grow slowly, then what a spent teleport must save.
      */
     @Builder.Default
-    List<FarmingSettingPick> longestRuns = List.of();
+    List<FarmingSettingPick> travelSliders = List.of();
 
     /** What the player's house holds, seen or declared, drawn after the travel methods. */
     FarmingHouse house;

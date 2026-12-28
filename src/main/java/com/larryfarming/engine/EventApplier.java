@@ -52,7 +52,7 @@ public final class EventApplier {
         for (int i = 0; i < stacks.size(); i++) {
             ItemStack held = stacks.get(i);
             if (held.getItemId() == added.getItemId()) {
-                stacks.set(i, new ItemStack(held.getItemId(), held.getQuantity() + added.getQuantity(), held.getName()));
+                stacks.set(i, held.withQuantity(held.getQuantity() + added.getQuantity()));
                 return;
             }
         }
@@ -79,7 +79,7 @@ public final class EventApplier {
             }
             int left = held.getQuantity() - quantity;
             if (left > 0) {
-                box.set(i, new ItemStack(held.getItemId(), left, held.getName()));
+                box.set(i, held.withQuantity(left));
             } else {
                 // Clamp at empty: seeds boxed before the plugin watched can make more leave
                 // than the tally knew went in.
@@ -101,11 +101,7 @@ public final class EventApplier {
             return false;
         }
         String said = spoken.replace(" bush seed", " seed");
-        if (held.equalsIgnoreCase(said)) {
-            return true;
-        }
-        return said.length() > 1 && (said.endsWith("s") || said.endsWith("S"))
-                && held.equalsIgnoreCase(said.substring(0, said.length() - 1));
+        return held.equalsIgnoreCase(said) || said.equalsIgnoreCase(held + "s");
     }
 
     /**
@@ -119,8 +115,10 @@ public final class EventApplier {
         // SeedBox#contentsCarried.
         state.setSeedBoxWatchedAt(Instant.now());
         // What the watched movements vouch for; see SeedBox#trustedOf.
-        state.getSeedBoxWatchedNet().merge(movedId, moved, (was, change) -> Math.max(0, was + change));
-        state.getSeedBoxWatchedNet().computeIfPresent(movedId, (id, net) -> net > 0 ? net : null);
+        state.getSeedBoxWatchedNet().compute(movedId, (id, was) -> {
+            int net = (was == null ? 0 : was) + moved;
+            return net > 0 ? net : null;
+        });
     }
 
     /**
@@ -146,10 +144,9 @@ public final class EventApplier {
      * quest has one this plugin reads.
      */
     public static void applyQuestProgress(PlayerState state, String questName, QuestStatus status, Integer stage) {
-        QuestStatus current = state.getQuests().get(questName);
-        // Finishing always lands. Starting lands only on a quest not yet started.
+        // Finishing always lands. Starting never lands on a finished quest.
         if (status == QuestStatus.COMPLETED
-                || (status == QuestStatus.IN_PROGRESS && (current == null || current == QuestStatus.NOT_STARTED))) {
+                || (status == QuestStatus.IN_PROGRESS && state.getQuests().get(questName) != QuestStatus.COMPLETED)) {
             state.getQuests().put(questName, status);
         }
 

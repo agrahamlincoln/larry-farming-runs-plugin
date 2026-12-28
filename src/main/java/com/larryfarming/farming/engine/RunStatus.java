@@ -6,6 +6,8 @@ package com.larryfarming.farming.engine;
  * <p>"Not now" splits three ways because each draws differently: waiting (count down),
  * locked (grey, naming what is missing or what blocks the way), and unseen (admit we
  * cannot tell).
+ *
+ * <p>Declared in the order {@link RunScheduler} ranks them, which sorts by it.
  */
 public enum RunStatus {
 
@@ -23,6 +25,16 @@ public enum RunStatus {
     PENDING,
 
     /**
+     * Not one of this run's patches has ever been observed, so there is nothing to
+     * predict from.
+     *
+     * <p>Patch varbits only transmit while the player is standing in the patch's region,
+     * so a fresh install knows nothing about anything planted before it. The first walk
+     * past any patch settles it.
+     */
+    UNSEEN,
+
+    /**
      * Nothing the player does today on the run itself helps, so it is never due. Either the
      * run is not unlocked yet, or no stop on the route proper has a route this player can
      * take: every one a definite refusal, such as a run only fairy rings reach with every
@@ -32,15 +44,5 @@ public enum RunStatus {
      * shows. A route resting on something unread (an unseen bank, a house whose town is
      * unknown) is a guess, and a guess leaves the run as it is.
      */
-    LOCKED,
-
-    /**
-     * Not one of this run's patches has ever been observed, so there is nothing to
-     * predict from.
-     *
-     * <p>Patch varbits only transmit while the player is standing in the patch's region,
-     * so a fresh install knows nothing about anything planted before it. The first walk
-     * past any patch settles it.
-     */
-    UNSEEN
+    LOCKED
 }

@@ -26,23 +26,16 @@ final class Padlock extends Mark
 		super(colour, WIDTH, HEIGHT, width, height);
 	}
 
-	/** Draws the lock with its shackle's top-left corner at x, y. */
-	static void draw(Graphics2D g, int x, int y, Color colour)
+	@Override
+	void draw(Graphics2D g)
 	{
 		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-		g.setColor(colour);
 		g.setStroke(STROKE);
-		g.drawArc(x + 1, y, 6, 8, 0, 180);
-		g.drawLine(x + 1, y + 4, x + 1, y + 5);
-		g.drawLine(x + 7, y + 4, x + 7, y + 5);
-		g.fillRoundRect(x, y + 5, 8, 6, 2, 2);
+		g.drawArc(1, 0, 6, 8, 0, 180);
+		g.drawLine(1, 4, 1, 5);
+		g.drawLine(7, 4, 7, 5);
+		g.fillRoundRect(0, 5, 8, 6, 2, 2);
 		g.setColor(KEYHOLE);
-		g.fillRect(x + 3, y + 7, 2, 2);
-	}
-
-	@Override
-	void drawAt(Graphics2D g, int x, int y, Color colour)
-	{
-		draw(g, x, y, colour);
+		g.fillRect(3, 7, 2, 2);
 	}
 }

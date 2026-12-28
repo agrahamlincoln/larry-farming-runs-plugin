@@ -56,7 +56,6 @@ public class RunStop {
     Arrival arrival;
 
     /** Ordered best-first; the first rung the player can take is the one to use. */
-    @With(AccessLevel.PRIVATE)
     List<TravelOption> travel;
 
     TerminalBehavior terminal;
@@ -123,23 +122,6 @@ public class RunStop {
         return patches.get(0);
     }
 
-    /**
-     * The same stop with its rungs in another order, as {@link RungOrder} ranks them.
-     *
-     * @throws IllegalArgumentException unless {@code ladder} holds exactly this stop's rungs
-     */
-    public RunStop withLadder(List<TravelOption> ladder) {
-        List<TravelOption> left = new ArrayList<>(travel);
-        boolean same = true;
-        for (TravelOption rung : ladder) {
-            same &= left.remove(rung);
-        }
-        if (!same || !left.isEmpty()) {
-            throw new IllegalArgumentException("a reordered ladder may only reorder at " + primaryPatch().getLabel());
-        }
-        return withTravel(List.copyOf(ladder));
-    }
-
     /** @see #errandReason */
     public boolean isErrand() {
         return errandReason != null;
@@ -181,9 +163,24 @@ public class RunStop {
         return optionalReason != null;
     }
 
-    /** Whether a player in this region stands at one of this stop's patches. */
+    /** How far past a map region's edge a patch still counts as stood at from that region. */
+    private static final int BESIDE = 16;
+
+    /**
+     * Whether a player in this map region stands at one of this stop's patches. A player's
+     * place is known only by its 64-tile map region, so that is the region a patch's stand
+     * tile is in, and any region whose edge the tile is within {@link #BESIDE} tiles of: a run
+     * from the dock to the patch across a region's corner does not leave the stop. A landing
+     * further off in the next region is still a walk away, and keeps its route.
+     */
     public boolean isIn(Integer regionId) {
-        return regionId != null && patches.stream().anyMatch(ref -> ref.getRegionId() == regionId);
+        return regionId != null && patches.stream().map(ref -> ref.resolve().getStand()).anyMatch(stand ->
+                Math.max(pastEdge(stand.getX(), regionId >> 8), pastEdge(stand.getY(), regionId & 0xFF)) <= BESIDE);
+    }
+
+    /** How many tiles a coordinate lies outside the 64-tile span a region covers on one axis. */
+    private static int pastEdge(int coordinate, int regionAxis) {
+        return Math.max(0, Math.max(regionAxis * 64 - coordinate, coordinate - regionAxis * 64 - 63));
     }
 
     public static Builder builder(PatchRef... patches) {
@@ -250,7 +247,16 @@ public class RunStop {
         }
 
         public RunStop build() {
-            requireOnePatchType();
+            // One visit holds one action list, so its patches must all be known and of one type.
+            for (PatchRef patch : patches) {
+                PatchType type = patch.type();
+                if (type == null) {
+                    throw new IllegalStateException("unknown patch " + patch.getLabel());
+                }
+                if (type != patches.get(0).type()) {
+                    throw new IllegalStateException("one visit mixes patch types at " + label());
+                }
+            }
             if (at == null) {
                 throw new IllegalStateException("no arrival named for " + label());
             }
@@ -262,39 +268,14 @@ public class RunStop {
             }
             // A chain anyone can complete never reaches its terminal, so a stated terminal
             // on one is a catalogue error.
-            if (terminal != TerminalBehavior.UNSTATED) {
-                for (TravelOption option : travel) {
-                    if (option.getRequires().isUnconditional()) {
-                        throw new IllegalStateException(label() + " can always be reached, so it "
-                                        + "never falls through to " + terminal);
-                    }
-                }
+            if (terminal != TerminalBehavior.UNSTATED && travel.stream().anyMatch(rung -> rung.getRequires().isUnconditional())) {
+                throw new IllegalStateException(label() + " can always be reached, so it never falls through to " + terminal);
             }
             if (actions == null) {
                 throw new IllegalStateException("no actions named for " + label());
             }
             return new RunStop(patches, at, List.copyOf(travel), terminal, actions, gate, plants, picked, optional, everyNthRun,
                     errand, accessGate);
-        }
-
-        /**
-         * Throws unless every patch in this visit is known and of one type, since one visit
-         * holds one action list.
-         */
-        private void requireOnePatchType() {
-            PatchType shared = null;
-            for (PatchRef patch : patches) {
-                FarmingWorldMap.PatchDef def = patch.resolve();
-                if (def == null) {
-                    throw new IllegalStateException("unknown patch " + patch.getLabel());
-                }
-                if (shared == null) {
-                    shared = def.getType();
-                } else if (shared != def.getType()) {
-                    throw new IllegalStateException("one visit mixes " + shared + " and "
-                            + def.getType() + " patches at " + label());
-                }
-            }
         }
     }
 }

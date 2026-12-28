@@ -54,6 +54,12 @@ public final class Preset {
     private final int goodSeedsPerRun;
 
     /**
+     * The herbs pre-planted in the Farming Guild patch, ahead of a contract, and left ripe
+     * there: medium and hard contracts both ask for them. The first wins a tie.
+     */
+    private final List<Crop> preplantHerbs;
+
+    /**
      * Whether a ticked magic goes only to the Falador tree patch once the elite Falador
      * diary protects it, while every other tree patch takes the ticked trees below magic.
      * Before the diary a ticked magic is planted at every tree patch.
@@ -80,6 +86,7 @@ public final class Preset {
         herbsKeptForContracts = setOf(row.of("herbsKeptForContracts"), Crop.class);
         herbCutoff = row.of("herbCutoff").constant(Crop.class, 1);
         goodSeedsPerRun = row.of("goodSeedsPerRun").integer(1);
+        preplantHerbs = row.of("preplantHerbs").constants(Crop.class, 1);
         magicAtFaladorWithEliteDiary = row.of("magicAtFaladorWithEliteDiary").flag(1, YES);
         runPriority = row.of("runPriority").constants(RunId.class, 1);
         if (runPriority.size() != RunId.values().length || !EnumSet.copyOf(runPriority).equals(EnumSet.allOf(RunId.class))) {
@@ -105,6 +112,7 @@ public final class Preset {
                 .waitsForEveryPatch(row.of("waitsForEveryPatch").flag(1, YES))
                 .fruitTreesWaitForSaplings(row.of("fruitTreesWaitForSaplings").flag(1, YES))
                 .replantsGrownTrees(row.of("replantsGrownTrees").flag(1, YES))
+                .preplantsGuildHerb(row.of("preplantsGuildHerb").flag(1, YES))
                 .levelWaits(setOf(row.of("levelWaits"), RunId.class))
                 .paysFarmers(setOf(row.of("paysFarmers"), RunId.class))
                 .compostsWithFertileSoil(row.of("compostsWithFertileSoil").flag(1, YES))
@@ -112,6 +120,7 @@ public final class Preset {
                 .stopCompostAt(row.of("stopCompostAt").integer(1))
                 .longestRunSeconds(row.of("longestRunSeconds").integer(1))
                 .longestTreeRunSeconds(row.of("longestTreeRunSeconds").integer(1))
+                .teleportSavesSeconds(row.of("teleportSavesSeconds").integer(1))
                 .picks(picks(row.of("patchPicks")))
                 .forCompost(forCompost(row.of("forCompost")));
         row.requireAllRead();

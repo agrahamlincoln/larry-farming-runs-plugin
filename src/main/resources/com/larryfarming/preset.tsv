@@ -11,6 +11,12 @@ herbRanking	TORSTOL TOADFLAX LANTADYME CADANTINE KWUARM AVANTOE IRIT SNAPDRAGON 
 herbsKeptForContracts	TORSTOL
 # The worst herb worth planting: it and every herb ranked above it start ticked.
 herbCutoff	IRIT
+# The Farming Guild herb patch is kept for contracts. A herb pre-planted there is left ripe
+# until Jane asks for a herb: harvesting it then completes the contract at once. These are
+# the herbs medium and hard contracts both ask for (the wiki's Farming contracts tables);
+# the first listed wins a tie. Any other herb found ripe in the patch is picked, the
+# rotation's filler among them, and one of these goes in.
+preplantHerbs	LANTADYME CADANTINE SNAPDRAGON
 goodSeedsPerRun	2
 magicAtFaladorWithEliteDiary	yes
 # Yew and up among regular trees, papaya and up among fruit trees. Every hardwood: each gives
@@ -50,6 +56,9 @@ fruitTreesWaitForSaplings	yes
 # On: a grown tree is chopped down and replanted when a sapling at least as good is in hand,
 # so the new tree's health check pays again.
 replantsGrownTrees	yes
+# On: the guild herb patch is pre-planted for contracts. No herb is named, so the patch
+# takes whichever of the pre-plant herbs the player holds more seeds of.
+preplantsGuildHerb	yes
 # The runs that wait for their level. Coral waits for 99, where the default route farms it
 # with an Attas plant growing. Herb runs don't: they are optional below 82, not ruled out, and
 # a player who would rather level on tree runs first ticks the herb run's wait.
@@ -69,6 +78,9 @@ longestRunSeconds	45
 # tiles, the slider's top. Some tree patches' common ways in walk 150 to 200
 # tiles, such as Captain Barnaby's ferry to the Tai Bwo Wannai calquat (176).
 longestTreeRunSeconds	60
+# A route that spends runes, a tablet or a scroll is taken only when it is this many seconds
+# quicker than one that spends nothing: 6 is 20 tiles of running.
+teleportSavesSeconds	6
 # The herb farms' allotments and flower patches, each a SITE:CROP pair; a patch missing here
 # plants nothing. One snape grass patch and a white lily guarding Catherby's allotments, one
 # limpwurt patch, and watermelons for compost in every other allotment beside a bin.

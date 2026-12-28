@@ -26,6 +26,7 @@ import java.util.function.Function;
 import java.util.function.IntConsumer;
 import java.util.function.IntUnaryOperator;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
@@ -65,8 +66,6 @@ import net.runelite.client.util.*;
 @PluginDependency(BankTagsPlugin.class)
 public class LarryPlugin extends Plugin
 {
-	private static final int INVENTORY_SIZE = 28;
-
 	private static final EquipmentSlot[] EQUIPMENT_SLOTS = EquipmentSlot.values();
 	/** Each of {@link #EQUIPMENT_SLOTS}' index in the worn container; the names match. */
 	private static final int[] EQUIPMENT_SLOT_INDICES = Arrays.stream(EQUIPMENT_SLOTS)
@@ -126,7 +125,6 @@ public class LarryPlugin extends Plugin
 	private ShortestPathHandoff shortestPath;
 
 	private LarryPanel panel;
-	private IconProvider iconProvider;
 	private NavigationButton navButton;
 
 	/**
@@ -142,7 +140,7 @@ public class LarryPlugin extends Plugin
 	private final int[] previousXp = new int[Skill.values().length];
 
 	// Container snapshots for change detection
-	private long[] previousInventorySlots;
+	private Item[] previousInventory;
 	private int[] previousEquipmentIds;
 	private int previousBankHash;
 	private int previousSeedVaultHash;
@@ -189,6 +187,8 @@ public class LarryPlugin extends Plugin
 
 	/** Ticks until the just-opened seed vault is checked for an empty one; zero for none. */
 	private int seedVaultCheckIn;
+	/** Ticks until a Portal Nexus that read empty as its interface opened is read again; zero for none. */
+	private int nexusCheckIn;
 	/**
 	 * Deposit box inference: the inventory snapshot taken when the deposit box opens, diffed
 	 * on inventory changes to infer bank additions. Non-null exactly while the box is open.
@@ -271,7 +271,6 @@ public class LarryPlugin extends Plugin
 		plannerPersistence.bindFlag(FarmingPlannerPersistence.SHOW_SKIPPED, farmingPanel::restoreShowSkipped);
 		plannerPersistence.bindFlag(FarmingPlannerPersistence.TRAVEL_OPEN, farmingPanel::restoreTravelOpen);
 		plannerPersistence.bindFlag(FarmingPlannerPersistence.HOUSE_OPEN, farmingPanel::restoreHouseOpen);
-		plannerPersistence.bindFlag(FarmingPlannerPersistence.SETTINGS_OPEN, farmingPanel::restoreSettingsOpen);
 		plannerPersistence.bindFlag(FarmingPlannerPersistence.MORE_GOALS_OPEN, farmingPanel::restoreMoreGoalsOpen);
 
 		// A setting changed in the panel saves to its config key. The save posts a
@@ -282,8 +281,13 @@ public class LarryPlugin extends Plugin
 		farmingPanel.setResetCallback(() -> ConfiguredCrops.apply(store, ConfiguredCrops.valuesOf(FarmingPreferences.defaults())));
 
 		panel = new LarryPanel(farmingPanel);
-		iconProvider = new IconProvider(itemManager, spriteManager);
-		iconProvider.setOnImageLoaded(panel::iconLoaded);
+		IconProvider iconProvider = new IconProvider(itemManager, spriteManager);
+		iconProvider.setOnImageLoaded(panel::repaint);
+		// Asks for the spellbook sprites ahead of the picker's first paint, which would show them blank.
+		for (Spellbook book : Spellbook.values())
+		{
+			iconProvider.getSpellbookIcon(book.name());
+		}
 		panel.setIconProvider(iconProvider);
 		panel.setPlanner(farmingPlanner);
 
@@ -355,7 +359,7 @@ public class LarryPlugin extends Plugin
 	private void endSession()
 	{
 		Arrays.fill(previousXp, -1);
-		previousInventorySlots = null;
+		previousInventory = null;
 		previousEquipmentIds = null;
 		previousBankHash = 0;
 		previousSeedVaultHash = 0;
@@ -368,6 +372,7 @@ public class LarryPlugin extends Plugin
 		loginSnapshotPending = false;
 		depositBoxInventorySnapshot = null;
 		seedVaultCheckIn = 0;
+		nexusCheckIn = 0;
 		// An open listing would read its first "2 x Thing." as a seed in the box.
 		seedBoxListing = null;
 		// A hop can land the next account at the Ardougne patch inside the window.
@@ -612,7 +617,7 @@ public class LarryPlugin extends Plugin
 			skills.put(skill.getName(), new SkillState(client.getRealSkillLevel(skill), client.getSkillExperience(skill)));
 		}
 
-		stateEngine.onLogin(skills, readInventory(containerItems(InventoryID.INV)), readEquipment(containerItems(InventoryID.WORN)));
+		stateEngine.onLogin(skills, toItemStacks(containerItems(InventoryID.INV)), readEquipment(containerItems(InventoryID.WORN)));
 
 		// Records never-started quests too: absence is not "no". A capability behind an
 		// unrecorded quest resolves unsure, which keeps offering a route the player cannot
@@ -771,7 +776,8 @@ public class LarryPlugin extends Plugin
 	@Subscribe
 	public void onChatMessage(ChatMessage event)
 	{
-		if (engine == null || !loginReady)
+		FarmingPlanner farmingPlanner = planner;
+		if (engine == null || farmingPlanner == null || !loginReady)
 		{
 			return;
 		}
@@ -789,8 +795,7 @@ public class LarryPlugin extends Plugin
 		// The bottomless bucket answers Check and Fill in a message box as well as in chat.
 		// It reads the raw text, since a box's line break stands between words.
 		BottomlessBucket.Reading bucket = BottomlessBucket.read(raw);
-		FarmingPlanner farmingPlanner = planner;
-		if (bucket != null && farmingPlanner != null)
+		if (bucket != null)
 		{
 			farmingPlanner.bottomlessBucketRead(bucket);
 			return;
@@ -799,10 +804,7 @@ public class LarryPlugin extends Plugin
 		{
 			return;
 		}
-		if (farmingPlanner != null)
-		{
-			farmingPlanner.chatSeen(message, Instant.now().getEpochSecond());
-		}
+		farmingPlanner.chatSeen(message, Instant.now().getEpochSecond());
 
 		// Checked before the movement lines. A whole-box statement is the only correction
 		// for a drifted tally, since movement lines only adjust the count.
@@ -903,12 +905,6 @@ public class LarryPlugin extends Plugin
 		// A Check listing arrives within one tick, so the tick ends it.
 		commitSeedBoxListing();
 
-		// Sprites require client thread access
-		if (iconProvider != null)
-		{
-			iconProvider.loadSprites();
-		}
-
 		if (loginSnapshotPending)
 		{
 			loginTickCounter++;
@@ -918,20 +914,15 @@ public class LarryPlugin extends Plugin
 			// Ready only if the snapshot actually ran (it no-ops without a local player).
 			// Otherwise the state was never loaded, and the first save would write an empty
 			// account over the real one. Staying armed is the safe failure.
-			if ((name != null && !name.isEmpty()) || loginTickCounter >= LOGIN_READY_MAX_TICKS)
+			if (((name != null && !name.isEmpty()) || loginTickCounter >= LOGIN_READY_MAX_TICKS)
+				&& sendLoginSnapshot(stateEngine, farmingPlanner))
 			{
-				if (sendLoginSnapshot(stateEngine, farmingPlanner))
-				{
-					loginSnapshotPending = false;
-					loginReady = true;
-					log.debug("Login ready after {} tick(s)", loginTickCounter);
-				}
-			}
+				loginSnapshotPending = false;
+				loginReady = true;
+				log.debug("Login ready after {} tick(s)", loginTickCounter);
 
-			// Only once the state exists, or the first region would be dropped and the plan
-			// left position-blind until the player crosses a boundary.
-			if (loginReady)
-			{
+				// Only once the state exists, or the first region would be dropped and the plan
+				// left position-blind until the player crosses a boundary.
 				handleRegionTracking();
 				LarryPanel shown = panel;
 				if (shown != null)
@@ -968,6 +959,14 @@ public class LarryPlugin extends Plugin
 		}
 
 		handleFarming();
+
+		// A Nexus that read empty as its interface opened is believed once its slots have had
+		// two ticks to arrive, and only with the interface still open.
+		if (nexusCheckIn > 0 && --nexusCheckIn == 0
+			&& (isShown(InterfaceID.TelenexusTeleport.UNIVERSE) || isShown(InterfaceID.Telenexus.UNIVERSE)))
+		{
+			readNexus(true);
+		}
 
 		// Reads the vault a full tick after its interface opened, empty or not. An empty vault
 		// has no container: the game sends none, so no container change fires. The tick's wait
@@ -1143,15 +1142,8 @@ public class LarryPlugin extends Plugin
 	/** The farming patch clusters whose bounds hold this point. */
 	private static Set<FarmingWorldMap.RegionDef> farmRegionsAt(WorldPoint point)
 	{
-		Set<FarmingWorldMap.RegionDef> regions = new HashSet<>();
-		for (FarmingWorldMap.RegionDef region : FarmingWorldMap.regionsAt(point.getRegionID()))
-		{
-			if (region.isInBounds(point.getX(), point.getY(), point.getPlane()))
-			{
-				regions.add(region);
-			}
-		}
-		return regions;
+		return FarmingWorldMap.regionsAt(point.getRegionID()).stream()
+			.filter(region -> region.isInBounds(point.getX(), point.getY(), point.getPlane())).collect(Collectors.toSet());
 	}
 
 	/** Show the advisor box exactly while a run is due. */
@@ -1429,19 +1421,13 @@ public class LarryPlugin extends Plugin
 
 	private void handleInventoryChanged(Item[] items)
 	{
-		long[] currentSlots = new long[INVENTORY_SIZE];
-		for (int i = 0; i < INVENTORY_SIZE; i++)
-		{
-			currentSlots[i] = i < items.length && items[i].getId() != -1
-				? ((long) items[i].getId() << 32) | (items[i].getQuantity() & 0xFFFFFFFFL) : -1L;
-		}
-		if (Arrays.equals(previousInventorySlots, currentSlots))
+		if (Arrays.equals(previousInventory, items))
 		{
 			return;
 		}
-		previousInventorySlots = currentSlots;
+		previousInventory = items.clone();
 
-		List<ItemStack> itemStacks = readInventory(items);
+		List<ItemStack> itemStacks = toItemStacks(items);
 
 		// Infers bank deposits while the deposit box is open, by diffing the inventory against
 		// its snapshot from when the box opened or the previous inference. Before updating the
@@ -1454,11 +1440,11 @@ public class LarryPlugin extends Plugin
 			List<ItemStack> deposited = new ArrayList<>();
 			for (ItemStack had : depositBoxInventorySnapshot.values())
 			{
-				ItemStack left = current.get(had.getItemId());
+				ItemStack left = current.get(had.getUnnotedId());
 				int have = left == null ? 0 : left.getQuantity();
 				if (have < had.getQuantity())
 				{
-					deposited.add(new ItemStack(had.getItemId(), had.getQuantity() - have, had.getName()));
+					deposited.add(new ItemStack(had.getUnnotedId(), had.getQuantity() - have, had.getName()));
 				}
 			}
 
@@ -1491,12 +1477,6 @@ public class LarryPlugin extends Plugin
 		engine.onEquipmentChanged(readEquipment(items));
 	}
 
-	/** The first 28 slots, noted items resolved to their base, names learned for the seed box. */
-	private List<ItemStack> readInventory(Item[] items)
-	{
-		return toItemStacks(Arrays.copyOf(items, Math.min(INVENTORY_SIZE, items.length)));
-	}
-
 	/** The worn items by slot, each named from its item composition. */
 	private Map<EquipmentSlot, ItemStack> readEquipment(Item[] items)
 	{
@@ -1514,8 +1494,13 @@ public class LarryPlugin extends Plugin
 	}
 
 	/**
-	 * Occupied slots as item stacks, with noted items resolved to their unnoted form. Bank
-	 * placeholders pass through as themselves with quantity 0, which counts as nothing.
+	 * Occupied slots as item stacks. Bank placeholders pass through as themselves with
+	 * quantity 0, which counts as nothing.
+	 *
+	 * <p>A note keeps its own id beside the item it stands for. A noted sapling cannot be
+	 * planted, so it must not count as one, while a farmer takes a noted fee and the planner
+	 * asks for that note by its id. Only the bag holds notes: the bank and the vault un-note
+	 * what goes in.
 	 */
 	private List<ItemStack> toItemStacks(Item[] items)
 	{
@@ -1525,21 +1510,21 @@ public class LarryPlugin extends Plugin
 			if (slot.getId() != -1)
 			{
 				// The item's canonical form: a noted item's un-noted base, otherwise the item
-				// itself. A composition's id is the id it was asked for, so the result carries
-				// the base id. Noted items have their own ids, and the planner matches items by
-				// exact base id, so every snapshot must collapse notes to their base before
-				// reaching the player state.
+				// itself. A composition's id is the id it was asked for, so a note's base id is
+				// the one its linked composition carries.
 				//
 				// A bank placeholder passes through unresolved. Its id must reach the bank
 				// snapshot unchanged: the seed box and rune pouch are looked for in the bank by
 				// id regardless of quantity, so a resolved placeholder would read as a
 				// container the player still owns.
 				ItemComposition item = itemManager.getItemComposition(slot.getId());
+				int noteOf = 0;
 				if (item.getNote() != -1)
 				{
 					item = itemManager.getItemComposition(item.getLinkedNoteId());
+					noteOf = item.getId();
 				}
-				itemStacks.add(new ItemStack(item.getId(), slot.getQuantity(), item.getName()));
+				itemStacks.add(new ItemStack(slot.getId(), slot.getQuantity(), item.getName(), noteOf));
 				// The name against its id, so a later chat line naming the item resolves to an
 				// id; see itemIdsByName. Placeholders are skipped: a bank placeholder reports
 				// the real item's name with its own id, which would overwrite a good entry with
@@ -1563,7 +1548,6 @@ public class LarryPlugin extends Plugin
 		int group = event.getGroupId();
 		if (group == InterfaceID.BANK_DEPOSITBOX)
 		{
-			// Noted items are resolved to their un-noted form, the one the bank holds.
 			depositBoxInventorySnapshot = byItem(toItemStacks(containerItems(InventoryID.INV)));
 		}
 		else if (group == InterfaceID.POH_LOADING && engine != null && loginReady)
@@ -1572,9 +1556,9 @@ public class LarryPlugin extends Plugin
 				client.getTickCount());
 			log.debug("Loading a house: {}", decided);
 		}
-		else if (group == InterfaceID.TELENEXUS_TELEPORT)
+		else if (group == InterfaceID.TELENEXUS_TELEPORT || group == InterfaceID.TELENEXUS)
 		{
-			readNexus();
+			readNexus(false);
 		}
 		else if (group == InterfaceID.SEED_VAULT)
 		{
@@ -1583,10 +1567,14 @@ public class LarryPlugin extends Plugin
 	}
 
 	/**
-	 * Reads the whole Portal Nexus while its teleport menu is open in the player's own house,
-	 * where a slot reading zero is a real empty slot. Anyone else's Nexus teaches nothing.
+	 * Reads the whole Portal Nexus while its teleport menu or its configure screen is open in
+	 * the player's own house, where a slot reading zero is a real empty slot. Both draw from
+	 * the slot varbits, and the configure screen redraws as they arrive, so every slot reading
+	 * zero as the interface opens may be slots not yet sent. Anyone else's Nexus teaches nothing.
+	 *
+	 * @param settled whether the slots have had time to arrive, so an empty read is believed
 	 */
-	private void readNexus()
+	private void readNexus(boolean settled)
 	{
 		FarmingPlanner farmingPlanner = planner;
 		if (engine == null || farmingPlanner == null || !loginReady || !houseWatch.isInOwnHouse())
@@ -1594,9 +1582,10 @@ public class LarryPlugin extends Plugin
 			return;
 		}
 		Set<Integer> destinations = PortalNexus.fullRead(this::varbitOrZero);
-		if (destinations == null)
+		if (destinations.isEmpty() && !settled)
 		{
-			log.debug("Portal Nexus menu opened with every slot reading zero; nothing learned");
+			// The interface loads before its tick, so three counts two full ticks.
+			nexusCheckIn = 3;
 			return;
 		}
 		log.debug("Portal Nexus read in full: destinations {}", destinations);
@@ -1640,13 +1629,13 @@ public class LarryPlugin extends Plugin
 		return container != null ? container.getItems() : new Item[0];
 	}
 
-	/** Stacks of one item summed under its id, keeping its name. */
+	/** Stacks of one item, notes and all, summed under its un-noted id, the one the bank holds. */
 	private static Map<Integer, ItemStack> byItem(List<ItemStack> stacks)
 	{
 		Map<Integer, ItemStack> byId = new HashMap<>();
 		for (ItemStack stack : stacks)
 		{
-			byId.merge(stack.getItemId(), stack, (a, b) -> new ItemStack(a.getItemId(), a.getQuantity() + b.getQuantity(), a.getName()));
+			byId.merge(stack.getUnnotedId(), stack, (a, b) -> a.withQuantity(a.getQuantity() + b.getQuantity()));
 		}
 		return byId;
 	}
@@ -1678,6 +1667,33 @@ public class LarryPlugin extends Plugin
 			{
 				ardougneFarmTeleport.clicked(client.getTickCount(), from.getX(), from.getY());
 			}
+		}
+	}
+
+	/**
+	 * A dialog option chosen with a key. The game runs this script for it and sends no menu
+	 * click, so the house portal's "Go to your house" is read here, before the script
+	 * overwrites the option's text.
+	 */
+	@Subscribe
+	public void onScriptPreFired(ScriptPreFired event)
+	{
+		if (event.getScriptId() != ScriptID.CHATBOX_KEYINPUT_MATCHED || engine == null || !loginReady)
+		{
+			return;
+		}
+		// The script's six integer arguments top the stack: the component, then its child.
+		int[] stack = client.getIntStack();
+		int at = client.getIntStackSize() - 6;
+		if (at < 0 || stack[at] != InterfaceID.Chatmenu.OPTIONS || stack[at + 1] < 0)
+		{
+			return;
+		}
+		Widget options = client.getWidget(stack[at]);
+		Widget line = options == null ? null : options.getChild(stack[at + 1]);
+		if (line != null)
+		{
+			houseWatch.entryClicked(HouseEntry.of(HouseEntry.Click.DIALOG, null, null, line.getText()), client.getTickCount());
 		}
 	}
 

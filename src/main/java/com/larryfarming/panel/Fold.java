@@ -3,7 +3,6 @@ package com.larryfarming.panel;
 import java.awt.Color;
 import java.util.function.Consumer;
 import javax.swing.*;
-import net.runelite.client.ui.FontManager;
 
 /**
  * A clickable header line over content that shows only while open. Every fold on the
@@ -19,8 +18,8 @@ class Fold extends JPanel
 	static final String OPEN = "▾";
 
 	private final String title;
-	private final JLabel toggle;
-	private final JPanel content;
+	private final JLabel toggle = PanelText.label("", PanelColors.HEADER);
+	private final JPanel content = PanelText.stack();
 
 	private boolean open;
 	private String suffix = "";
@@ -33,8 +32,6 @@ class Fold extends JPanel
 		PanelText.stack(this);
 		setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
 
-		toggle = new JLabel();
-		toggle.setFont(FontManager.getRunescapeSmallFont());
 		toggle.setBorder(BorderFactory.createEmptyBorder(0, 2, 3, 0));
 		PanelText.onLeftClick(toggle, () ->
 		{
@@ -46,7 +43,6 @@ class Fold extends JPanel
 			}
 		});
 
-		content = PanelText.stack();
 		content.setBorder(BorderFactory.createEmptyBorder(2, 2, 0, 0));
 
 		add(toggle);

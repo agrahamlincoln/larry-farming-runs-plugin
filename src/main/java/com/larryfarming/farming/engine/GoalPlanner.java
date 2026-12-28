@@ -2,17 +2,9 @@ package com.larryfarming.farming.engine;
 
 import com.larryfarming.data.Tables;
 import com.larryfarming.engine.ItemCounts;
-import com.larryfarming.farming.detection.CapabilityResolver;
-import com.larryfarming.farming.detection.CapabilityState;
-import com.larryfarming.farming.detection.CapabilityVerdict;
-import com.larryfarming.farming.detection.DiaryTiers;
-import com.larryfarming.farming.model.Capability;
-import com.larryfarming.farming.model.RunId;
-import com.larryfarming.farming.model.Spellbook;
-import com.larryfarming.model.PlayerState;
-import com.larryfarming.model.QuestStatus;
-import com.larryfarming.model.Skill;
-import com.larryfarming.model.SkillState;
+import com.larryfarming.farming.detection.*;
+import com.larryfarming.farming.model.*;
+import com.larryfarming.model.*;
 import com.larryfarming.snapshot.FarmingRunStatus;
 import com.larryfarming.snapshot.FarmingUpgrade;
 import java.util.*;
@@ -64,10 +56,9 @@ public final class GoalPlanner {
     /** Every goal, in table order. */
     static final List<Goal> GOALS = Tables.read("/com/larryfarming/goals.tsv", 15).stream().map(row -> new Goal(row.text(0),
                     steps(row.text(1)), steps(row.optionalText(2)), row.optionalText(3), row.integer(4), row.optionalText(6), row.integer(7),
-                    row.integer(8), row.text(9), row.text(10), row.optionalText(11) == null ? List.of()
-                            : Arrays.stream(row.text(11).split(" \\| ")).map(GoalPlanner::steps).collect(Collectors.toList()),
-                    row.optionalText(12) == null ? Set.of() : Set.of(row.text(12).split("; ")),
-                    row.optionalText(13) == null ? List.of() : List.of(row.text(13).split(" \\| ")), row.optionalText(14)))
+                    row.integer(8), row.text(9), row.text(10),
+                    parts(row.optionalText(11), " \\| ").stream().map(GoalPlanner::steps).collect(Collectors.toList()),
+                    Set.copyOf(parts(row.optionalText(12), "; ")), parts(row.optionalText(13), " \\| "), row.optionalText(14)))
             .collect(Collectors.toUnmodifiableList());
 
     /** Every goal by its key, for the ways in that name one. */
@@ -218,16 +209,16 @@ public final class GoalPlanner {
         final List<String> via;
         /** What a shorter walk says instead where it opens the patches in opens, or null. */
         final String opening;
+    }
 
-        /** Whether the player already holds a way round this goal, so it would gain them nothing. */
-        boolean outdone(PlayerState state, CapabilityResolver resolver) {
-            return unless.stream().anyMatch(group -> group.stream().allMatch(step -> step.met(state, resolver) == CapabilityState.HAVE));
-        }
+    /** A cell's parts, or none for an empty cell. */
+    private static List<String> parts(String cell, String separator) {
+        return cell == null ? List.of() : List.of(cell.split(separator));
     }
 
     /** A cell of steps split on "; ", or none for an empty cell. */
     private static List<Step> steps(String cell) {
-        return cell == null ? List.of() : Arrays.stream(cell.split("; ")).map(Step::of).collect(Collectors.toList());
+        return parts(cell, "; ").stream().map(Step::of).collect(Collectors.toList());
     }
 
     /**
@@ -256,7 +247,8 @@ public final class GoalPlanner {
         for (Goal goal : GOALS) {
             if (goal.gives.stream().anyMatch(step -> step.met(state, resolver) == CapabilityState.LACK)
                     && (goal.run == null || doing.contains(goal.run))) {
-                if (goal.outdone(state, resolver)) {
+                // The player already holds a way round this goal, so it would gain them nothing.
+                if (goal.unless.stream().anyMatch(group -> group.stream().allMatch(step -> step.met(state, resolver) == CapabilityState.HAVE))) {
                     fates.add(goal.key + " outdone");
                 } else {
                     open.add(goal);

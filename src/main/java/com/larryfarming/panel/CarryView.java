@@ -94,20 +94,18 @@ class CarryView extends StretchPanel
 		cell.setToolTipText(item.getNote() == null || item.getNote().isEmpty() ? label(item) : twoLines(label(item), item.getNote()));
 		switch (item.getAvailability())
 		{
-			case CARRIED:
-				cell.setBorder(SettingSquare.ON_BORDER);
-				break;
 			case AT_LEPRECHAUN:
 				// Green like CARRIED: nothing to fetch from the bank. Taken out at a patch with a
 				// leprechaun; the stop's card warns where none stands.
-				cell.setBorder(SettingSquare.ON_BORDER);
 				cell.setToolTipText(twoLines(label(item), "With the leprechaun."));
+				// Falls through.
+			case CARRIED:
+				cell.setBorder(SettingSquare.ON_BORDER);
 				break;
 			case IN_SEED_BOX:
 				// Orange like BANKED: not settled until the player checks the box.
-				cell.setBorder(TO_WITHDRAW_BORDER);
 				cell.setToolTipText(twoLines(label(item), CHECK_SEED_BOX + "."));
-				break;
+				// Falls through.
 			case BANKED:
 				cell.setBorder(TO_WITHDRAW_BORDER);
 				break;

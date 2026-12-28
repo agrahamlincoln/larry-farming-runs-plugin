@@ -42,13 +42,13 @@ He learns your teleports and unlocks as you play, so there's nothing to set up.
 
 <img src="images/later-banks.png" width="235" alt="What to withdraw at each bank on the way"> <img src="images/bank-stop.png" width="235" alt="A bank stop in the route">
 
-- Larry plans bank stops when the run needs more than one inventory.
+- Larry plans a bank stop before your inventory runs out of room for the harvest.
 - Each bank stop says what to withdraw there. Where Larry knows the walk, it also says whether
   the bank is on the way, a short detour or a long one.
 
 ## Nothing due?
 
-<img src="images/between-runs.png" width="235" alt="Between runs: quests, diaries, levels, house builds and gear that would improve your runs">
+<img src="images/between-runs.png" width="235" alt="Between runs: the top goals that would improve your runs, each with what it opens">
 
 - Between runs, Larry lists what would improve your runs: quests, diary tiers, skill levels,
   house builds and gear.
@@ -60,11 +60,11 @@ He learns your teleports and unlocks as you play, so there's nothing to set up.
 
 ## Do I have to set anything up?
 
-<img src="images/settings.png" width="235" alt="The settings fold: runs, when runs are ready, on the route, and travel">
+<img src="images/settings.png" width="235" alt="The settings, behind the cog in the panel's header: runs, when runs are ready, on the route, and travel">
 
 No. Larry sees what's built in your house when you visit it, and what your Portal Nexus holds
-when you open it. The settings at the foot of the panel cover choices only you can make, such
-as which runs to do. One button puts them all back to the default route.
+when you open it. The cog at the top of the panel opens the settings, which cover choices only you can
+make, such as which runs to do. One button puts every farming setting back to the default route.
 
 **Colours in the panel:** green means carried or with the leprechaun, orange means still to fetch from your bank or seed box, gold marks the current stop.
 

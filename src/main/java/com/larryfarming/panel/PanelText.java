@@ -81,27 +81,28 @@ final class PanelText
 	}
 
 	/**
-	 * A new transparent, left-aligned panel on {@code layout}. The alignment matters only in
-	 * a vertical stack; any other parent ignores it.
+	 * A new transparent, left-aligned panel on {@code layout}, as wide as a vertical stack and
+	 * no taller than its content. Any other parent ignores the alignment and the limit.
 	 */
 	static JPanel panel(LayoutManager layout)
 	{
-		JPanel panel = new JPanel(layout);
+		JPanel panel = new StretchPanel();
+		panel.setLayout(layout);
 		panel.setOpaque(false);
 		panel.setAlignmentX(Component.LEFT_ALIGNMENT);
 		return panel;
 	}
 
 	/**
-	 * Constraints for a row's margin icon: the first cell, pinned to the top left. The
-	 * text column then goes in through {@link #addFill}.
+	 * Constraints for one grid cell. A row's margin icon takes the first, and its text column
+	 * then goes in through {@link #addFill}.
 	 */
-	static GridBagConstraints marginConstraints()
+	static GridBagConstraints cell(int column, int line, int anchor)
 	{
 		GridBagConstraints gbc = new GridBagConstraints();
-		gbc.gridx = 0;
-		gbc.gridy = 0;
-		gbc.anchor = GridBagConstraints.NORTHWEST;
+		gbc.gridx = column;
+		gbc.gridy = line;
+		gbc.anchor = anchor;
 		return gbc;
 	}
 
@@ -117,14 +118,11 @@ final class PanelText
 	/** An optional icon on the left of the row, then text that fills and wraps the rest. */
 	static void addIconAndFill(JPanel row, int anchor, ImageIcon sprite, int gap, Component text)
 	{
-		GridBagConstraints gbc = new GridBagConstraints();
-		gbc.gridy = 0;
-		gbc.anchor = anchor;
+		GridBagConstraints gbc = cell(0, 0, anchor);
 		if (sprite != null)
 		{
 			JLabel icon = new JLabel(sprite);
 			icon.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, gap));
-			gbc.gridx = 0;
 			row.add(icon, gbc);
 		}
 		addFill(row, gbc, sprite == null ? 0 : 1, text);

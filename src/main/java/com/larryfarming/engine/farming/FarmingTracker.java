@@ -154,7 +154,7 @@ public class FarmingTracker {
     private final Map<FarmingWorldMap.PatchDef, Observation> data = new ConcurrentHashMap<>();
 
     // When each patch was last read in range, refreshed every game tick the player
-    // spends nearby; `data` re-stamps only on change or staleness. See anchorFor for
+    // spends nearby; `data` re-stamps only on change or staleness. See predict for
     // how it is used. Not persisted: the stored observation already carries a previous
     // session's sighting.
     private final Map<FarmingWorldMap.PatchDef, Long> lastSeen = new ConcurrentHashMap<>();
@@ -325,6 +325,15 @@ public class FarmingTracker {
         int stages = decoded.getStages();
         int tickRate = decoded.tickRateMinutes();
 
+        // The moment the stored value was last known to still be true: the later of when it was
+        // stored and when the patch was last read in range. The stored value only re-stamps on
+        // change or every STORE_STALE_SECONDS, so without this a patch the player is standing
+        // next to could be predicted past a growth tick it visibly has not taken.
+        //
+        // Anchors stage prediction and the near edge of the finish window. The far edge is fixed
+        // by the first sighting instead, except after a sighting past the estimate.
+        long anchor = Math.max(lastSeen.getOrDefault(patch, 0L), obs.observedAtEpochSec);
+
         // The finish window, both edges 0 when the patch carries no timer.
         //
         // Its far edge is the latest wall-clock second the patch's timer can still be running.
@@ -350,7 +359,6 @@ public class FarmingTracker {
         long earliest = 0;
         long doneEstimate = 0;
         if (latest > 0) {
-            long anchor = anchorFor(patch, obs);
             // The sighting that proved the estimate wrong: one taken at or after the arithmetic
             // finish, of a value that still has a tick ahead of it: a crop growing toward
             // harvest, or a bush, fruit tree or cactus restocking its produce. Restocking crops
@@ -366,7 +374,6 @@ public class FarmingTracker {
         }
 
         if (tickRate > 0) {
-            long anchor = anchorFor(patch, obs);
             long tickNow = getTickTime(tickRate, 0, nowEpochSec);
             long tickAnchor = getTickTime(tickRate, 0, anchor);
             stage += (int) ((tickNow - tickAnchor) / ((long) tickRate * 60));
@@ -422,21 +429,6 @@ public class FarmingTracker {
             return latest - (tickOffsetResolutionSeconds - 1L);
         }
         return latest - (long) tickRate * 60L + 1L;
-    }
-
-    /**
-     * The moment a patch's stored value was last known to still be true: the later
-     * of when it was stored and when the patch was last read in range. The stored
-     * value only re-stamps on change or every {@link #STORE_STALE_SECONDS}, so
-     * without this a patch the player is standing next to could be predicted past
-     * a growth tick it visibly has not taken.
-     *
-     * <p>Anchors <em>stage</em> prediction and the near edge of the finish window. The far
-     * edge is fixed by the first sighting instead, except after a sighting past the estimate
-     * (see {@link #predict}).
-     */
-    private long anchorFor(FarmingWorldMap.PatchDef patch, Observation obs) {
-        return Math.max(lastSeen.getOrDefault(patch, 0L), obs.observedAtEpochSec);
     }
 
     /** True when the learned offset is precise enough to align this tick rate's grid. */

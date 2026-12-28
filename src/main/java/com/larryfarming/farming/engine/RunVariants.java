@@ -101,29 +101,16 @@ public final class RunVariants {
      * patches alone.
      */
     private static boolean beats(Choice candidate, Choice best, PlayerState state, FarmingPreferences prefs, Spellbook openBook) {
-        boolean candidateOpen = isAvailable(candidate.run, state, prefs);
-        boolean bestOpen = isAvailable(best.run, state, prefs);
-        if (candidateOpen != bestOpen) {
-            return candidateOpen;
-        }
-        // A player on a book a run is written for has already chosen it. The Lunar run adds
-        // Harmony Island, which a tablet reaches from any book, so it can name one patch
-        // more than the Arceuus run for a player on Arceuus. Patch count must not overturn
-        // the book they are on.
-        boolean candidateIsTheirs = candidateOpen && candidate.run.getSpellbook() == openBook;
-        boolean bestIsTheirs = bestOpen && best.run.getSpellbook() == openBook;
-        if (candidateIsTheirs != bestIsTheirs) {
-            return candidateIsTheirs;
-        }
-        // Certain patches decide it before possible ones, so a book whose every arrival is a
-        // maybe cannot beat one whose arrivals are known to work.
-        if (candidate.certainPatches != best.certainPatches) {
-            return candidate.certainPatches > best.certainPatches;
-        }
-        if (candidate.reachablePatches != best.reachablePatches) {
-            return candidate.reachablePatches > best.reachablePatches;
-        }
-        return candidate.planFor == openBook && best.planFor != openBook;
+        return Comparator.comparing((Choice choice) -> isAvailable(choice.run, state, prefs))
+                // A player on a book a run is written for has already chosen it. The Lunar run
+                // adds Harmony Island, which a tablet reaches from any book, so it can name one
+                // patch more than the Arceuus run for a player on Arceuus. Patch count must not
+                // overturn the book they are on.
+                .thenComparing(choice -> isAvailable(choice.run, state, prefs) && choice.run.getSpellbook() == openBook)
+                // Certain patches decide it before possible ones, so a book whose every arrival
+                // is a maybe cannot beat one whose arrivals are known to work.
+                .thenComparingInt(Choice::getCertainPatches).thenComparingInt(Choice::getReachablePatches)
+                .thenComparing(choice -> choice.planFor == openBook).compare(candidate, best) > 0;
     }
 
     private static boolean isAvailable(FarmingRun run, PlayerState state, FarmingPreferences prefs) {

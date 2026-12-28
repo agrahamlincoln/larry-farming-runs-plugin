@@ -185,8 +185,9 @@ public final class FarmingInputs {
      */
     public CapabilityResolver resolverOn(Spellbook book) {
         return new CapabilityResolver(book, ledger, nowEpochSec, this::patchAt, house).switchingOff(preferences.travelOff())
-                .declaringHouse(preferences.houseDeclared()).travelling(travelTaken).withLongestWalk(preferences.longestWalkTiles())
-                .withLongestTreeWalk(preferences.longestTreeWalkTiles());
+                .declaringHouse(preferences.houseDeclared()).travelling(travelTaken).withLongestWalk(FarmingPreferences.tiles(preferences.longestRunSeconds()))
+                .withLongestTreeWalk(FarmingPreferences.tiles(preferences.longestTreeRunSeconds()))
+                .withSpendMargin(FarmingPreferences.tiles(preferences.teleportSavesSeconds()));
     }
 
     /**
@@ -203,8 +204,7 @@ public final class FarmingInputs {
 
     /** The contract's one-line instruction, such as "hand the contract to Guildmaster Jane", or "". */
     public String contractDetail() {
-        String detail = contractRun == null ? null : contractRun.getDetail();
-        return detail == null ? "" : detail;
+        return contractRun == null ? "" : contractRun.getDetail();
     }
 
     /**

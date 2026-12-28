@@ -14,7 +14,6 @@ import java.util.function.*;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import javax.swing.*;
-import javax.swing.border.Border;
 import lombok.Setter;
 import net.runelite.api.gameval.SpriteID;
 import net.runelite.client.ui.ColorScheme;
@@ -26,8 +25,8 @@ import net.runelite.client.ui.FontManager;
  *
  * <p>Read at a glance, never driven: the top of the panel follows the run on its own. On a
  * day with nothing due it shows when each run is ready; before setting off, the packing
- * list; once underway, the next stop. Set-and-forget controls sit in a shut fold at the
- * bottom.
+ * list; once underway, the next stop. Set-and-forget controls sit behind the header's
+ * cog.
  *
  * <p>Rows are an icon beside wrapping text on a GridBag, so text wraps to the sidebar width
  * instead of running off the edge.
@@ -69,126 +68,135 @@ public class FarmingPanel extends StretchPanel
 	/** A {@code RunStatus} name, as the runs list carries them. */
 	private static final String STATUS_PENDING = "PENDING";
 
-	/** The settings fold's last control, which puts every setting back. */
+	/** The settings' last control, which puts every setting back. */
 	static final String RESET_LABEL = "Reset to the default route";
 
-	private final JLabel titleLabel;
-	/** Larry's face, name and the plugin version, at the top logged in or out. */
-	private final BrandHeader brandHeader;
+	private final JLabel titleLabel = PanelText.label("", FontManager.getRunescapeBoldFont(), Color.WHITE);
+	/** Larry's face, name and the settings cog, at the top logged in or out. */
+	private final BrandHeader brandHeader = new BrandHeader(this::toggleSettings);
 	/** The whole panel while no account is logged in. */
-	private final LoggedOutCard loggedOutCard;
-	private final SpellbookPicker spellbookPicker;
+	private final LoggedOutCard loggedOutCard = new LoggedOutCard();
+	private final SpellbookPicker spellbookPicker = new SpellbookPicker();
 	/**
 	 * The player's choice to draw skipped stops. Off by default because skipped stops
 	 * outnumber the ones being walked. A day with nothing due follows it too: the runs list
 	 * already says when each run is ready.
 	 */
-	private final JCheckBox showSkippedBox;
+	private final JCheckBox showSkippedBox = checkbox(null, 6);
 	/**
 	 * Whether the banks the route passes are drawn. Separate from {@link #showSkippedBox}
 	 * because an offered bank is available, not skipped. On by default: the rows are
 	 * unnumbered and outside the stop count.
 	 */
-	private final JCheckBox showBanksBox;
-	private final JTextArea respawnNote;
-	private final JTextArea herbNote;
+	private final JCheckBox showBanksBox = checkbox("Banks you may pass", 6);
+	private final JTextArea respawnNote = note(4, 0, 0);
+	private final JTextArea herbNote = note(4, 0, 0);
 
 	/** When the next run is ready, on a day with nothing due. Re-worded in place. */
-	private final JLabel nextRunLabel;
+	private final JLabel nextRunLabel = PanelText.label("", FontManager.getRunescapeFont(), Color.WHITE);
 
 	/** The packing list's heading, with the spellbook chips at its right before the trip. */
-	private final JPanel carryRow;
-	private final JLabel carryHeading;
-	/** The stores Larry has never looked in, above the grid they could change. */
-	private final JTextArea lookOnceNote;
-	/** The same line on a day with nothing due, above the runs it could bring due. */
-	private final JTextArea lookOnceIdleNote;
-	private final CarryView carryView;
+	private final JPanel carryRow = PanelText.panel(new BorderLayout());
+	private final JLabel carryHeading = sectionHeading(CARRY_HEADING);
+	/**
+	 * The stores Larry has never looked in, above the grid they could change: until the
+	 * player looks, the plan may be short of what they own.
+	 */
+	private final JTextArea lookOnceNote = note(0, 2, 4);
+	/** The same line on a day with nothing due, above the runs it could bring due. A first login opens here. */
+	private final JTextArea lookOnceIdleNote = note(8, 2, 0);
+	private final CarryView carryView = new CarryView();
 	/** Under the packing grid: a band per later bank, over what that bank hands over. */
-	private final JPanel laterContainer;
+	private final JPanel laterContainer = PanelText.stack();
 
 	/** Set for the length of a structural rebuild: whether the Later bands are on screen. */
 	private boolean laterBandsDrawn;
 
 	/** Set for the length of a structural rebuild: whether the player is partway round. */
 	private boolean drawingUnderway;
-	private final JLabel wearHeading;
-	private final GearList wearList;
+	private final JLabel wearHeading = sectionHeading("Wear");
+	private final GearList wearList = new GearList(FarmingUpgrade.Kind.EQUIP, 0, Integer.MAX_VALUE);
 
 	/** The stop the player is heading for, drawn as a highlighted card above the rest. */
-	private final JLabel nowHeading;
-	private final JPanel nowContainer;
-	private final JLabel stopsHeading;
-	private final JPanel stopsContainer;
+	private final JLabel nowHeading = sectionHeading("First stop");
+	private final JPanel nowContainer = PanelText.stack();
+	private final JLabel stopsHeading = sectionHeading("Then");
+	private final JPanel stopsContainer = PanelColors.container(new JPanel());
 
 	/**
 	 * What to work toward, shown only between runs, when there is time to act on it: the
 	 * first {@link #GOALS_SHOWN} goals, then the rest up to {@link #GOALS_LISTED} in a shut
 	 * fold. Past that the heading counts what it leaves out.
 	 */
-	private final JLabel goalsHeading;
-	private final GearList goalsList;
-	private final Fold moreGoals;
-	private final GearList moreGoalsList;
+	private final JLabel goalsHeading = sectionHeading("Between runs");
+	private final GearList goalsList = new GearList(FarmingUpgrade.Kind.GOAL, 0, GOALS_SHOWN);
+	private final Fold moreGoals = new Fold("");
+	private final GearList moreGoalsList = new GearList(FarmingUpgrade.Kind.GOAL, GOALS_SHOWN, GOALS_LISTED);
 	static final int GOALS_SHOWN = 5;
 	static final int GOALS_LISTED = 10;
 
 	/**
 	 * The runs list: the panel's main content on a day with nothing due, and inside the
-	 * settings fold otherwise. Moved between {@link #idleRunsSlot} and the fold.
+	 * settings otherwise. Moved between {@link #idleRunsSlot} and {@link #settingsView}.
 	 */
-	private final RunsListView runsList;
-	private final JPanel idleRunsSlot;
+	private final RunsListView runsList = new RunsListView(sectionHeading("Runs"), PanelColors.container(new JPanel()), this::sendSetting,
+		() -> this.stopCompostCallback.run());
+	private final JPanel idleRunsSlot = PanelText.stack();
 
 	/**
 	 * The WHEN RUNS ARE READY group under the runs list: whether a run starts once one patch
 	 * needs a visit or waits for all of them, and which run goes first when herbs and
-	 * hardwood fall due together. It stays in the settings fold when the list leaves it on a
+	 * hardwood fall due together. It stays in the settings when the list leaves them on a
 	 * day with nothing due.
 	 */
-	private final JPanel planning;
-	private final JLabel waitCaption;
-	final ChoiceChips waitChips;
-	private final JLabel runFirstCaption;
-	private final ChoiceChips runFirstChips;
+	private final JPanel planning = PanelText.stack();
+	private final JLabel waitCaption = SiteList.caption("", 0);
+	final ChoiceChips waitChips = settingChips();
+	private final JLabel runFirstCaption = SiteList.caption("", 6);
+	private final ChoiceChips runFirstChips = settingChips();
 
 	/** Heads the optional-banks switch, shown while it is. */
-	private final JLabel routeHeading;
+	private final JLabel routeHeading = sectionHeading("On the route");
 
 	/**
 	 * Receives a farming setting the player changed in the panel, as its config key and the
 	 * value to write. The plugin saves it, and the re-plan that follows redraws the panel.
 	 */
 	@Setter
-	private BiConsumer<String, String> settingCallback;
+	private BiConsumer<String, String> settingCallback = (key, value) -> { };
 
 	/**
 	 * Receives the player's click on "Stop now" beside the compost stock, which stops making
 	 * compost until the stock falls below "Restock below". The plugin passes it to the
-	 * planner; null until the plugin wires it.
+	 * planner.
 	 */
 	@Setter
-	private Runnable stopCompostCallback;
+	private Runnable stopCompostCallback = () -> { };
 
 	/**
-	 * Set-and-forget controls: the runs, their crops, their order and when they fall due,
-	 * the route's bank filter, the travel methods and the player's house.
+	 * The run, and the settings that take its place while the header's cog is open: the runs,
+	 * their crops, their order and when they fall due, the route's bank filter, the travel
+	 * methods and the player's house.
 	 */
-	private final Fold settingsFold;
-	private final TravelFold travel;
+	private final JPanel runView = PanelText.stack();
+	private final JPanel settingsView = PanelText.stack();
+	private boolean settingsOpen;
+	/** Above the run while no travel method reaches a fairy ring; a click opens the settings. */
+	private final JLabel blockedNote = PanelText.label("Travel" + TravelFold.BLOCKED, COLOR_DUE);
+	private final TravelFold travel = new TravelFold(this::sendSetting);
 
 	/** What the player's house holds, seen or declared, after the travel methods. */
-	private final HouseFold house;
+	private final HouseFold house = new HouseFold(this::sendSetting);
 
-	/** Puts every farming setting back to the default route, last in the settings fold. */
+	/** Puts every farming setting back to the default route, last in the settings. */
 	private final SmallButton resetButton = new SmallButton(RESET_LABEL);
 
 	/**
 	 * Receives the player's confirmed "Reset to the default route" and writes the default
-	 * route's value for every farming setting; null until the plugin wires it.
+	 * route's value for every farming setting.
 	 */
 	@Setter
-	private Runnable resetCallback;
+	private Runnable resetCallback = () -> { };
 
 	private Consumer<Boolean> showSkippedCallback;
 
@@ -221,142 +229,66 @@ public class FarmingPanel extends StretchPanel
 		setBackground(ColorScheme.DARK_GRAY_COLOR);
 		setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-		titleLabel = PanelText.label("", FontManager.getRunescapeBoldFont(), Color.WHITE);
-
-		brandHeader = new BrandHeader();
-		loggedOutCard = new LoggedOutCard();
-		loggedOutCard.setVisible(false);
-
-		spellbookPicker = new SpellbookPicker();
-
-		// Under the route it filters, so the player flips it while reading the rows it hides.
-		showSkippedBox = checkbox(null, 6);
-		showSkippedBox.setVisible(false);
 		// ActionListener, not ItemListener: setSelected() fires an ItemEvent, so an
 		// ItemListener would treat restoring the saved value as a click and re-save it.
 		showSkippedBox.addActionListener(e -> reportAndRedraw(showSkippedCallback, showSkippedBox.isSelected()));
-
-		showBanksBox = checkbox("Banks you may pass", 6);
-		showBanksBox.setVisible(false);
 		showBanksBox.setSelected(true);
 		showBanksBox.addActionListener(e -> reportAndRedraw(showBanksCallback, showBanksBox.isSelected()));
 
-		respawnNote = note(COLOR_UNCERTAIN, BorderFactory.createEmptyBorder(4, 0, 0, 0));
-		herbNote = note(COLOR_UNCERTAIN, BorderFactory.createEmptyBorder(4, 0, 0, 0));
-
-		nextRunLabel = PanelText.label("", FontManager.getRunescapeFont(), Color.WHITE);
 		nextRunLabel.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
 
-		// Each heading carries the gap above its section, so hiding a section hides its
-		// spacing too.
-		carryHeading = sectionHeading(CARRY_HEADING);
-		carryRow = PanelText.panel(new BorderLayout());
 		carryRow.add(carryHeading, BorderLayout.WEST);
 		// Bottom-aligned with the heading's text, which sits on the heading's bottom inset.
 		JPanel pickerSlot = PanelText.panel(new BorderLayout());
 		pickerSlot.setBorder(BorderFactory.createEmptyBorder(6, 0, 2, 0));
 		pickerSlot.add(spellbookPicker, BorderLayout.SOUTH);
 		carryRow.add(pickerSlot, BorderLayout.EAST);
-		// The line asking for the stores Larry has never looked in. Orange like the packing
-		// list's own still-needed items: until the player looks, the plan may be short of
-		// what they own.
-		lookOnceNote = note(CarryView.COLOR_TO_WITHDRAW, BorderFactory.createEmptyBorder(0, 2, 4, 0));
-		// With no seed known, nothing comes due, so a first login opens here.
-		lookOnceIdleNote = note(CarryView.COLOR_TO_WITHDRAW, BorderFactory.createEmptyBorder(8, 2, 0, 0));
-		carryView = new CarryView();
-		laterContainer = PanelText.stack();
-		wearHeading = sectionHeading("Wear");
-		wearList = new GearList(FarmingUpgrade.Kind.EQUIP, 0, Integer.MAX_VALUE);
 
-		nowHeading = sectionHeading("First stop");
-		nowContainer = PanelText.stack();
-		stopsHeading = sectionHeading("Then");
-		stopsContainer = PanelColors.container(new JPanel());
-
-		goalsHeading = sectionHeading("Between runs");
-		goalsList = new GearList(FarmingUpgrade.Kind.GOAL, 0, GOALS_SHOWN);
-		moreGoals = new Fold("");
-		moreGoalsList = new GearList(FarmingUpgrade.Kind.GOAL, GOALS_SHOWN, GOALS_LISTED);
 		moreGoals.content().add(moreGoalsList);
-		moreGoals.setVisible(false);
 
-		runsList = new RunsListView(sectionHeading("Runs"), PanelColors.container(new JPanel()), this::sendSetting, () ->
-		{
-			if (stopCompostCallback != null)
-			{
-				stopCompostCallback.run();
-			}
-		});
-		idleRunsSlot = PanelText.stack();
+		addAll(planning, sectionHeading("When runs are ready"), waitCaption, waitChips, runFirstCaption, runFirstChips);
 
-		waitCaption = SiteList.caption("", 0);
-		waitChips = settingChips();
-		runFirstCaption = SiteList.caption("", 6);
-		runFirstChips = settingChips();
-
-		planning = PanelText.stack();
-		planning.add(sectionHeading("When runs are ready"));
-		planning.add(waitCaption);
-		planning.add(waitChips);
-		planning.add(runFirstCaption);
-		planning.add(runFirstChips);
-		planning.setVisible(false);
-
-		routeHeading = sectionHeading("On the route");
-		routeHeading.setVisible(false);
-
-		settingsFold = new Fold("Settings");
-		settingsFold.setBorder(BorderFactory.createEmptyBorder(12, 0, 0, 0));
-		settingsFold.content().add(runsList);
-		settingsFold.content().add(planning);
-		settingsFold.content().add(routeHeading);
-		settingsFold.content().add(showBanksBox);
-		travel = new TravelFold(this::sendSetting);
-		settingsFold.content().add(travel);
-		house = new HouseFold(this::sendSetting);
-		settingsFold.content().add(house);
 		resetButton.addActionListener(e -> confirmReset());
 		JPanel resetRow = PanelText.panel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 		resetRow.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
 		resetRow.add(resetButton);
-		resetRow.setMaximumSize(new Dimension(Short.MAX_VALUE, resetRow.getPreferredSize().height));
-		settingsFold.content().add(resetRow);
 
-		add(brandHeader);
-		add(titleLabel);
-		add(loggedOutCard);
-		add(respawnNote);
-		add(herbNote);
-		add(nextRunLabel);
-		add(lookOnceIdleNote);
-		add(idleRunsSlot);
-		add(carryRow);
-		add(lookOnceNote);
-		add(carryView);
-		add(wearHeading);
-		add(wearList);
-		add(laterContainer);
-		add(nowHeading);
-		add(nowContainer);
-		add(stopsHeading);
-		add(stopsContainer);
-		add(showSkippedBox);
-		add(goalsHeading);
-		add(goalsList);
-		add(moreGoals);
-		add(settingsFold);
+		JLabel back = PanelText.label("‹ Back", PanelColors.HEADER);
+		PanelText.onLeftClick(back, this::toggleSettings);
+		PanelText.onLeftClick(blockedNote, this::toggleSettings);
+		blockedNote.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
+		JLabel version = PanelText.label(LarryVersion.NAMED, PanelColors.META);
+		version.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+		addAll(settingsView, back, runsList, planning, routeHeading, showBanksBox, travel, house, resetRow, version);
+
+		// The skipped-stops box sits under the route it filters, so the player flips it while
+		// reading the rows it hides.
+		addAll(runView, blockedNote, titleLabel, respawnNote, herbNote, nextRunLabel, lookOnceIdleNote, idleRunsSlot,
+			carryRow, lookOnceNote, carryView, wearHeading, wearList, laterContainer,
+			nowHeading, nowContainer, stopsHeading, stopsContainer, showSkippedBox,
+			goalsHeading, goalsList, moreGoals);
+		addAll(this, brandHeader, loggedOutCard, runView, settingsView);
+	}
+
+	/** Swaps the run for the settings, or back. Open only for this session, and only logged in. */
+	void toggleSettings()
+	{
+		settingsOpen = !settingsOpen;
+		display(lastAdvice, lastIcons);
+	}
+
+	private static void addAll(JPanel parent, JComponent... children)
+	{
+		for (JComponent child : children)
+		{
+			parent.add(child);
+		}
 	}
 
 	// The remembered panel flags. Each restore puts the saved value back on screen without
 	// reporting it (setSelected fires no ActionEvent, and a fold's restore runs no callback),
 	// and hands over the callback that receives the player's later changes, or null for none.
 	// The plugin owns persistence.
-
-	/** Restores the settings fold's open state. */
-	public void restoreSettingsOpen(boolean open, Consumer<Boolean> callback)
-	{
-		settingsFold.restore(open, callback);
-	}
 
 	/** Restores the skipped-stops switch. */
 	public void restoreShowSkipped(boolean show, Consumer<Boolean> callback)
@@ -405,10 +337,7 @@ public class FarmingPanel extends StretchPanel
 
 	private void sendSetting(String key, String value)
 	{
-		if (settingCallback != null && key != null)
-		{
-			settingCallback.accept(key, value);
-		}
+		settingCallback.accept(key, value);
 	}
 
 	/**
@@ -429,7 +358,7 @@ public class FarmingPanel extends StretchPanel
 		return any;
 	}
 
-	/** A row of chips under a caption in the settings fold, each pick sent as a setting. */
+	/** A row of chips under a caption in the settings, each pick sent as a setting. */
 	private ChoiceChips settingChips()
 	{
 		ChoiceChips chips = new ChoiceChips(this::sendSetting);
@@ -487,22 +416,13 @@ public class FarmingPanel extends StretchPanel
 
 		if (advice == null)
 		{
-			// reset() rather than a sentinel signature: the containers are emptied out of
-			// band here, so a stale signature must not later read as "unchanged".
+			// The phase's own sections are hidden below, and only a rebuild shows the ones that
+			// hide themselves, so a stale signature must not later read as "unchanged".
 			guard.reset();
-			countdowns.clear();
-			nowContainer.removeAll();
-			stopsContainer.removeAll();
-			runsList.clear();
-			carryView.rebuild(null, null, icons);
-			laterContainer.removeAll();
-			wearList.rebuild(null, icons, 0);
-			goalsList.rebuild(null, icons, 0);
-			moreGoalsList.rebuild(null, icons, 0);
-			titleLabel.setVisible(false);
+			settingsOpen = false;
 			loggedOutCard.setVisible(true);
 			brandHeader.showMood(BrandHeader.DESCRIPTOR, null);
-			showSections(Phase.NONE, false, false, false, false);
+			showSections(Phase.NONE);
 			revalidate();
 			repaint();
 			return;
@@ -553,37 +473,31 @@ public class FarmingPanel extends StretchPanel
 		// The optional banks still ahead. Recommended bank stops are always drawn.
 		int banks = countFrom(advice, from, stop -> stop.getKind() == Kind.BANK_OPTIONAL);
 
-		boolean suggesting = showNote(respawnNote, advice.getRespawnAction());
-		boolean untickedSeeds = showNote(herbNote, advice.getHerbNote());
-
-		String look = advice.getLookOnce();
-		boolean unlooked = PanelText.hasText(look);
-		if (unlooked && !look.equals(lookOnceNote.getText()))
-		{
-			lookOnceNote.setText(look);
-			lookOnceIdleNote.setText(look);
-		}
+		showNote(respawnNote, advice.getRespawnAction());
+		showNote(herbNote, advice.getHerbNote());
+		showNote(lookOnceNote, phase == Phase.PACKING ? advice.getLookOnce() : null);
+		showNote(lookOnceIdleNote, idle ? advice.getLookOnce() : null);
+		nextRunLabel.setVisible(idle && !nextRun.isEmpty());
 
 		// Visibility changes relayout the parent, but the guard's early return skips
 		// revalidate(). Sections and switches are safe only while every input deciding their
 		// visibility (the phase, outcomes, kinds, each stop's set-aside list) is also in the
 		// signature. The notes and the next-run line are live values on long-lived
 		// components, deliberately outside it.
-		showSections(phase, suggesting, untickedSeeds, unlooked, !nextRun.isEmpty());
+		showSections(phase);
 		showSkippedBox.setVisible(foldedStops > 0 || foldedPatches > 0);
 		showBanksBox.setVisible(visits > 0 && banks > 0);
 		routeHeading.setVisible(showBanksBox.isVisible());
-		// The runs list sits on the panel itself on a day with nothing due, where it answers
-		// "when is my next run", and in the settings fold otherwise, where it holds the run
-		// switches.
-		JPanel home = idle ? idleRunsSlot : settingsFold.content();
+		// The runs list sits with the run on a day with nothing due, where it answers "when is
+		// my next run", and in the settings otherwise, where it holds the run switches.
+		JPanel home = idle && !settingsOpen ? idleRunsSlot : settingsView;
 		if (runsList.getParent() != home)
 		{
-			// First in the settings fold, ahead of the settings that order the runs. Adding the
-			// list takes it out of its old parent.
-			home.add(runsList, 0);
-			home.revalidate();
-			settingsFold.content().revalidate();
+			// First in the settings after the way back, ahead of the settings that order the
+			// runs. Adding the list takes it out of its old parent.
+			home.add(runsList, home == settingsView ? 1 : 0);
+			idleRunsSlot.revalidate();
+			settingsView.revalidate();
 		}
 		// The settings that order and pace every run. Each sits on a long-lived control and is
 		// set in place, so setting them on every refresh cannot flicker.
@@ -593,7 +507,7 @@ public class FarmingPanel extends StretchPanel
 		travel.show(advice, icons);
 		house.show(advice);
 		// Mirrors the travel fold's own warning, which it shows only while it has squares.
-		settingsFold.warn(travel.isVisible() && advice.isFairyRingBlocked(), TravelFold.BLOCKED);
+		blockedNote.setVisible(travel.isVisible() && advice.isFairyRingBlocked());
 
 		if (!guard.shouldRebuild(signatureOf(advice, phase, drawSkipped, drawBanks)))
 		{
@@ -633,27 +547,11 @@ public class FarmingPanel extends StretchPanel
 			{
 				number++;
 			}
-			// The starting bank row stays: it names what to fetch at the next bank opened.
-			if (index < from && stop.getKind() != Kind.BANK_START)
-			{
-				continue;
-			}
-			if (stop.getKind() == Kind.BANK_OPTIONAL)
-			{
-				if (!drawBanks)
-				{
-					continue;
-				}
-			}
-			else if (stop.getKind() == Kind.BANK_START)
-			{
-				// Before the trip, the packing grid above already lists what to withdraw.
-				if (phase == Phase.PACKING)
-				{
-					continue;
-				}
-			}
-			else if (stop.getOutcome() != Outcome.VISIT && !drawSkipped)
+			// The starting bank row stays while underway: it names what to fetch at the next bank
+			// opened. Before the trip, the packing grid above already lists what to withdraw.
+			boolean drawn = stop.getKind() == Kind.BANK_START ? phase != Phase.PACKING
+				: index >= from && (stop.getKind() == Kind.BANK_OPTIONAL ? drawBanks : stop.getOutcome() == Outcome.VISIT || drawSkipped);
+			if (!drawn)
 			{
 				continue;
 			}
@@ -687,28 +585,25 @@ public class FarmingPanel extends StretchPanel
 			stopsContainer.add(sized(row, width));
 			divider = true;
 		}
-		nowHeading.setText(sectionLabel(underway ? "Next stop" : "First stop"));
+		nowHeading.setText(underway ? "NEXT STOP" : "FIRST STOP");
 		// The next stop's card, a starting bank row fetched before it, or both.
 		boolean anyNow = nowContainer.getComponentCount() > 0;
 		nowHeading.setVisible(anyNow);
 		nowContainer.setVisible(anyNow);
-		stopsHeading.setText(sectionLabel(haveNow ? "Then" : "Route"));
+		stopsHeading.setText(haveNow ? "THEN" : "ROUTE");
 		stopsHeading.setVisible(divider);
 		stopsContainer.setVisible(divider);
 
 		List<FarmingCarryItem> carry = advice.getCarry();
 		carryView.rebuild(phase == Phase.PACKING ? (laterBandsDrawn ? packNow : carry) : null, carry, icons);
 		carryHeading.setVisible(carry != null && !carry.isEmpty());
-		// A band and a grid for every later bank that hands something over, in walk order. An
-		// optional bank counts only while the bank switch draws it.
+		// A band and a grid for every later bank that hands something over, in walk order.
 		laterContainer.removeAll();
 		if (laterBandsDrawn)
 		{
 			for (FarmingStopAdvice stop : stops)
 			{
-				boolean later = stop.getKind() == Kind.BANK
-					|| (drawBanks && stop.getKind() == Kind.BANK_OPTIONAL);
-				if (!later || stop.getWithdraw().isEmpty())
+				if (stop.getKind() != Kind.BANK || stop.getWithdraw().isEmpty())
 				{
 					continue;
 				}
@@ -716,11 +611,10 @@ public class FarmingPanel extends StretchPanel
 				JPanel strip = new JPanel(new BorderLayout());
 				strip.setBackground(PanelColors.CONTAINER_BG);
 				strip.setBorder(BorderFactory.createEmptyBorder(3, 4, 3, 4));
-				strip.add(PanelText.label(sectionLabel("Later: " + stop.getPatchName()), PanelColors.META));
+				strip.add(PanelText.label("LATER: " + stop.getPatchName().toUpperCase(), PanelColors.META));
 				JPanel band = PanelText.panel(new BorderLayout());
 				band.setBorder(BorderFactory.createEmptyBorder(8, 0, 2, 0));
 				band.add(strip);
-				band.setMaximumSize(new Dimension(Integer.MAX_VALUE, band.getPreferredSize().height));
 				laterContainer.add(band);
 				// The bank row's own grid, so a band and its row below cannot drift apart.
 				JPanel grid = PanelText.stack();
@@ -736,7 +630,7 @@ public class FarmingPanel extends StretchPanel
 		boolean goals = goalsList.rebuild(goalRows, icons, width);
 		goalsHeading.setVisible(goals);
 		long found = PanelText.listOf(goalRows).stream().filter(upgrade -> upgrade.getKind() == FarmingUpgrade.Kind.GOAL).count();
-		goalsHeading.setText(sectionLabel(found > GOALS_LISTED ? "Between runs · top " + GOALS_LISTED + " of " + found : "Between runs"));
+		goalsHeading.setText(found > GOALS_LISTED ? "BETWEEN RUNS · TOP " + GOALS_LISTED + " OF " + found : "BETWEEN RUNS");
 		boolean more = moreGoalsList.rebuild(goalRows, icons, Math.max(0, width - moreGoals.content().getInsets().left));
 		moreGoals.setVisible(more);
 		if (more)
@@ -745,9 +639,7 @@ public class FarmingPanel extends StretchPanel
 			moreGoals.setHeader(rest + (rest == 1 ? " more goal" : " more goals"), PanelColors.HEADER);
 		}
 
-		// Inside the settings fold the list sits behind the fold content's left inset.
-		int runsWidth = idle || width == 0 ? width : Math.max(0, width - settingsFold.content().getInsets().left);
-		runsList.rebuild(advice, icons, runsWidth);
+		runsList.rebuild(advice, icons, width);
 
 		revalidate();
 		repaint();
@@ -767,28 +659,24 @@ public class FarmingPanel extends StretchPanel
 	}
 
 	/**
-	 * Shows the sections the phase always has and hides the rest. Sections that also hide
-	 * themselves when empty (bag, gear lists, route boxes) are only ever turned off here;
-	 * the rebuild turns them on, so the guard's early return cannot leave one on screen
-	 * empty.
+	 * Shows the sections the phase always has and hides the rest; logged out, the run and the
+	 * settings go whole. Sections that also hide themselves when empty (bag, gear lists,
+	 * goals) are only ever turned off here; the rebuild turns them on, so the guard's early
+	 * return cannot leave one on screen empty.
 	 */
-	private void showSections(Phase phase, boolean respawn, boolean herbs, boolean unlooked, boolean nextRun)
+	private void showSections(Phase phase)
 	{
 		boolean any = phase != Phase.NONE;
 		boolean idle = phase == Phase.IDLE;
 		boolean packing = phase == Phase.PACKING;
-		respawnNote.setVisible(any && respawn);
-		herbNote.setVisible(any && herbs);
-		nextRunLabel.setVisible(idle && nextRun);
 		idleRunsSlot.setVisible(idle);
 		carryRow.setVisible(packing);
-		lookOnceNote.setVisible(packing && unlooked);
-		lookOnceIdleNote.setVisible(idle && unlooked);
 		spellbookPicker.setVisible(packing);
-		settingsFold.setVisible(any);
+		brandHeader.showCog(any, settingsOpen);
+		runView.setVisible(any && !settingsOpen);
+		settingsView.setVisible(any && settingsOpen);
 		hideUnless(packing, carryView, laterContainer, wearHeading, wearList);
 		hideUnless(idle, goalsHeading, goalsList, moreGoals);
-		hideUnless(any, nowHeading, nowContainer, stopsHeading, stopsContainer, showSkippedBox, showBanksBox, routeHeading, travel, house);
 	}
 
 	/** Turns the sections off unless {@code shown}; never on, which is the rebuild's to do. */
@@ -809,7 +697,7 @@ public class FarmingPanel extends StretchPanel
 		String[] options = {"Reset", "Cancel"};
 		boolean reset = JOptionPane.showOptionDialog(this, "Every farming setting goes back to the default route.", "Larry",
 			JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]) == 0;
-		if (reset && resetCallback != null)
+		if (reset)
 		{
 			resetCallback.run();
 		}
@@ -936,15 +824,10 @@ public class FarmingPanel extends StretchPanel
 		return (int) stops.subList(from, stops.size()).stream().filter(which).count();
 	}
 
+	/** An upper-case heading that carries the gap above its section, so hiding one hides both. */
 	private static JLabel sectionHeading(String text)
 	{
-		return SiteList.caption(sectionLabel(text), 10);
-	}
-
-	/** A section heading's text as drawn: every section label is upper case. */
-	private static String sectionLabel(String text)
-	{
-		return text.toUpperCase();
+		return SiteList.caption(text.toUpperCase(), 10);
 	}
 
 	/**
@@ -961,27 +844,25 @@ public class FarmingPanel extends StretchPanel
 		return row;
 	}
 
-	/** An empty, long-lived note line, worded in place on each refresh. */
-	private static JTextArea note(Color colour, Border border)
+	/** An empty, long-lived note line, orange as everything still needed is, worded in place on each refresh. */
+	private static JTextArea note(int top, int left, int bottom)
 	{
-		JTextArea line = PanelText.small("", colour);
-		line.setBorder(border);
+		JTextArea line = PanelText.small("", CarryView.COLOR_TO_WITHDRAW);
+		line.setBorder(BorderFactory.createEmptyBorder(top, left, bottom, 0));
 		return line;
 	}
 
 	/**
-	 * Puts a live note's words on its long-lived area, when there are any.
-	 *
-	 * @return whether the note has anything to say
+	 * Puts a live note's words on its long-lived area, and hides it when there are none.
 	 */
-	private static boolean showNote(JTextArea note, String words)
+	private static void showNote(JTextArea note, String words)
 	{
 		boolean any = PanelText.hasText(words);
-		if (any)
+		note.setVisible(any);
+		if (any && !words.equals(note.getText()))
 		{
 			note.setText(words);
 		}
-		return any;
 	}
 
 	/** Adds a small line in {@code colour}, when there is anything to say. */
@@ -1006,7 +887,7 @@ public class FarmingPanel extends StretchPanel
 		JPanel row = PanelText.panel(new GridBagLayout());
 		row.setBorder(BorderFactory.createEmptyBorder(5, 6, 5, 4));
 
-		GridBagConstraints gbc = PanelText.marginConstraints();
+		GridBagConstraints gbc = PanelText.cell(0, 0, GridBagConstraints.NORTHWEST);
 
 		// Margin: one crop per planting, stacked, at the game's sprite size (rescaling
 		// distorts it). A row planting nothing shows the crop it harvests, and a bank row
@@ -1302,15 +1183,8 @@ public class FarmingPanel extends StretchPanel
 		{
 			return PanelColors.ROUTE;
 		}
-		switch (stop.getOutcome())
-		{
-			case VISIT:
-				return stop.isUncertain() ? COLOR_UNCERTAIN : Color.WHITE;
-			case SKIP:
-				return PanelColors.SKIPPED;
-			default:
-				return COLOR_SHORTFALL;
-		}
+		return stop.getOutcome() == Outcome.VISIT ? (stop.isUncertain() ? COLOR_UNCERTAIN : Color.WHITE)
+			: stop.getOutcome() == Outcome.SKIP ? PanelColors.SKIPPED : COLOR_SHORTFALL;
 	}
 
 	/** A set-aside patch line, e.g. "Flower — growing, ready in 32m". */

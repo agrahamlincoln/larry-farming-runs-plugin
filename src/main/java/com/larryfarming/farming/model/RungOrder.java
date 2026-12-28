@@ -7,11 +7,12 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
- * The order a ladder's rungs are tried in: fewest walked tiles first, over the whole route as
- * the player takes it.
+ * The order a ladder's rungs are tried in: quickest first, over the whole route as the player
+ * takes it. A route's figure is its walked tiles plus two for each tick it spends not running
+ * ({@link TravelOption#getTicks}), with a margin added to a rung that spends a consumable.
  *
  * <ul>
- * <li>Rungs within {@link #TIE_BAND} tiles of the shortest walk not yet placed are tied, and
+ * <li>Rungs within {@link #TIE_BAND} of the lowest figure not yet placed are tied, and
  * a tie goes to the cheaper rung: free, then a charge, then a consumable. Equal cost keeps
  * the order the ladder lists them in.</li>
  * <li>A rung with no figure keeps its place: it follows the last of the measured rungs listed
@@ -19,15 +20,21 @@ import java.util.stream.IntStream;
  * <li>A floor, which starts wherever the player is, comes last.</li>
  * </ul>
  *
- * <p>The tie band is anchored on the shortest walk in it rather than chained from rung to
- * rung, so a tie never spans more than the band, and which rungs tie depends on their walks
+ * <p>The tie band is anchored on the lowest figure in it rather than chained from rung to
+ * rung, so a tie never spans more than the band, and which rungs tie depends on their figures
  * alone, not on the order they are listed in. This is a grouping, not a comparator: two
  * rungs within the band of each other can still fall in different ties.
  */
 public final class RungOrder {
 
-    /** Walks this many tiles apart or fewer are tied. */
+    /** Figures this far apart or less are tied. */
     public static final int TIE_BAND = 3;
+    /**
+     * The default route's margin: tiles added to the figure of a rung that spends a
+     * consumable, six seconds of running. With the tie band on top, such a rung leads only by
+     * saving more than twenty-three tiles. The player sets their own under Travel.
+     */
+    public static final int SPEND_MARGIN = 20;
 
     private RungOrder() {
     }
@@ -35,11 +42,12 @@ public final class RungOrder {
     /**
      * The ladder ranked by the figures given, which may differ from the rungs' own.
      *
-     * @param walk each rung's walk by its index in the ladder: tiles,
+     * @param walk each rung's figure by its index in the ladder: tiles,
      *     {@link TravelOption#UNMEASURED} or {@link TravelOption#FLOOR}
-     * @param cost each rung's cost by its index; a measured walk has one
+     * @param cost each rung's cost by its index; a rung with a measured figure has one
+     * @param margin tiles a rung that spends a consumable must save to lead
      */
-    public static List<TravelOption> rank(List<TravelOption> ladder, IntUnaryOperator walk, IntFunction<TravelOption.Cost> cost) {
+    public static List<TravelOption> rank(List<TravelOption> ladder, IntUnaryOperator walk, IntFunction<TravelOption.Cost> cost, int margin) {
         int size = ladder.size();
         int[] walks = new int[size];
         List<Integer> measured = new ArrayList<>(size);
@@ -47,6 +55,8 @@ public final class RungOrder {
             walks[i] = walk.applyAsInt(i);
             if (walks[i] != TravelOption.UNMEASURED && walks[i] != TravelOption.FLOOR) {
                 measured.add(i);
+                // A spending rung is ranked by its figure plus the margin it must clear.
+                walks[i] += cost.apply(i) == TravelOption.Cost.CONSUMABLE ? margin : 0;
             }
         }
         measured.sort(Comparator.<Integer>comparingInt(i -> walks[i]).thenComparingInt(i -> i));

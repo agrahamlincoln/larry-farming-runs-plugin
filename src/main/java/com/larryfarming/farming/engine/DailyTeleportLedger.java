@@ -95,15 +95,12 @@ public final class DailyTeleportLedger {
     public void loadPersisted(long savedDay, Map<Capability, Integer> saved) {
         usedToday.clear();
         day = savedDay;
-        if (saved == null) {
-            return;
-        }
-        for (Map.Entry<Capability, Integer> entry : saved.entrySet()) {
-            Capability capability = entry.getKey();
-            if (capability == null || !capability.isRationedDaily() || entry.getValue() == null) {
-                continue;
-            }
-            usedToday.put(capability, clampToAllowance(capability, entry.getValue()));
+        if (saved != null) {
+            saved.forEach((capability, spent) -> {
+                if (capability != null && capability.isRationedDaily() && spent != null) {
+                    usedToday.put(capability, clampToAllowance(capability, spent));
+                }
+            });
         }
     }
 

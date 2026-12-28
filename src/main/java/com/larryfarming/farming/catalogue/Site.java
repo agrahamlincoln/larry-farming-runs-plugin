@@ -3,6 +3,7 @@ package com.larryfarming.farming.catalogue;
 import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.farming.model.*;
 import java.util.*;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 
@@ -17,17 +18,19 @@ import lombok.experimental.Accessors;
  *
  * <p>The table's order is the order the sites at one arrival are worked in.
  *
- * <p>{@link PatchAttributes} and {@link Seeds} build their tables from {@link #values()}, so
- * nothing loading the sites may reach either of them, or {@link FarmingCatalogue}, whose
- * policy {@link Seeds} builds. Such a cycle reads the sites half-built.
+ * <p>{@link PatchAttributes} and {@link FarmingCatalogue} build their tables from
+ * {@link #values()}, so nothing loading the sites may reach either of them. Such a cycle reads
+ * the sites half-built.
  */
 @Getter
+@Builder
 @Accessors(fluent = true)
 final class Site {
 
     /** The site's key, which never changes. */
     private final String name;
     private final RunId family;
+    /** Each book's stop, in enum order. Every one works the same patches from the same arrival. */
     private final Map<Spellbook, RunStop> stops;
     /** What makes this site's patch a better home for a seed, or null when nothing does. */
     private final PatchAttributes.Entry attributes;
@@ -38,39 +41,9 @@ final class Site {
     /** The site named for a player, as its run's settings list it: "Weiss". */
     private final String switchLabel;
 
-    Site(String key, RunId family, Map<Spellbook, RunStop> stops, PatchAttributes.Entry attributes, Crop claim,
-            String switchKey, String switchLabel) {
-        if (stops.isEmpty()) {
-            throw new IllegalStateException(key + ": no stop on any book");
-        }
-        this.name = key;
-        this.family = family;
-        this.stops = Collections.unmodifiableMap(new EnumMap<>(stops));
-        this.attributes = attributes;
-        this.claim = claim;
-        this.switchKey = switchKey;
-        this.switchLabel = switchLabel;
-        // One place: every book's stop works the same patches from the same arrival.
-        RunStop first = anyStop();
-        for (RunStop stop : this.stops.values()) {
-            if (!stop.getPatches().equals(first.getPatches()) || stop.getArrival() != first.getArrival()) {
-                throw new IllegalStateException(key + ": the books' stops are two places");
-            }
-        }
-        // Attributes and a claim describe one patch, so the site must work only that one.
-        if ((attributes != null || claim != null) && first.getPatches().size() != 1) {
-            throw new IllegalStateException(key + ": per-patch data on a site of " + first.getPatches().size() + " patches");
-        }
-    }
-
     /** Every site, in the table's order. */
     static List<Site> values() {
         return CatalogueLoader.loaded().sites;
-    }
-
-    @Override
-    public String toString() {
-        return name;
     }
 
     /** The patch this site works, the first where it works several. */

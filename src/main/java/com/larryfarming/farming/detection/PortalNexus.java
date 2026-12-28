@@ -17,8 +17,8 @@ import java.util.stream.IntStream;
  * <p>Two sets of slot varbits exist. The plain set is the attunement the player saved, which the
  * game reads when it checks whether a destination is already in the Nexus. The
  * {@code _TEMP} set is a working copy, which the teleport menu redraws from. So the plain
- * set is authoritative, and the working copy stands in for it only on the teleport menu of
- * the player's own Nexus, when every plain slot reads zero.
+ * set is authoritative, and the working copy stands in for it only on the teleport menu or
+ * configure screen of the player's own Nexus, when every plain slot reads zero.
  */
 public final class PortalNexus {
 
@@ -71,20 +71,16 @@ public final class PortalNexus {
     }
 
     /**
-     * Every destination the Nexus holds, read while its teleport menu is open in the
-     * player's own house, where a zero slot is a real empty slot. Falls back to the working
-     * copy when every saved slot reads zero, since the menu is drawn from that copy.
+     * Every destination the Nexus holds, read while its teleport menu or configure screen is
+     * open in the player's own house, where a zero slot is a real empty slot. Falls back to
+     * the working copy when every saved slot reads zero, since both are drawn from that copy.
      *
-     * @return the destinations, or null when both sets read empty, which this cannot tell
-     *     apart from slots not yet sent, so it settles nothing
+     * @return the destinations; empty when both sets read empty, which is an empty Nexus only
+     *     once the slots have had time to arrive
      */
     public static Set<Integer> fullRead(IntUnaryOperator varbits) {
         Set<Integer> saved = keys(SLOTS, varbits);
-        if (!saved.isEmpty()) {
-            return saved;
-        }
-        Set<Integer> working = keys(WORKING_COPY, varbits);
-        return working.isEmpty() ? null : working;
+        return saved.isEmpty() ? keys(WORKING_COPY, varbits) : saved;
     }
 
     private static Set<Integer> keys(int[] slots, IntUnaryOperator varbits) {

@@ -4,11 +4,11 @@ import com.larryfarming.engine.ItemCounts;
 import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.engine.farming.PatchType;
 import com.larryfarming.farming.catalogue.CropData;
-import com.larryfarming.farming.catalogue.FarmingCatalogue;
 import com.larryfarming.farming.model.*;
 import com.larryfarming.model.PlayerState;
 import com.larryfarming.model.Skill;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * Picks the seeds a herb run plants, from the tier list and what the player owns.
@@ -137,12 +137,14 @@ public final class SeedSelector {
      * <p>Only crops the player could otherwise plant: one above their Farming level is not a
      * missing tick. Nor is a herb the preset keeps for contracts (torstol): carried, it is
      * most likely bound for one, and the note would push against the preset's own advice.
+     * Nor is a herb the player pre-plants in the guild, which is planted there unticked.
      */
     public static List<Crop> carriedButUnticked(FarmingPreferences prefs, PlayerState state) {
         List<Crop> unticked = new ArrayList<>();
-        for (Crop crop : FarmingCatalogue.seedPolicy().getHerbTierList()) {
-            if (!FarmingPreferences.HERB_CHOICES.contains(crop) || prefs.allows(crop)
-                    || Preset.DEFAULT.getHerbsKeptForContracts().contains(crop)) {
+        for (Crop crop : FarmingPreferences.HERB_CHOICES) {
+            if (prefs.allows(crop)
+                    || Preset.DEFAULT.getHerbsKeptForContracts().contains(crop)
+                    || prefs.preplantsGuildHerb() && Preset.DEFAULT.getPreplantHerbs().contains(crop)) {
                 continue;
             }
             // plantableCount reads zero for a crop above the player's level, and for one with no data.
@@ -170,15 +172,9 @@ public final class SeedSelector {
      * @param patches how many patches draw on the ladder, so without the claimed patch
      */
     static SeedPlan forPreference(FarmingPreferences prefs, PatchType seedPatchType, PlayerState state, int patches, Set<Crop> withheld) {
-        List<Crop> ladder = new ArrayList<>(plantingLadder(prefs, seedPatchType));
-        ladder.removeAll(withheld);
-        Map<Crop, Integer> stock = new EnumMap<>(Crop.class);
-        List<Crop> chosen = new ArrayList<>();
-        for (Crop crop : ladder) {
-            stock.put(crop, plantableCount(state, crop));
-            take(crop, stock, chosen, patches);
-        }
-        return new SeedPlan(new SeedAllocation(List.of(), 0), new SeedAllocation(List.copyOf(chosen), patches));
+        List<Crop> chosen = plantingLadder(prefs, seedPatchType).stream().filter(crop -> !withheld.contains(crop))
+                .flatMap(crop -> Collections.nCopies(plantableCount(state, crop), crop).stream()).limit(patches).collect(Collectors.toList());
+        return new SeedPlan(new SeedAllocation(List.of(), 0), new SeedAllocation(chosen, patches));
     }
 
     /**
@@ -225,7 +221,7 @@ public final class SeedSelector {
      * this same list, or the allocation draws seeds the stock never counted.
      */
     private static List<Crop> herbWindow(FarmingPreferences prefs) {
-        return prefs.ticked(prefs.favouriteFirst(FarmingCatalogue.seedPolicy().getHerbTierList()));
+        return prefs.ticked(prefs.favouriteFirst(FarmingPreferences.HERB_CHOICES));
     }
 
     /**
@@ -274,11 +270,7 @@ public final class SeedSelector {
                         && state.getSkillLevel(Skill.FARMING) >= FARMING_GUILD_LEVEL) {
             return -1;
         }
-        int owned = 0;
-        for (Crop crop : plantingLadder(prefs, seedPatchType)) {
-            owned += plantableCount(state, crop);
-        }
-        return owned;
+        return plantingLadder(prefs, seedPatchType).stream().mapToInt(crop -> plantableCount(state, crop)).sum();
     }
 
     /**
@@ -293,7 +285,7 @@ public final class SeedSelector {
     }
 
     /** How many of this crop the player could put in the ground right now. */
-    private static int plantableCount(PlayerState state, Crop crop) {
+    static int plantableCount(PlayerState state, Crop crop) {
         CropData data = CropData.forCrop(crop);
         if (data == null || state == null || state.getSkillLevel(Skill.FARMING) < data.getFarmingLevel()) {
             return 0;

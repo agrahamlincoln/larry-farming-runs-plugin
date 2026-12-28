@@ -83,13 +83,12 @@ public final class Protection {
             }
             List<Crop> crops = new ArrayList<>(planting);
             for (PatchRef ref : state != null && stop.isIn(state.getRegionId()) ? stop.getPatches() : List.<PatchRef>of()) {
-                PatchPrediction seen = inputs.patchAt(ref);
                 // A crop already in the ground is paid from the bag or not at all: the bank is
                 // away from the farm, and leaving it ends the wait for the fee.
-                CropData owed = owes(ref, seen, inputs) ? CropData.forCrop(seen.getCrop()) : null;
+                CropData owed = owedAt(ref, inputs);
                 if (owed != null && ItemCounts.countCarried(state, owed.getFeeItemId())
                         + ItemCounts.countCarried(state, owed.getFeeNotedId()) >= owed.getFeeAmount()) {
-                    crops.add(seen.getCrop());
+                    crops.add(owed.getCrop());
                 }
             }
             Map<Integer, Fee> paid = new LinkedHashMap<>();
@@ -141,9 +140,9 @@ public final class Protection {
     }
 
     /**
-     * The patch a "You pay the gardener ..." line paid for: one owed at a stop where the player
-     * stands, whose fee is that amount of that item, or null for a line that is no payment or
-     * matches none. Two allotments paid alike are interchangeable, so the first is taken. A
+     * The patch a "You pay the gardener ..." line paid for: one owed, at a stop the player
+     * stands at, whose fee is that amount of that item, or null for a line that is no payment
+     * or matches none. Two allotments paid alike are interchangeable, so the first is taken. A
      * payment counts with the run's box off too, so ticking it later asks for no second fee.
      *
      * @param inputs read only for a payment line, as most chat lines are not
@@ -160,9 +159,10 @@ public final class Protection {
         for (List<FarmingRun> variants : FarmingCatalogue.runsById().values()) {
             for (FarmingRun run : variants) {
                 for (RunStop stop : run.getStops()) {
+                    // isIn takes a region just past the patch's own too: a farmer at a region's
+                    // edge is paid from the next one over.
                     for (PatchRef ref : stop.isIn(state.getRegionId()) && protectable(stop, state) ? stop.getPatches() : List.<PatchRef>of()) {
-                        PatchPrediction patch = seen.patchAt(ref);
-                        CropData fee = owes(ref, patch, seen) ? CropData.forCrop(patch.getCrop()) : null;
+                        CropData fee = owedAt(ref, seen);
                         // The game's plural names the item: each word's first three letters
                         // appear in it, so "curry leaves" pays a curry leaf fee.
                         if (fee != null && fee.getFeeAmount() == amount && Arrays.stream(fee.getFeeName().toLowerCase(Locale.ROOT).split(" "))
@@ -176,11 +176,12 @@ public final class Protection {
         return null;
     }
 
-    /** A crop the tracker saw go in this session, growing, and not paid for since. */
-    private static boolean owes(PatchRef ref, PatchPrediction seen, FarmingInputs inputs) {
-        return seen != null && seen.getCrop() != null && seen.getPlantedAtEpochSec() > 0 && seen.getState() == CropState.GROWING
-                && !Long.valueOf(seen.getPlantedAtEpochSec()).equals(inputs.getPaid().get(ref))
-                && !guarded(ref, CropData.forCrop(seen.getCrop()), inputs);
+    /** The crop here the tracker saw go in this session, growing, and not paid for since, or null for none. */
+    private static CropData owedAt(PatchRef ref, FarmingInputs inputs) {
+        PatchPrediction seen = inputs.patchAt(ref);
+        CropData crop = seen == null ? null : CropData.forCrop(seen.getCrop());
+        return crop != null && seen.getPlantedAtEpochSec() > 0 && seen.getState() == CropState.GROWING
+                && !Long.valueOf(seen.getPlantedAtEpochSec()).equals(inputs.getPaid().get(ref)) && !guarded(ref, crop, inputs) ? crop : null;
     }
 
     /**
@@ -189,22 +190,15 @@ public final class Protection {
      * it standing. A flower still growing guards nothing yet, and one the run picks stops.
      */
     private static boolean guarded(PatchRef patch, CropData crop, FarmingInputs inputs) {
-        for (List<FarmingRun> variants : crop == null || crop.getGuardedBy().isEmpty() ? List.<List<FarmingRun>>of()
-                : FarmingCatalogue.runsById().values()) {
-            for (FarmingRun run : variants) {
-                for (RunStop flower : run.getStops()) {
+        return !crop.getGuardedBy().isEmpty() && FarmingCatalogue.runsById().values().stream().flatMap(List::stream)
+                .anyMatch(run -> run.getStops().stream().anyMatch(flower -> {
                     PatchPrediction seen = flower.patchType() == PatchType.FLOWER && flower.primaryPatch().getRegionId() == patch.getRegionId()
                             ? inputs.patchAt(flower.primaryPatch()) : null;
-                    if (seen != null && crop.getGuardedBy().contains(seen.getCrop())
+                    return seen != null && crop.getGuardedBy().contains(seen.getCrop())
                             && (seen.getState() == CropState.HARVESTABLE || seen.getCrop() == Crop.SCARECROW)
                             && (FixedCrops.stands(flower, seen.getCrop(), inputs.getPreferences())
-                                    || PlantingGate.silences(run, flower, inputs.getPreferences()))) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
+                                    || PlantingGate.silences(run, flower, inputs.getPreferences()));
+                }));
     }
 
     /**

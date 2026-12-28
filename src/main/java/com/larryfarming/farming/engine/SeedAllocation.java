@@ -32,11 +32,4 @@ public class SeedAllocation {
     public Crop at(int index) {
         return index >= 0 && index < perPatch.size() ? perPatch.get(index) : null;
     }
-
-    /** One crop and how many patches take it. */
-    @Value
-    public static class Tally {
-        Crop crop;
-        int count;
-    }
 }

@@ -20,7 +20,7 @@ final class Families {
 
     /**
      * Every run, in the order the catalogue lists them, as its family data alone: everything
-     * a run carries but its stops, which {@link RunAssembler} adds. The preset's ticks, not
+     * a run carries but its stops, which {@link FarmingCatalogue} adds. The preset's ticks, not
      * the family, say which crops a seed patch type plants.
      */
     static final List<FarmingRun> ALL = load();
