@@ -1,5 +1,6 @@
 package com.larryfarming.farming.engine;
 
+import com.larryfarming.engine.ItemCounts;
 import com.larryfarming.engine.farming.Crop;
 import com.larryfarming.engine.farming.PatchPrediction;
 import com.larryfarming.farming.detection.*;
@@ -191,12 +192,13 @@ public final class FarmingInputs {
     }
 
     /**
-     * Whether the contract is knowingly waiting on a crop to finish growing.
+     * Whether the contract is known to give no reason to go: a crop still alive in its patch
+     * is waited out, or the player has no seed for it.
      *
      * <p>Asked negatively on purpose. "Is the contract due?" answers false for a contract
      * nobody has read yet, and would drop the Farming Guild from the run of every player
-     * whose varbits have not arrived. Only PENDING says a crop is growing and when it will
-     * be ready, so only PENDING is a reason not to go.
+     * whose varbits have not arrived. Only PENDING says so, so only PENDING is a reason
+     * not to go.
      */
     public boolean contractIsStillGrowing() {
         return contractRun != null && RunStatus.PENDING.name().equals(contractRun.getStatus());
@@ -216,7 +218,10 @@ public final class FarmingInputs {
         return contractRun != null && contractRun.isAboutThePatch();
     }
 
-    /** When the contract's crop finishes, or 0 when there is nothing to count down to. */
+    /**
+     * When the crop the contract waits on finishes, its own or another in its patch, or 0
+     * when there is nothing to count down to.
+     */
     public long contractReadyAtEpochSec() {
         return contractRun == null ? 0L : contractRun.getReadyAtEpochSec();
     }
@@ -224,16 +229,24 @@ public final class FarmingInputs {
     /**
      * These inputs with the sites this account is seen unable to reach marked on the
      * preferences, so a run whose every reachable site is dropped switches off, and the
-     * preset's picks the account can't plant marked quiet. Each entry point asks this of the
-     * state it plans, so the marks follow the account: a site that opens up holds its run
-     * open again, and a pick starts planting at its level or with its seed in stock. Sites
-     * are read only while some site is dropped. The compost bins are judged here too, and
-     * every reader of the copy reads those verdicts. A copy this returned comes back as it
-     * is when asked again for the same player.
+     * preset's picks the account can't plant marked quiet, and with the garden pie's boost
+     * while the player plants on one. Each entry point asks this of the state it plans, so the
+     * marks follow the account: a site that opens up holds its run open again, and a pick
+     * starts planting at its level or with its seed in stock. Sites are read only while some
+     * site is dropped. The compost bins are judged here too, and every reader of the copy
+     * reads those verdicts. A copy this returned comes back as it is when asked again for the
+     * same player.
      */
     FarmingInputs seeing(PlayerState state) {
         if (isSeenFor(state)) {
             return this;
+        }
+        // A pie eaten to its last bite on this trip still counts: its planting comes after it.
+        int boost = preferences.boostsWithGardenPie() && (ItemCounts.ownsAny(state, CarryPlanner.GARDEN_PIES)
+                || !Collections.disjoint(packedThisTrip, CarryPlanner.GARDEN_PIES)) ? RunSettings.GARDEN_PIE_BOOST : 0;
+        // Before the marks below, since the quiet picks and the bins read the level it gives.
+        if (boost != preferences.plantingBoost()) {
+            return withPreferences(preferences.withPlantingBoost(boost)).seeing(state);
         }
         Set<String> shut = preferences.sitesOff().isEmpty() ? Set.of() : RunSettings.shutSites(state, this::patchAt);
         Set<String> quiet = Set.copyOf(RunSettings.quietPicks(preferences, state, this::patchAt));
@@ -245,7 +258,8 @@ public final class FarmingInputs {
         held.addAll(CompostBins.holding(this, judged));
         FarmingPreferences marked = preferences.withSitesShut(shut).withPicksQuiet(held);
         Judgement judgement = new Judgement(judged, quiet, state);
-        FarmingInputs seen = (marked == preferences ? this : withPreferences(marked)).withBins(judgement);
+        // withPreferences returns this same copy when the marks leave the preferences as they were.
+        FarmingInputs seen = withPreferences(marked).withBins(judgement);
         judgement.owner = seen;
         return seen;
     }

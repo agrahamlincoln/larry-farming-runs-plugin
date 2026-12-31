@@ -36,9 +36,6 @@ public class HouseItem {
             .map(row -> new HouseItem(row.constant(Group.class, 0), row.text(1), row.text(2), row.constant(Capability.class, 3)))
             .collect(Collectors.toUnmodifiableList());
 
-    private static final Map<Capability, HouseItem> BY_CAPABILITY = ALL.stream()
-            .collect(Collectors.toUnmodifiableMap(HouseItem::getCapability, item -> item));
-
     Group group;
     /** Short enough for two columns at sidebar width, beside its group's caption. */
     String label;
@@ -53,10 +50,5 @@ public class HouseItem {
     /** Every house item, in the order the settings draw them. */
     public static List<HouseItem> all() {
         return ALL;
-    }
-
-    /** The item this capability is, or null for a capability no house item answers. */
-    public static HouseItem of(Capability capability) {
-        return BY_CAPABILITY.get(capability);
     }
 }

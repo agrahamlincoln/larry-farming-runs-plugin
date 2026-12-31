@@ -57,17 +57,22 @@ public final class RunAvailability {
      *
      * <p>The catalogue's gate answers for every other run, and for a seed run with nothing
      * ticked, which {@link PlantingGate#silencesWholeRun} switches off regardless.
+     *
+     * @return null, an open gate, where the garden pie the player plants on reaches a Farming
+     *     gate
      */
-    public static UnlockGate gateOf(FarmingRun run, FarmingPreferences prefs) {
-        UnlockGate written = run.getUnlock();
-        // Only a Farming level and nothing else (no diary, boost or recommendation), so a
-        // level can replace it whole.
-        if (prefs == null || run.getSeedPatchType() == null || written.getSkill() != Skill.FARMING || written.getDiaryArea() != null
-                || written.isBoostable() || written.getRecommendedFromLevel() != 0) {
-            return written;
+    public static UnlockGate gateOf(FarmingRun run, FarmingPreferences prefs, PlayerState state) {
+        UnlockGate gate = run.getUnlock();
+        if (gate.getSkill() != Skill.FARMING) {
+            return gate;
         }
-        return SeedSelector.plantingLadder(prefs, run.getSeedPatchType()).stream().map(crop -> CropData.forCrop(crop).getFarmingLevel())
-                .min(Comparator.naturalOrder()).map(cheapest -> UnlockGate.skill(Skill.FARMING, cheapest)).orElse(written);
+        // A seed run's gate is only its cheapest crop's level (no diary, boost or
+        // recommendation), so a level can replace it whole.
+        if (run.getSeedPatchType() != null) {
+            gate = SeedSelector.plantingLadder(prefs, run.getSeedPatchType()).stream().map(crop -> CropData.forCrop(crop).getFarmingLevel())
+                    .min(Comparator.naturalOrder()).map(cheapest -> UnlockGate.skill(Skill.FARMING, cheapest)).orElse(gate);
+        }
+        return prefs.plantingBoost() > 0 && RunSettings.farmingLevel(state) + prefs.plantingBoost() >= gate.getLevel() ? null : gate;
     }
 
     /**
@@ -86,27 +91,20 @@ public final class RunAvailability {
         // Whether a player short of the gate could raise themselves over it today. Only
         // boosts from an owned item count, such as a garden pie for the Farming Guild door.
         // An owned boost item gives HAVE; an unseen bank gives UNKNOWN rather than LACK.
-        Set<Integer> boosts = BOOSTS_FOR.get(gate.getSkill());
-        // A skill with no modelled boost answers on the base level alone. The Lunar herb
-        // run's 96 Magic gate is deliberately unboosted: the run casts throughout, so a
-        // short boost does not make it the player's. A door needs one boosted step.
-        if (!gate.isBoostable() || level < gate.getBoostedFromLevel() || boosts == null) {
+        //
+        // Only Farming has a modelled boost, the garden pie, whole and half (each bite
+        // boosts). A pie gives +3, the margin of every Farming floor in the catalogue. Any
+        // other skill answers on the base level alone, so the Lunar herb run needs its true
+        // 96 Magic: the run casts throughout, and a short boost would not last it. A door
+        // needs one boosted step.
+        if (!gate.isBoostable() || level < gate.getBoostedFromLevel() || gate.getSkill() != Skill.FARMING) {
             return CapabilityState.LACK;
         }
-        if (ItemCounts.ownsAny(state, boosts)) {
+        if (ItemCounts.ownsAny(state, CarryPlanner.GARDEN_PIES)) {
             return CapabilityState.HAVE;
         }
         return state.getBankLastSeen() == null ? CapabilityState.UNKNOWN : CapabilityState.LACK;
     }
-
-    /**
-     * What raises a skill far enough to matter to a gate, by skill.
-     *
-     * <p>Only Farming, and only the garden pie, whole and half (each bite boosts). A pie
-     * gives +3, matching every boosted floor in the catalogue; a gate needing a different
-     * margin needs its own entry.
-     */
-    private static final Map<Skill, Set<Integer>> BOOSTS_FOR = Map.of(Skill.FARMING, Set.of(7178, 7180));
 
     /**
      * One player-facing clause naming what stands between this player and the gate, or

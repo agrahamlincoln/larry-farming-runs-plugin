@@ -7,6 +7,7 @@ import net.runelite.api.gameval.ItemID;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * How many of an item the player has, and where: carried, banked, or in storage they must
@@ -82,7 +83,7 @@ public final class ItemCounts {
      * plant cure, buckets, either secateurs and the bottomless compost bucket.
      */
     public static boolean leprechaunStores(int itemId) {
-        return LEPRECHAUN_STORAGE_VARBITS.containsKey(itemId) || itemId == ItemID.SECATEURS || itemId == ItemID.FAIRY_ENCHANTED_SECATEURS
+        return LEPRECHAUN_STORAGE_VARBITS.containsKey(itemId)
                 // The bottomless compost bucket's stored slot has varbits of its own.
                 || itemId == ItemID.BOTTOMLESS_COMPOST_BUCKET || itemId == ItemID.BOTTOMLESS_COMPOST_BUCKET_FILLED;
     }
@@ -231,20 +232,14 @@ public final class ItemCounts {
     private static final Map<Integer, List<StoredSlice>> LEPRECHAUN_STORAGE_VARBITS = leprechaunSlices();
 
     private static Map<Integer, List<StoredSlice>> leprechaunSlices() {
-        Map<Integer, List<StoredSlice>> slices = new HashMap<>();
-        for (Tables.Row row : Tables.read("/com/larryfarming/leprechaun-storage.tsv", 5)) {
-            slices.computeIfAbsent(row.integer(0), k -> new ArrayList<>()).add(new StoredSlice(row.integer(2), row.integer(4)));
-        }
-        return slices;
+        return Tables.read("/com/larryfarming/leprechaun-storage.tsv", 5).stream().collect(Collectors.groupingBy(row -> row.integer(0),
+                Collectors.mapping(row -> new StoredSlice(row.integer(2), row.integer(4)), Collectors.toList())));
     }
 
     /**
-     * Varbit slices holding the shared secateurs count. Plain and magic secateurs occupy
-     * one storage slot between them, so the count alone cannot say which is in it.
+     * Which secateurs fill the slot plain and magic secateurs share, whose count alone cannot
+     * say which is in it: 1 for magic secateurs, 0 for plain.
      */
-    private static final List<StoredSlice> SECATEURS_STORAGE_VARBITS = List.of(new StoredSlice(1438, 0), new StoredSlice(8359, 1));
-
-    /** Which secateurs fill the shared slot: 1 for magic secateurs, 0 for plain. */
     private static final int SECATEURS_TYPE_VARBIT = 1848;
 
     /**
@@ -254,15 +249,9 @@ public final class ItemCounts {
      * <p>Declared below every table it is collected from, since a static field initialised
      * from a later one reads null.
      */
-    public static final Set<Integer> LEPRECHAUN_STORAGE_VARBIT_IDS = collectLeprechaunVarbitIds();
-
-    private static Set<Integer> collectLeprechaunVarbitIds() {
-        Set<Integer> ids = new HashSet<>();
-        LEPRECHAUN_STORAGE_VARBITS.values().forEach(slices -> slices.forEach(slice -> ids.add(slice.getVarbitId())));
-        SECATEURS_STORAGE_VARBITS.forEach(slice -> ids.add(slice.getVarbitId()));
-        ids.add(SECATEURS_TYPE_VARBIT);
-        return Set.copyOf(ids);
-    }
+    public static final Set<Integer> LEPRECHAUN_STORAGE_VARBIT_IDS = Stream.concat(Stream.of(SECATEURS_TYPE_VARBIT),
+            LEPRECHAUN_STORAGE_VARBITS.values().stream().flatMap(List::stream).map(StoredSlice::getVarbitId))
+            .collect(Collectors.toUnmodifiableSet());
 
     /**
      * How many of an item the tool leprechaun is holding: 0 for items it does not store, or
@@ -279,7 +268,6 @@ public final class ItemCounts {
             if (magicStored != (itemId == ItemID.FAIRY_ENCHANTED_SECATEURS)) {
                 return 0;
             }
-            return assemble(state, SECATEURS_STORAGE_VARBITS);
         }
         List<StoredSlice> slices = LEPRECHAUN_STORAGE_VARBITS.get(itemId);
         return slices == null ? 0 : assemble(state, slices);

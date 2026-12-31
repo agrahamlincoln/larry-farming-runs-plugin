@@ -14,12 +14,16 @@ import java.util.stream.Collectors;
  * defaults live in {@link com.larryfarming.farming.model.Preset#DEFAULT} alone.
  *
  * <p>Values are config strings. A patch pick holds a {@link Crop} name or
- * {@link FarmingKeys#OFF}, the favourite herb a herb's {@link Crop} name or
- * {@link FarmingKeys#NO_FAVOURITE}, the two compost thresholds and the two longest-run
- * limits a whole number, and every other key "true" or "false".
+ * {@link FarmingKeys#OFF}, the favourite herb and the herb to plant ahead each a herb's
+ * {@link Crop} name or {@link FarmingKeys#NO_FAVOURITE}, the two compost thresholds, the
+ * two longest-run limits and the seconds a teleport must save a whole number, and every
+ * other key "true" or "false".
  */
 final class ConfiguredCrops
 {
+	/** Every key a farming setting is saved under. */
+	private static final Set<String> KEYS = valuesOf(FarmingPreferences.defaults()).keySet();
+
 	private ConfiguredCrops()
 	{
 	}
@@ -32,7 +36,7 @@ final class ConfiguredCrops
 	 */
 	static boolean isCropKey(String key)
 	{
-		return FarmingKeys.all().contains(key);
+		return KEYS.contains(key);
 	}
 
 	static FarmingPreferences from(ConfigStore store)
@@ -40,41 +44,13 @@ final class ConfiguredCrops
 		FarmingPreferences defaults = FarmingPreferences.defaults();
 		Map<String, String> values = valuesOf(defaults);
 		values.replaceAll((key, unsaved) -> Objects.requireNonNullElse(store.getConfiguration(key), unsaved));
-		Set<Crop> enabled = EnumSet.noneOf(Crop.class);
-		FarmingKeys.CROPS.forEach((crop, key) ->
-		{
-			if (isOn(values, key))
-			{
-				enabled.add(crop);
-			}
-		});
-		Set<TravelMethod> off = EnumSet.noneOf(TravelMethod.class);
-		for (TravelMethod method : TravelMethod.values())
-		{
-			// The shared tablet switch, while saved off, holds every tablet off, the Salve graveyard
-			// tablet's saved switch included, until the player switches a tablet.
-			boolean shared = method.getGroup() != TravelMethod.Group.TABLETS || isOn(values, FarmingKeys.TELEPORT_TABLETS);
-			if (!shared || !isOn(values, method.getKey()))
-			{
-				off.add(method);
-			}
-		}
-		Set<String> sitesOff = new HashSet<>();
-		for (String site : FarmingKeys.SITES)
-		{
-			if (!isOn(values, site))
-			{
-				sitesOff.add(site);
-			}
-		}
-		Set<Capability> declared = EnumSet.noneOf(Capability.class);
-		for (HouseItem item : HouseItem.all())
-		{
-			if (isOn(values, item.getKey()))
-			{
-				declared.add(item.getCapability());
-			}
-		}
+		// The shared tablet switch, while saved off, holds every tablet off, the Salve graveyard
+		// tablet's saved switch included, until the player switches a tablet.
+		Set<TravelMethod> off = Arrays.stream(TravelMethod.values()).filter(method -> !isOn(values, method.getKey())
+			|| (method.getGroup() == TravelMethod.Group.TABLETS && !isOn(values, FarmingKeys.TELEPORT_TABLETS))).collect(Collectors.toSet());
+		Set<String> sitesOff = FarmingKeys.SITES.stream().filter(site -> !isOn(values, site)).collect(Collectors.toSet());
+		Set<Capability> declared = HouseItem.all().stream().filter(item -> isOn(values, item.getKey()))
+			.map(HouseItem::getCapability).collect(Collectors.toSet());
 		Map<String, Crop> picks = new HashMap<>();
 		Set<String> forCompost = new HashSet<>();
 		Set<String> chosen = new HashSet<>();
@@ -109,7 +85,7 @@ final class ConfiguredCrops
 				forCompost.add(site);
 			}
 		}
-		return defaults.toBuilder().picks(picks).forCompost(forCompost).picksChosen(chosen).enabled(enabled)
+		return defaults.toBuilder().picks(picks).forCompost(forCompost).picksChosen(chosen).enabled(thoseOn(values, FarmingKeys.CROPS))
 			.picksFruitInPassing(isOn(values, FarmingKeys.PICK_FRUIT_IN_PASSING)).travelOff(off).sitesOff(sitesOff).houseDeclared(declared)
 			// The preferences drop a name that is no herb choice.
 			.favouriteHerb(Crop.named(values.get(FarmingKeys.FAVOURITE_HERB)))
@@ -118,13 +94,17 @@ final class ConfiguredCrops
 			.waitsForEveryPatch(isOn(values, FarmingKeys.WAIT_FOR_EVERY_PATCH))
 			.fruitTreesWaitForSaplings(isOn(values, FarmingKeys.FRUIT_TREES_WAIT_FOR_SAPLINGS))
 			.replantsGrownTrees(isOn(values, FarmingKeys.REPLANT_GROWN_TREES))
+			.replantsBushes(isOn(values, FarmingKeys.REPLANT_BUSHES))
+			.packsPlainHerbSack(isOn(values, FarmingKeys.PACK_PLAIN_HERB_SACK))
 			.plantsLowerTrees(isOn(values, FarmingKeys.REPLANT_WITH_LOWER_TREES))
 			.paysToClearTrees(isOn(values, FarmingKeys.PAY_TO_CLEAR_TREES))
 			.preplantsGuildHerb(isOn(values, FarmingKeys.PREPLANT_GUILD_HERB))
+			.clearsForContracts(isOn(values, FarmingKeys.CLEAR_FOR_CONTRACTS))
+			.boostsWithGardenPie(isOn(values, FarmingKeys.BOOST_WITH_GARDEN_PIE))
 			// The preferences drop a name that is no pre-plant herb.
 			.preplantHerb(Crop.named(values.get(FarmingKeys.PREPLANT_HERB)))
-			.levelWaits(runsOn(values, FarmingKeys.LEVEL_WAITS))
-			.paysFarmers(runsOn(values, FarmingKeys.PAYS))
+			.levelWaits(thoseOn(values, FarmingKeys.LEVEL_WAITS))
+			.paysFarmers(thoseOn(values, FarmingKeys.PAYS))
 			.compostsWithFertileSoil(isOn(values, FarmingKeys.COMPOST_WITH_FERTILE_SOIL))
 			.makeCompostBelow(readNumber(store, FarmingKeys.MAKE_COMPOST_BELOW, defaults.makeCompostBelow()))
 			.stopCompostAt(readNumber(store, FarmingKeys.STOP_COMPOST_AT, defaults.stopCompostAt()))
@@ -133,10 +113,10 @@ final class ConfiguredCrops
 			.teleportSavesSeconds(readNumber(store, FarmingKeys.TELEPORT_SAVES_SECONDS, defaults.teleportSavesSeconds())).build();
 	}
 
-	/** The runs whose switch is on. */
-	private static Set<RunId> runsOn(Map<String, String> values, Map<RunId, String> switches)
+	/** The crops or runs whose switch is on. */
+	private static <K> Set<K> thoseOn(Map<String, String> values, Map<K, String> switches)
 	{
-		return switches.keySet().stream().filter(run -> isOn(values, switches.get(run))).collect(Collectors.toSet());
+		return switches.keySet().stream().filter(key -> isOn(values, switches.get(key))).collect(Collectors.toSet());
 	}
 
 	private static boolean isOn(Map<String, String> values, String key)
@@ -217,9 +197,13 @@ final class ConfiguredCrops
 		values.put(FarmingKeys.WAIT_FOR_EVERY_PATCH, prefs.waitsForEveryPatch());
 		values.put(FarmingKeys.FRUIT_TREES_WAIT_FOR_SAPLINGS, prefs.fruitTreesWaitForSaplings());
 		values.put(FarmingKeys.REPLANT_GROWN_TREES, prefs.replantsGrownTrees());
+		values.put(FarmingKeys.REPLANT_BUSHES, prefs.replantsBushes());
+		values.put(FarmingKeys.PACK_PLAIN_HERB_SACK, prefs.packsPlainHerbSack());
 		values.put(FarmingKeys.REPLANT_WITH_LOWER_TREES, prefs.plantsLowerTrees());
 		values.put(FarmingKeys.PAY_TO_CLEAR_TREES, prefs.paysToClearTrees());
 		values.put(FarmingKeys.PREPLANT_GUILD_HERB, prefs.preplantsGuildHerb());
+		values.put(FarmingKeys.CLEAR_FOR_CONTRACTS, prefs.clearsForContracts());
+		values.put(FarmingKeys.BOOST_WITH_GARDEN_PIE, prefs.boostsWithGardenPie());
 		values.put(FarmingKeys.PREPLANT_HERB, prefs.preplantHerb() == null ? FarmingKeys.NO_FAVOURITE : prefs.preplantHerb().name());
 		FarmingKeys.LEVEL_WAITS.forEach((run, key) -> values.put(key, prefs.levelWaits().contains(run)));
 		FarmingKeys.PAYS.forEach((run, key) -> values.put(key, prefs.paysFarmers().contains(run)));

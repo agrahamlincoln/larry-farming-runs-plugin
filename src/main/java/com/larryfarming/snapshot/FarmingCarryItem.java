@@ -72,6 +72,7 @@ public class FarmingCarryItem {
     int quantity;
 
     /** Where this item is, in the degrees that change what the player does next. */
+    @With
     Availability availability;
 
     /** The short tag drawn over a seed ("TOA", "SNA"), or empty for anything else. */

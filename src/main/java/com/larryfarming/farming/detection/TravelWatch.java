@@ -143,8 +143,13 @@ public final class TravelWatch {
         // fewer, or a day's use counted, is the cast. Scrolls taken out of the book land in the bag instead.
         long[] uses = IN_PLACE.stream().mapToLong(capability -> CapabilitySources.useMark(capability, state)).toArray();
         for (int i = 0; usesBefore != null && i < uses.length; i++) {
-            if (uses[i] > usesBefore[i] && !cameIntoTheBag(IN_PLACE.get(i), carried)) {
-                now = TravelTaken.using(IN_PLACE.get(i));
+            if (uses[i] > usesBefore[i]) {
+                // Unless more of its loose items are carried than last tick.
+                CarryItems.Carry loose = CarryItems.forCapability(IN_PLACE.get(i));
+                if (loose == null || Arrays.stream(loose.getItemIds())
+                        .noneMatch(id -> carried.getOrDefault(id, 0) > carriedBefore.getOrDefault(id, 0))) {
+                    now = TravelTaken.using(IN_PLACE.get(i));
+                }
             }
         }
         if (!now.isNone()) {
@@ -312,13 +317,6 @@ public final class TravelWatch {
 
     private static int lost(Map<Integer, Integer> before, Map<Integer, Integer> after, int id) {
         return before.getOrDefault(id, 0) - after.getOrDefault(id, 0);
-    }
-
-    /** Whether more of this capability's loose items are carried than last tick. */
-    private boolean cameIntoTheBag(Capability capability, Map<Integer, Integer> carried) {
-        CarryItems.Carry loose = CarryItems.forCapability(capability);
-        return loose != null && Arrays.stream(loose.getItemIds())
-                .anyMatch(id -> carried.getOrDefault(id, 0) > carriedBefore.getOrDefault(id, 0));
     }
 
     /** Whether two map regions touch, sides or corners: walking crosses only these. */

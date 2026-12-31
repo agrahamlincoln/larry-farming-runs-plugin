@@ -114,7 +114,7 @@ public final class RunVariants {
     }
 
     private static boolean isAvailable(FarmingRun run, PlayerState state, FarmingPreferences prefs) {
-        return RunAvailability.of(RunAvailability.gateOf(run, prefs), state)
+        return RunAvailability.of(RunAvailability.gateOf(run, prefs, state), state)
                 != CapabilityState.LACK;
     }
 

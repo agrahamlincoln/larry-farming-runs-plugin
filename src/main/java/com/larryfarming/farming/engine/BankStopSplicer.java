@@ -97,8 +97,8 @@ final class BankStopSplicer {
         // only list measured against the bag they carry now.
         //
         // Not a shorter "Take with you". That grid is a checklist of everything the trip
-        // needs; this row lists the withdrawals for the first stretch only. WithdrawalPlanner
-        // decides whether it is worth drawing.
+        // needs; this row lists the withdrawals for the first stretch, and the next
+        // leg's where they fit. WithdrawalPlanner decides whether it is worth drawing.
         //
         // Headed "Withdraw before you set off" because nothing has been routed yet, so there is
         // no bank to name. Partway round, the row stands for whichever bank the player opens

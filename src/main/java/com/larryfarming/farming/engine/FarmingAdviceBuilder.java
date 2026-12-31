@@ -66,10 +66,22 @@ public final class FarmingAdviceBuilder {
         FarmingAdvice advice = adviseOnTrip(runs, state, given);
         if (advice == null) {
             RunId walk = runForAquietDay(runs, prefs, state);
-            advice = walk == null ? null : adviseOnAquietDay(walk, state, given);
-        }
-        if (advice == null) {
-            return null;
+            if (walk == null) {
+                return null;
+            }
+            // The quiet day's run, walked as a trip of one family, so its stops and routes stay
+            // as they are when the run falls due and the walkthrough becomes the trip.
+            //
+            // One cache for the scoring and the walk, as on a trip: a resolver depends only on
+            // the inputs and the book.
+            Map<Spellbook, CapabilityResolver> resolvers = RunVariants.newResolverCache();
+            RunVariants.Choice pick = variantFor(walk, state, given, resolvers);
+            advice = walkTrip(List.of(pick), walk.getDisplayName(), state, given, resolvers);
+            // Planned on its own only when the trip draws no row at all. A run planned on its own
+            // gives a walkthrough even with no row, so the advice is not null from here on.
+            if (advice == null) {
+                advice = adviseOn(pick.getRun(), state, given, pick.getPlanFor());
+            }
         }
         // The walkthrough with every run's standing and the panel's settings added.
         FarmingHouse house = RunSettings.house(prefs, state, given.getHouse());
@@ -86,24 +98,6 @@ public final class FarmingAdviceBuilder {
                 // Nothing the player uses reaches a ring, while the network itself is open to them.
                 .fairyRingBlocked(asked.evaluate(FarmingCatalogue.toAfairyRing(), state, Map.of()) == CapabilityState.LACK
                         && asked.resolve(Capability.FAIRY_RINGS, state).getState() != CapabilityState.LACK).build();
-    }
-
-    /**
-     * The quiet day's run, walked as a trip of one family so its stops come in the order
-     * they will keep once the run falls due and joins a real trip.
-     *
-     * <p>Once a run falls due, the walkthrough becomes the trip. Walked as a trip here too,
-     * the run keeps its order and its routes at that moment.
-     *
-     * <p>Planned on its own only when the trip draws no row at all.
-     */
-    private static FarmingAdvice adviseOnAquietDay(RunId id, PlayerState state, FarmingInputs given) {
-        // One cache for the scoring and the walk, as on a trip: a resolver depends only on
-        // the inputs and the book.
-        Map<Spellbook, CapabilityResolver> resolvers = RunVariants.newResolverCache();
-        RunVariants.Choice pick = variantFor(id, state, given, resolvers);
-        FarmingAdvice trip = walkTrip(List.of(pick), id.getDisplayName(), state, given, resolvers);
-        return trip != null ? trip : adviseOn(pick.getRun(), state, given, pick.getPlanFor());
     }
 
     /** {@link RunId#DISPLAY_ORDER} as the ids the snapshot carries. */
@@ -375,8 +369,10 @@ public final class FarmingAdviceBuilder {
         List<Protection.AtStop> payments = Protection.over(walked, walkedCrops, inputs, state);
         List<FarmingCarryItem> carry = CarryPlanner.plan(walked, walkedCrops, state, resolver, inputs, purse);
         List<InventorySim.Demand> demands = InventoryDemands.forTrip(made, plans, cropFor, payments, inputs, state, resolver, purse);
-        Set<InventorySim.Fixture> along = InventoryDemands.fixturesFor(state, resolver, walked, payments, inputs,
-                basket == CarryPlanner.BasketPlace.BAG);
+        List<InventorySim.Fixture> along = new ArrayList<>(InventoryDemands.fixturesFor(state, resolver, walked, payments, inputs,
+                basket == CarryPlanner.BasketPlace.BAG));
+        carry.stream().filter(line -> CarryPlanner.GARDEN_PIES.contains(line.getItemId()))
+                .forEach(line -> along.addAll(Collections.nCopies(line.getQuantity(), InventorySim.Fixture.GARDEN_PIE)));
         InventorySim.Plan bag = InventorySim.plan(demands, along, 0);
         WithdrawalPlanner.Trip toPack = new WithdrawalPlanner.Trip(made, plans, cropFor, state, resolver, inputs, purse);
         // Whether a visited stop teleports by the Explorer's ring. The planner offers such a rung
@@ -423,11 +419,10 @@ public final class FarmingAdviceBuilder {
         // The rows get their card notes: the tools to leave with the leprechaun at the last
         // stop that uses each, and what the next stop needs that the bag lacks and the packing
         // list does not fetch.
-        for (Map.Entry<Integer, List<FarmingCarryItem>> leave : LeprechaunPlanner.leaveAt(made,
-                plans, cropFor, carry, underway, state).entrySet()) {
-            int row = rowOf.get(leave.getKey());
-            stops.set(row, stops.get(row).toBuilder().leprechaun(LeprechaunPlanner.sentence(leave.getValue())).build());
-        }
+        LeprechaunPlanner.leaveAt(made, plans, cropFor, carry, underway, state).forEach((at, leave) -> {
+            int row = rowOf.get(at);
+            stops.set(row, stops.get(row).toBuilder().leprechaun(LeprechaunPlanner.sentence(leave)).build());
+        });
         if (!made.isEmpty()) {
             List<StopPlan> here = StopPlan.pick(plans, made.get(0));
             String missing = MissingItems.at(here, StopPlan.pick(cropFor, made.get(0)), LeprechaunPlanner.hasLeprechaun(made.get(0), plans),

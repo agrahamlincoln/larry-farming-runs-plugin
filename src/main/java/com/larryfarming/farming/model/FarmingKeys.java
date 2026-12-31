@@ -67,11 +67,15 @@ public final class FarmingKeys {
     public static final String FAVOURITE_HERB = "favouriteHerb";
     public static final String PREPLANT_GUILD_HERB = "preplantGuildHerb";
     public static final String PREPLANT_HERB = "preplantHerb";
+    public static final String CLEAR_FOR_CONTRACTS = "clearForContracts";
+    public static final String BOOST_WITH_GARDEN_PIE = "boostWithGardenPie";
     public static final String BEST_SEEDS_EVERYWHERE = "bestSeedsInEveryPatch";
     public static final String HERB_RUN_FIRST = "herbRunFirst";
     public static final String WAIT_FOR_EVERY_PATCH = "waitForEveryPatch";
     public static final String FRUIT_TREES_WAIT_FOR_SAPLINGS = "fruitTreesWaitForSaplings";
     public static final String REPLANT_GROWN_TREES = "replantGrownTrees";
+    public static final String REPLANT_BUSHES = "replantBushes";
+    public static final String PACK_PLAIN_HERB_SACK = "packPlainHerbSack";
     public static final String REPLANT_WITH_LOWER_TREES = "replantWithLowerTrees";
     public static final String PAY_TO_CLEAR_TREES = "payToClearTrees";
     public static final String COMPOST_WITH_FERTILE_SOIL = "compostWithFertileSoil";
@@ -112,37 +116,6 @@ public final class FarmingKeys {
             .filter(data -> !data.getConfigKey().isEmpty())
             .collect(Collectors.toMap(CropData::getCrop, CropData::getConfigKey, (first, second) -> first, () -> new EnumMap<>(Crop.class))));
 
-    private static final Set<String> ALL = allKeys();
-
     private FarmingKeys() {
-    }
-
-    private static Set<String> allKeys() {
-        Set<String> all = new HashSet<>(CROPS.values());
-        all.addAll(List.of(PICK_FRUIT_IN_PASSING, FAVOURITE_HERB, PREPLANT_GUILD_HERB, PREPLANT_HERB, BEST_SEEDS_EVERYWHERE, HERB_RUN_FIRST,
-                WAIT_FOR_EVERY_PATCH, FRUIT_TREES_WAIT_FOR_SAPLINGS, REPLANT_GROWN_TREES, REPLANT_WITH_LOWER_TREES, PAY_TO_CLEAR_TREES,
-                COMPOST_WITH_FERTILE_SOIL,
-                MAKE_COMPOST_BELOW, STOP_COMPOST_AT, LONGEST_RUN_SECONDS, LONGEST_TREE_RUN_SECONDS, TELEPORT_SAVES_SECONDS, TELEPORT_TABLETS));
-        for (TravelMethod method : TravelMethod.values()) {
-            all.add(method.getKey());
-        }
-        all.addAll(SITES);
-        all.addAll(LEVEL_WAITS.values());
-        all.addAll(PAYS.values());
-        for (PatchPick pick : PICKS.values()) {
-            all.add(pick.getKey());
-            if (pick.getCompostKey() != null) {
-                all.add(pick.getCompostKey());
-            }
-        }
-        for (HouseItem item : HouseItem.all()) {
-            all.add(item.getKey());
-        }
-        return Collections.unmodifiableSet(all);
-    }
-
-    /** Every key a farming setting is saved under. */
-    public static Set<String> all() {
-        return ALL;
     }
 }

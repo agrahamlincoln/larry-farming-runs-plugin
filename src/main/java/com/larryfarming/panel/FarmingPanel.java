@@ -139,8 +139,7 @@ public class FarmingPanel extends StretchPanel
 	 * The runs list: the panel's main content on a day with nothing due, and inside the
 	 * settings otherwise. Moved between {@link #idleRunsSlot} and {@link #settingsView}.
 	 */
-	private final RunsListView runsList = new RunsListView(sectionHeading("Runs"), PanelColors.container(new JPanel()), this::sendSetting,
-		() -> this.stopCompostCallback.run());
+	private final RunsListView runsList = new RunsListView(this::sendSetting, () -> this.stopCompostCallback.run());
 	private final JPanel idleRunsSlot = PanelText.stack();
 
 	/**
@@ -248,7 +247,16 @@ public class FarmingPanel extends StretchPanel
 
 		addAll(planning, sectionHeading("When runs are ready"), waitCaption, waitChips, runFirstCaption, runFirstChips);
 
-		resetButton.addActionListener(e -> confirmReset());
+		// Asks before a reset, since it overwrites every farming setting at once.
+		resetButton.addActionListener(e ->
+		{
+			String[] options = {"Reset", "Cancel"};
+			if (JOptionPane.showOptionDialog(this, "Every farming setting goes back to the default route.", "Larry",
+				JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]) == 0)
+			{
+				resetCallback.run();
+			}
+		});
 		JPanel resetRow = PanelText.panel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 		resetRow.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
 		resetRow.add(resetButton);
@@ -691,18 +699,6 @@ public class FarmingPanel extends StretchPanel
 		}
 	}
 
-	/** Asks before a reset, since it overwrites every farming setting at once. */
-	private void confirmReset()
-	{
-		String[] options = {"Reset", "Cancel"};
-		boolean reset = JOptionPane.showOptionDialog(this, "Every farming setting goes back to the default route.", "Larry",
-			JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]) == 0;
-		if (reset)
-		{
-			resetCallback.run();
-		}
-	}
-
 	/**
 	 * Larry's mood under his name: his one line of personality, so it never carries a fact
 	 * the plan needs. The plan below says what is due and when.
@@ -825,7 +821,7 @@ public class FarmingPanel extends StretchPanel
 	}
 
 	/** An upper-case heading that carries the gap above its section, so hiding one hides both. */
-	private static JLabel sectionHeading(String text)
+	static JLabel sectionHeading(String text)
 	{
 		return SiteList.caption(text.toUpperCase(), 10);
 	}
@@ -912,7 +908,14 @@ public class FarmingPanel extends StretchPanel
 		// would truncate it with an ellipsis.
 		// An offered bank is a choice, not a step, so it reads quieter than the stops.
 		boolean step = visiting && stop.getKind() != Kind.BANK_OPTIONAL;
-		JTextArea name = PanelText.textArea(headingOf(stop, number), headingColour(stop),
+		// The kind is checked before the outcome: an overflow row is a VISIT (so the fold never
+		// hides it) and would otherwise draw white like an ordinary stop. Optional banks draw
+		// light, not grey: grey means "nobody is going here".
+		Color colour = stop.getKind() == Kind.OVERFLOW ? COLOR_SHORTFALL
+			: stop.getKind() == Kind.BANK_OPTIONAL ? PanelColors.ROUTE
+			: visiting ? (stop.isUncertain() ? COLOR_UNCERTAIN : Color.WHITE)
+			: stop.getOutcome() == Outcome.SKIP ? PanelColors.SKIPPED : COLOR_SHORTFALL;
+		JTextArea name = PanelText.textArea(headingOf(stop, number), colour,
 			step ? FontManager.getRunescapeBoldFont() : FontManager.getRunescapeSmallFont());
 		text.add(name);
 		if (!visiting && stop.getReadyAtEpochSec() > 0)
@@ -1168,23 +1171,6 @@ public class FarmingPanel extends StretchPanel
 		FarmingSkipReason reason = stop.getSkipReason();
 		String because = stop.getBecause();
 		return (reason == FarmingSkipReason.NO_SEED || reason == FarmingSkipReason.NEEDS_LEVEL) && PanelText.hasText(because);
-	}
-
-	private static Color headingColour(FarmingStopAdvice stop)
-	{
-		// Checked before the outcome: an overflow row is a VISIT (so the fold never hides
-		// it) and would otherwise draw white like an ordinary stop.
-		if (stop.getKind() == Kind.OVERFLOW)
-		{
-			return COLOR_SHORTFALL;
-		}
-		// Optional banks draw light, not grey: grey means "nobody is going here".
-		if (stop.getKind() == Kind.BANK_OPTIONAL)
-		{
-			return PanelColors.ROUTE;
-		}
-		return stop.getOutcome() == Outcome.VISIT ? (stop.isUncertain() ? COLOR_UNCERTAIN : Color.WHITE)
-			: stop.getOutcome() == Outcome.SKIP ? PanelColors.SKIPPED : COLOR_SHORTFALL;
 	}
 
 	/** A set-aside patch line, e.g. "Flower — growing, ready in 32m". */

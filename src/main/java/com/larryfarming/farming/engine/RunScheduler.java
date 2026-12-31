@@ -109,7 +109,7 @@ public final class RunScheduler {
             FarmingInputs inputs, List<StopPlan> plans, CapabilityResolver resolver) {
         FarmingPreferences prefs = inputs.getPreferences();
         long nowEpochSec = inputs.getNowEpochSec();
-        UnlockGate gate = RunAvailability.gateOf(run, prefs);
+        UnlockGate gate = RunAvailability.gateOf(run, prefs, state);
         if (RunAvailability.of(gate, state) == CapabilityState.LACK) {
             return build(run, RunStatus.LOCKED, RunAvailability.shortfall(gate, state));
         }
@@ -355,8 +355,9 @@ public final class RunScheduler {
     }
 
     /**
-     * Whether the contract's verdict has the player plant its crop at the guild: into an
-     * empty patch, or after digging up a dead one. It says so only for a seed they own.
+     * Whether the contract's verdict has the player plant its crop at the guild: into a patch
+     * that is empty or holds another crop, finished or to be cleared, or after digging up a
+     * dead one. It says so unless the player is known to be out of the seed.
      */
     static boolean plantsTheContract(FarmingInputs inputs) {
         return inputs.contractIsAboutThePatch() && (inputs.contractDetail().startsWith(PLANT) || inputs.contractDetail().endsWith(AND_REPLANT));
@@ -408,11 +409,16 @@ public final class RunScheduler {
         String name = CropNames.inSentence(crop);
         // A contract accepts only the crop it names, so preferences and the seed ladder have
         // no say.
-        boolean outOfSeed = SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch());
+        boolean outOfSeed = SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch(), inputs.getPreferences());
         boolean seen = false;
         boolean needsCuring = false;
         boolean needsClearing = false;
         long soonest = 0;
+        // A living crop of another kind in the contract's ground and when it finishes, zero
+        // for no date, and whether a patch of the contract's kind can take its crop now.
+        Crop inTheWay = null;
+        long freeAt = 0;
+        boolean free = false;
 
         // The guild patches the crop can be planted in: usually one, but two for an
         // allotment, and a contract fills whichever of the pair is free.
@@ -425,9 +431,21 @@ public final class RunScheduler {
                 continue;
             }
             seen = true;
-            // Weeds, or somebody else's crop in the patch the contract wants. Either way
-            // there is no contract crop here, so it reads as one still to plant.
+            // Weeds, or another crop in the patch the contract wants. Either way there is no
+            // contract crop here, so it reads as one still to plant. Unless the player clears
+            // for contracts, a crop still alive is waited out, never dug up: growing, or
+            // diseased, which a cure saves. Of two, the one finishing first is named.
             if (patch.getCrop() != crop) {
+                if (inputs.getPreferences().clearsForContracts()
+                        || patch.getState() != CropState.DISEASED && !StopSkipRules.isStillGrowing(patch)) {
+                    free = true;
+                } else {
+                    long first = earlier(patch.getDoneEstimateEpochSec(), freeAt);
+                    if (inTheWay == null || first != freeAt) {
+                        inTheWay = patch.getCrop();
+                    }
+                    freeAt = first;
+                }
                 continue;
             }
             // Remembered rather than returned on, because the other patch of the same crop
@@ -465,6 +483,10 @@ public final class RunScheduler {
         }
         if (soonest > 0) {
             return build(run, RunStatus.PENDING, "ready in " + FarmingDurations.describe(soonest - nowEpochSec), soonest, false, false);
+        }
+        if (inTheWay != null && !free) {
+            return build(run, RunStatus.PENDING, "waiting on your " + CropNames.inSentence(inTheWay)
+                    + (freeAt > nowEpochSec ? ", " + FarmingDurations.describe(freeAt - nowEpochSec) : ""), freeAt, false, false);
         }
         // The contract's patch is visible and its crop is not growing in it.
         if (seen) {
@@ -586,7 +608,7 @@ public final class RunScheduler {
                         : act == null && prediction.isFellable() && !seedless)) {
                     int floor = CropAssigner.worstReplacement(prediction.getCrop(), patch, inputs);
                     if (choicesAt(run, stop, state, prefs).stream()
-                            .noneMatch(crop -> CropAssigner.tierOf(crop, patch) <= floor && !SeedSelector.definitelyOutOf(crop, state, 1))) {
+                            .noneMatch(crop -> CropAssigner.tierOf(crop, patch) <= floor && !SeedSelector.definitelyOutOf(crop, state, 1, prefs))) {
                         continue;
                     }
                 }
@@ -618,7 +640,7 @@ public final class RunScheduler {
         // A stop that plants nothing, such as the contract errand, cannot be short of seeds. A
         // fixed-crop stop with every crop switched off is, whatever the player owns.
         return stop.isPlanting() && (stop.isFixedCrop() && choices.isEmpty()
-                || SeedSelector.definitelyOutOfAll(choices, state, CropData.seedsPerPatch(stop.patchType())));
+                || SeedSelector.definitelyOutOfAll(choices, state, CropData.seedsPerPatch(stop.patchType()), prefs));
     }
 
     /**
@@ -647,7 +669,7 @@ public final class RunScheduler {
      */
     static boolean knowsAseedFor(FarmingRun run, RunStop stop, PlayerState state, FarmingPreferences prefs) {
         return stop.isPlanting() && choicesAt(run, stop, state, prefs).stream()
-                .anyMatch(crop -> SeedSelector.knownToHold(crop, state, CropData.seedsPerPatch(stop.patchType())));
+                .anyMatch(crop -> SeedSelector.knownToHold(crop, state, CropData.seedsPerPatch(stop.patchType()), prefs));
     }
 
     /**

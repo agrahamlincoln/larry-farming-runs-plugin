@@ -14,6 +14,15 @@ axes	20011 28226 23673 28220 13241 6739 28217 23279 1359 28214 1357 28211 1355 2
 # The log basket and the forestry basket, each in its closed and open form.
 logBaskets	28140 28142 28143 28145	LOG_BASKET_CLOSED LOG_BASKET_OPEN FORESTRY_BASKET_CLOSED FORESTRY_BASKET_OPEN
 
+# The silklined herb sack, then the herb sack, each in its closed and open form. The silklined
+# one comes first, so the owner of both is shown the one that holds more.
+herbSacks	33135 33137 13226 24478	SLAYER_HERB_SACK_SILK SLAYER_HERB_SACK_SILK_OPEN SLAYER_HERB_SACK SLAYER_HERB_SACK_OPEN
+# The silklined herb sack alone, which holds 100 of each grimy herb to the plain sack's 30.
+silklinedHerbSacks	33135 33137	SLAYER_HERB_SACK_SILK SLAYER_HERB_SACK_SILK_OPEN
+
+# The garden pie, whole and half. Each bite adds 3 Farming levels, and a pie is two bites.
+gardenPies	7178 7180	GARDEN_PIE HALF_GARDEN_PIE
+
 # The two ways to cure a diseased crop, and which patches take which. From the wiki: "Players
 # may treat plants in diseased herb, flower, allotment, hops, hardwood tree, celastrus,
 # belladonna, cactus, and mushroom patches with plant cure... For diseased trees, fruit trees,

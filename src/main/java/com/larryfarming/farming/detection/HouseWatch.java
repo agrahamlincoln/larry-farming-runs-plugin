@@ -7,16 +7,21 @@ import lombok.Value;
  * Reads what is built in the player's own house as it loads, and nothing from anyone else's.
  *
  * <p>The sequence: a click into a house, then the "Loading house" interface opens, then a
- * scene load, then the interface closes once the house is sent. The click decides whose
- * house it is. Object spawns are collected into a pending set from the load until the
- * interface closes, so furniture sent after the scene itself still counts. The first tick
- * with the interface closed commits the set as a complete scan, but only when a scene load
- * belongs to that interface, the player stands in a house region, and the house is confirmed
- * as their own. Any other house, a load the interface never announced, or an interface that
- * never closes before a logout or hop, learns nothing.
+ * scene load, then the interface closes once the house is sent. Outside building mode the
+ * click decides whose house it is, except for a solo ironman. Object spawns are collected
+ * into a pending set from the load until the interface closes, so furniture sent after the
+ * scene itself still counts. The first tick with the interface closed commits the set as a
+ * complete scan, but only when a scene load belongs to that interface, the player stands in
+ * a house region, and the house is confirmed as their own. Any other house, a load the
+ * interface never announced, or an interface that never closes before a logout or hop,
+ * learns nothing.
  *
  * <p>A solo ironman can enter no house but their own, so their every house load is theirs.
  * A group ironman can enter their group's houses and is judged by the click like anyone.
+ * Building mode is on only in the player's own house: the game sets its varbit before the
+ * "Loading house" interface opens and clears it before the scene load that leaves. So a
+ * house loading in building mode is theirs, unless a fresh click names someone else's house:
+ * the varbit's clearing is unseen on a trip from one house straight into another.
  *
  * <p>No RuneLite types. Client thread only.
  */
@@ -24,8 +29,9 @@ public final class HouseWatch {
 
     /**
      * How long a click into a house stays fresh, in ticks. A teleport lands in four or five,
-     * and running to a portal from across a town takes some twenty. A click older than this
-     * leaves the load unknown, which learns nothing.
+     * and running to a portal from across a town takes some twenty. Outside building mode, and
+     * for anyone but a solo ironman, a click older than this leaves the load unknown, which
+     * learns nothing.
      */
     static final int ENTRY_WINDOW_TICKS = 50;
 
@@ -107,12 +113,14 @@ public final class HouseWatch {
      * however old, voids that: a click too old to judge says nothing about where it led.
      *
      * <p>An interface that opens again before a tick saw it close belongs to the same load,
-     * so it can end the claim but never make one: an own-house click that went nowhere,
-     * made in someone else's house, cannot claim that house when its interface reopens.
+     * so, unless the player is a solo ironman or in building mode, it can end the claim but
+     * never make one: an own-house click that went nowhere, made in someone else's house,
+     * cannot claim that house when its interface reopens.
      *
+     * @param buildingMode whether the building-mode varbit is on as the interface opens
      * @return what was decided, in fixed words, for the log
      */
-    public String houseLoading(boolean soloIronman, int tick) {
+    public String houseLoading(boolean soloIronman, boolean buildingMode, int tick) {
         HouseEntry entry = lastEntry;
         boolean fresh = entry != null && tick >= lastEntryTick && tick - lastEntryTick <= ENTRY_WINDOW_TICKS;
         boolean reopened = awaitingClose;
@@ -123,6 +131,9 @@ public final class HouseWatch {
         loadAttached = (reopened && loadAttached) || loading || loaded;
         if (soloIronman) {
             return own("solo ironman");
+        }
+        if (buildingMode && !(fresh && entry.getOwner() == HouseEntry.Owner.GUEST)) {
+            return own("building mode");
         }
         if (reopened) {
             boolean keepsClaim = entry == null || (fresh && entry.getOwner() == HouseEntry.Owner.OWN);

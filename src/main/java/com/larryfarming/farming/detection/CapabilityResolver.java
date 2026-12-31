@@ -40,7 +40,7 @@ public final class CapabilityResolver {
 
     /**
      * Today's spent rationed teleports, or null to skip allowance checks entirely. See
-     * {@link #applyDailyLimit}.
+     * {@link #resolve}.
      */
     private final DailyTeleportLedger dailyLedger;
 
@@ -289,11 +289,26 @@ public final class CapabilityResolver {
             return CapabilityVerdict.ruledOut(capability.getDisplayName() + " is cooling down");
         }
         CapabilityVerdict verdict = resolveOwnership(capability, state);
-        if (verdict.getState() != CapabilityState.HAVE) {
+        if (verdict.getState() != CapabilityState.HAVE || dailyLedger == null) {
             return verdict;
         }
-        CapabilityVerdict rationed = applyDailyLimit(capability, state);
-        return rationed != null ? rationed : verdict;
+        // An owned capability is a LACK once today's allowance for it is spent. The allowance
+        // belongs to the tier the player holds, not the tier a chain names: a chain asking for
+        // Explorer's ring 2 from a player holding ring 3 has no daily limit. Every tier of the
+        // family is re-resolved through resolveOwnership (not this method, which would recurse)
+        // and Capability.bestHeldTier picks the one to ask the ledger about.
+        Capability held = capability;
+        // Substituting the held tier may only relax a ration, never impose one. An
+        // Ardougne cloak 1's Monastery teleport is unlimited, and must not inherit cloak 2's
+        // farm-teleport limit.
+        if (capability.isRationedDaily() && capability.getTierFamily() != Capability.TierFamily.NONE) {
+            held = Capability.bestHeldTier(capability.getTierFamily(), Arrays.stream(Capability.values())
+                    .filter(tier -> tier.getTierFamily() == capability.getTierFamily()
+                            && resolveOwnership(tier, state).getState() == CapabilityState.HAVE).collect(Collectors.toList()));
+        }
+        return held != null && held.isRationedDaily() && dailyLedger.isExhausted(held, nowEpochSec)
+                ? CapabilityVerdict.ruledOut("you have used today's " + held.getDisplayName() + " teleports")
+                : verdict;
     }
 
     /** {@link #resolve}, before today's teleport allowance gets a say. */
@@ -331,34 +346,6 @@ public final class CapabilityResolver {
             return detected;
         }
         return CapabilityVerdict.unknown("not sure whether you have " + capability.getDisplayName());
-    }
-
-    /**
-     * Downgrades an owned capability to {@code LACK} when today's allowance for it is
-     * spent, or returns null to leave the ownership verdict standing.
-     *
-     * <p>The allowance belongs to the tier the player holds, not the tier a chain names: a
-     * chain asking for Explorer's ring 2 from a player holding ring 3 has no daily limit.
-     * Every tier of the family is re-resolved through {@link #resolveOwnership} (not
-     * {@link #resolve}, which would recurse) and {@link Capability#bestHeldTier} picks the
-     * one to ask the ledger about.
-     */
-    private CapabilityVerdict applyDailyLimit(Capability capability, PlayerState state) {
-        if (dailyLedger == null) {
-            return null;
-        }
-        Capability held = capability;
-        // Substituting the held tier may only relax a ration, never impose one. An
-        // Ardougne cloak 1's Monastery teleport is unlimited, and must not inherit cloak 2's
-        // farm-teleport limit.
-        if (capability.isRationedDaily() && capability.getTierFamily() != Capability.TierFamily.NONE) {
-            held = Capability.bestHeldTier(capability.getTierFamily(), Arrays.stream(Capability.values())
-                    .filter(tier -> tier.getTierFamily() == capability.getTierFamily()
-                            && resolveOwnership(tier, state).getState() == CapabilityState.HAVE).collect(Collectors.toList()));
-        }
-        return held != null && held.isRationedDaily() && dailyLedger.isExhausted(held, nowEpochSec)
-                ? CapabilityVerdict.ruledOut("you have used today's " + held.getDisplayName() + " teleports")
-                : null;
     }
 
     /**
@@ -477,14 +464,14 @@ public final class CapabilityResolver {
      * same answer the bag packs for.
      */
     public Requirement takenBranch(Requirement requirement, PlayerState state, Map<PatchRef, CapabilityState> reachedPatches) {
-        Requirement taken = firstMatching(requirement, state, reachedPatches, CapabilityState.HAVE);
-        return taken != null ? taken : firstMatching(requirement, state, reachedPatches, CapabilityState.UNKNOWN);
-    }
-
-    /** The first part of an "or" in the state asked for. */
-    private Requirement firstMatching(Requirement requirement, PlayerState state,
-            Map<PatchRef, CapabilityState> reachedPatches, CapabilityState wanted) {
-        return requirement.getParts().stream().filter(part -> evaluate(part, state, reachedPatches) == wanted).findFirst().orElse(null);
+        for (CapabilityState wanted : List.of(CapabilityState.HAVE, CapabilityState.UNKNOWN)) {
+            for (Requirement part : requirement.getParts()) {
+                if (evaluate(part, state, reachedPatches) == wanted) {
+                    return part;
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -517,16 +504,46 @@ public final class CapabilityResolver {
      * The gap between a rung and this player. An "all" is as far as its farthest part, an
      * "or" as near as its nearest, and an "or" with a branch held has no gap. Reached patches
      * and positions count as no gap, as in {@link #explainShortfall}.
+     *
+     * <p>For a capability the player lacks, a carried item the player owns yet cannot use is a
+     * restock: an empty Book of the Dead, or an Explorer's ring with today's teleports spent.
+     * An item whose source asks for something the player lacks, such as a cape behind every
+     * diary, is an unlock, and so is an item the player switched off. Any other item read from
+     * the bank is one to get, and anything read from a flag is an unlock.
+     *
+     * <p>For a place the player cannot reach, a spell on the open book short only of runes is a
+     * restock, and any other way in that no unfinished quest bars is a teleport to get. A place
+     * whose every way in waits on a quest, or on tablets or a swap the player switched off, is
+     * an unlock.
      */
     public Gap gapTo(Requirement requirement, PlayerState state) {
         if (evaluate(requirement, state, null) == CapabilityState.HAVE) {
             return Gap.NONE;
         }
         switch (requirement.getKind()) {
-            case CAPABILITY:
-                return gapToCapability(requirement.getCapability(), state);
-            case DESTINATION:
-                return gapToPlace(requirement, state);
+            case CAPABILITY: {
+                Capability capability = requirement.getCapability();
+                if (switchFailing(capability) != null) {
+                    return Gap.UNLOCK;
+                }
+                CarryItems.Carry carry = CarryItems.forCapability(capability);
+                if (carry != null && Arrays.stream(carry.getItemIds()).anyMatch(itemId -> ItemCounts.ownsAny(state, itemId))) {
+                    return Gap.RESTOCK;
+                }
+                return capability.getDetectability() == Capability.Detectability.ITEM
+                        && !CapabilitySources.isBarredFromGetting(capability, state) ? Gap.ITEM : Gap.UNLOCK;
+            }
+            case DESTINATION: {
+                Destination destination = requirement.getDestination();
+                if (requirement.isBySwap()) {
+                    return !switchedOff.contains(TravelMethod.SPELLBOOK_SWAP) && TeleportPlanner.isOpenBySwap(destination, state, book)
+                            ? Gap.TELEPORT : Gap.UNLOCK;
+                }
+                if (TeleportPlanner.wantsOnlyRunes(destination, state, book, runesToFetch())) {
+                    return Gap.RESTOCK;
+                }
+                return TeleportPlanner.isOpenToGet(destination, state, book, tabletsOff(destination) == null) ? Gap.TELEPORT : Gap.UNLOCK;
+            }
             case ALL:
                 return requirement.getParts().stream().map(part -> gapTo(part, state)).max(Comparator.naturalOrder()).orElse(Gap.NONE);
             case ANY:
@@ -536,46 +553,6 @@ public final class CapabilityResolver {
             default:
                 return Gap.NONE;
         }
-    }
-
-    /**
-     * The gap to a capability the player lacks.
-     *
-     * <p>A carried item the player owns yet cannot use is a restock: an empty Book of the Dead,
-     * or an Explorer's ring with today's teleports spent. An item whose source asks for
-     * something the player lacks, such as a cape behind every diary, is an unlock, and so is
-     * an item the player switched off. Any other item read from the bank is one to get, and
-     * anything read from a flag is an unlock.
-     */
-    private Gap gapToCapability(Capability capability, PlayerState state) {
-        if (switchFailing(capability) != null) {
-            return Gap.UNLOCK;
-        }
-        CarryItems.Carry carry = CarryItems.forCapability(capability);
-        if (carry != null && Arrays.stream(carry.getItemIds()).anyMatch(itemId -> ItemCounts.ownsAny(state, itemId))) {
-            return Gap.RESTOCK;
-        }
-        return capability.getDetectability() == Capability.Detectability.ITEM && !CapabilitySources.isBarredFromGetting(capability, state)
-                ? Gap.ITEM : Gap.UNLOCK;
-    }
-
-    /**
-     * The gap to a place the player cannot reach.
-     *
-     * <p>A spell on the open book short only of runes is a restock, and any other way in that
-     * no unfinished quest bars is a teleport to get. A place whose every way in waits on a
-     * quest, or on tablets or a swap the player switched off, is an unlock.
-     */
-    private Gap gapToPlace(Requirement place, PlayerState state) {
-        Destination destination = place.getDestination();
-        if (place.isBySwap()) {
-            return !switchedOff.contains(TravelMethod.SPELLBOOK_SWAP) && TeleportPlanner.isOpenBySwap(destination, state, book)
-                    ? Gap.TELEPORT : Gap.UNLOCK;
-        }
-        if (TeleportPlanner.wantsOnlyRunes(destination, state, book, runesToFetch())) {
-            return Gap.RESTOCK;
-        }
-        return TeleportPlanner.isOpenToGet(destination, state, book, tabletsOff(destination) == null) ? Gap.TELEPORT : Gap.UNLOCK;
     }
 
     /**

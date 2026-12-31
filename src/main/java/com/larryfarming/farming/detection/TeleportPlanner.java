@@ -107,7 +107,24 @@ public final class TeleportPlanner {
         if (state.getBankLastSeen() == null) {
             return new Choice(null, CapabilityState.UNKNOWN, "open your bank to check your teleports to " + destination.getDisplayName());
         }
-        return new Choice(null, CapabilityState.LACK, shortfall(destination, state, onBook, tabletsOff, runesToFetch));
+        // Why nothing works, one reason per means. An off-book spell is reported as being on
+        // another spellbook, never as a missing requirement the player may already have.
+        // A set: one switch can refuse several tablets, and its reason reads once.
+        Set<String> reasons = new LinkedHashSet<>();
+        for (TeleportMeans means : Teleports.to(destination)) {
+            if (means.isTablet()) {
+                Choice locked = tablets && owns(means, state) ? locked(means, state) : null;
+                reasons.add(!tablets ? tabletsOff.switchedOffReason() : locked != null ? locked.getBecause()
+                                // Tablets lead with a place, so the name keeps its capital.
+                                : "you have no " + means.getDisplayName());
+            } else if (means.getSpellbook() != onBook) {
+                reasons.add(means.getDisplayName() + " is on the " + means.getSpellbook().getDisplayName() + " spellbook");
+            } else {
+                reasons.add(castable(means, state, runesToFetch).getBecause());
+            }
+        }
+        return new Choice(null, CapabilityState.LACK, reasons.isEmpty() ? "nothing you have reaches " + destination.getDisplayName()
+                : String.join(", and ", reasons));
     }
 
     /**
@@ -181,7 +198,10 @@ public final class TeleportPlanner {
         }
         Rune missing = shortOf(means, state, runesToFetch);
         if (missing != null) {
-            return new Choice(means, CapabilityState.LACK, shortReason(missing, means, state));
+            // Names the rune missing, and the Travel switches when they alone keep the bank's runes from paying.
+            return new Choice(means, CapabilityState.LACK, "you are short of " + missing.getDisplayName().toLowerCase() + "s for "
+                    + means.getDisplayName() + (shortOf(means, state, RunePurse.FETCHABLE) == null
+                            ? " (combination runes that would pay are switched off in Travel)" : ""));
         }
         return new Choice(means, CapabilityState.HAVE, "you can cast " + means.getDisplayName());
     }
@@ -239,37 +259,5 @@ public final class TeleportPlanner {
         }
         QuestStatus status = state.getQuests().get(means.getQuestName());
         return status != null && status != QuestStatus.COMPLETED;
-    }
-
-    /** Names the rune missing, and the Travel switches when they alone keep the bank's runes from paying. */
-    private static String shortReason(Rune rune, TeleportMeans means, PlayerState state) {
-        return "you are short of " + rune.getDisplayName().toLowerCase() + "s for " + means.getDisplayName()
-                + (shortOf(means, state, RunePurse.FETCHABLE) == null ? " (combination runes that would pay are switched off in Travel)" : "");
-    }
-
-    /**
-     * Why nothing works, one reason per means. An off-book spell is reported as being on
-     * another spellbook, never as a missing requirement the player may already have.
-     */
-    private static String shortfall(Destination destination, PlayerState state, Spellbook onBook, TravelMethod tabletsOff,
-            Set<Rune> runesToFetch) {
-        // A set: one switch can refuse several tablets, and its reason reads once.
-        Set<String> reasons = new LinkedHashSet<>();
-        for (TeleportMeans means : Teleports.to(destination)) {
-            if (means.isTablet()) {
-                Choice locked = tabletsOff == null && owns(means, state) ? locked(means, state) : null;
-                reasons.add(tabletsOff != null ? tabletsOff.switchedOffReason() : locked != null ? locked.getBecause()
-                                // Tablets lead with a place, so the name keeps its capital.
-                                : "you have no " + means.getDisplayName());
-            } else if (means.getSpellbook() != onBook) {
-                reasons.add(means.getDisplayName() + " is on the " + means.getSpellbook().getDisplayName() + " spellbook");
-            } else {
-                reasons.add(castable(means, state, runesToFetch).getBecause());
-            }
-        }
-        if (reasons.isEmpty()) {
-            return "nothing you have reaches " + destination.getDisplayName();
-        }
-        return String.join(", and ", reasons);
     }
 }

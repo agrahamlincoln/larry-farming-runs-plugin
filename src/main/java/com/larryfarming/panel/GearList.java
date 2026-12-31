@@ -5,6 +5,7 @@ import java.awt.*;
 import java.util.List;
 import java.util.stream.Collectors;
 import javax.swing.*;
+import lombok.RequiredArgsConstructor;
 import net.runelite.client.ui.ColorScheme;
 
 /**
@@ -13,6 +14,7 @@ import net.runelite.client.ui.ColorScheme;
  * ({@link FarmingUpgrade.Kind#GOAL}). Draws one stretch of that kind's rows, so the goals
  * can split across the list and a fold. Hides itself when it has no rows.
  */
+@RequiredArgsConstructor
 class GearList extends StretchPanel
 {
 	private static final int ROW_ICON = 20;
@@ -24,11 +26,7 @@ class GearList extends StretchPanel
 	private final int from;
 	private final int to;
 
-	GearList(FarmingUpgrade.Kind kind, int from, int to)
 	{
-		this.kind = kind;
-		this.from = from;
-		this.to = to;
 		PanelColors.container(this);
 	}
 

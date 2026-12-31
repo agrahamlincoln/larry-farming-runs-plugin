@@ -71,20 +71,20 @@ final class CropAssigner {
         if (!PatchPriority.isReservedForContracts(patch)) {
             return null;
         }
+        FarmingPreferences prefs = inputs.getPreferences();
         Crop crop = inputs.getContractCrop();
         CropData data = CropData.forCrop(crop);
         PatchPrediction seen = inputs.patchAt(patch);
         if (data != null && patch.type() == data.getPatchType() && !RunScheduler.nextContractCropUnknown(state)
                 && (seen == null || seen.getCrop() != crop || seen.getState() == CropState.DEAD)) {
-            return SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch()) ? null : crop;
+            return SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch(), prefs) ? null : crop;
         }
-        FarmingPreferences prefs = inputs.getPreferences();
         return !prefs.preplantsGuildHerb() || occupiedByAlivingCrop(patch, inputs) ? null
-                : Preset.DEFAULT.getPreplantHerbs().stream().filter(herb -> SeedSelector.plantableCount(state, herb) > 0)
+                : Preset.DEFAULT.getPreplantHerbs().stream().filter(herb -> SeedSelector.plantableCount(state, herb, prefs) > 0)
                         .max(Comparator.comparing((Crop herb) -> herb == prefs.preplantHerb())
                                 .thenComparing(herb -> inputs.getTripStartedAt() > 0
                                         && ItemCounts.countCarried(state, CropData.forCrop(herb).getSeedItemId()) > 0)
-                                .thenComparing(herb -> SeedSelector.plantableCount(state, herb))).orElse(null);
+                                .thenComparing(herb -> SeedSelector.plantableCount(state, herb, prefs))).orElse(null);
     }
 
     /**
@@ -252,7 +252,7 @@ final class CropAssigner {
                 // seed: one seaweed patch growing beside a ready one plants one, and packs one
                 // lot of spores and one protection fee.
                 for (int open = openFixedPatches(plan.getStop(), inputs, state); open > 0 && !SeedSelector.definitelyOutOf(fixed, state,
-                        (Collections.frequency(fixedDealt, fixed) + 1) * data.getSeedsPerPatch()); open--) {
+                        (Collections.frequency(fixedDealt, fixed) + 1) * data.getSeedsPerPatch(), inputs.getPreferences()); open--) {
                     atThisStop.add(fixed);
                     fixedDealt.add(fixed);
                 }

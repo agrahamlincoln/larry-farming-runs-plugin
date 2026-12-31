@@ -17,6 +17,12 @@
 # key	gives	requires	next	icon	ItemID	run	patches	seconds	action	payoff	unless	opens	via	opening
 MAGIC_SECATEURS	owns 7409	quest Lost City; quest Nature Spirit	-	7409	FAIRY_ENCHANTED_SECATEURS	-	0	0	get magic secateurs in Fairytale I - Growing Pains	They grow more herbs, allotment crops and berries.	-	-	-	-
 FARMERS_OUTFIT	owns 13646 13647; owns 13642 13643; owns 13640 13641; owns 13644 13645	skill FARMING 34	-	13646	TITHE_REWARD_HAT_MALE	-	0	0	earn the Farmer's outfit at the Tithe Farm	The set gives 2.5% more Farming experience.	-	-	-	-
+SEED_BOX	owns 13639 24482	skill FARMING 34	-	13639	SEED_BOX	-	0	0	earn a seed box at the Tithe Farm	It holds six kinds of seed in one inventory slot.	-	-	-	-
+BOTTOMLESS_COMPOST_BUCKET	owns 22994 22997	skill FARMING 65	-	22994	BOTTOMLESS_COMPOST_BUCKET	-	0	0	get a bottomless compost bucket from the Hespori	It holds up to 10,000 uses of one compost, and each bucket you add gives two uses.	-	-	-	-
+RUNE_POUCH	owns 12791 24416 27281 27509	-	-	12791	BH_RUNE_POUCH	-	0	0	get a rune pouch from Slayer, the Mage Training Arena or Last Man Standing	It holds three kinds of rune in one inventory slot.	-	-	-	-
+LOG_BASKET	owns 28140 28142 28143 28145	-	-	28140	LOG_BASKET_CLOSED	REGULAR_TREE	0	0	buy a log basket at the Forestry Shop	It holds 28 logs from the trees you chop down.	-	-	-	-
+HERB_SACK	owns 33135 33137 13226 24478	skill FARMING 34; skill HERBLORE 58	SILKLINED_HERB_SACK	13226	SLAYER_HERB_SACK	HERB	0	0	earn a herb sack at the Tithe Farm	It holds 30 of each grimy herb.	-	-	-	-
+SILKLINED_HERB_SACK	owns 33135 33137	-	-	33135	SLAYER_HERB_SACK_SILK	HERB	0	0	use a pristine spider silk from Sarachnis on your herb sack	A silklined herb sack holds 100 of each grimy herb.	-	-	-	-
 FARMING_CAPE	has FARMING_CAPE	skill FARMING 99	-	9810	SKILLCAPE_FARMING	-	0	0	buy a Farming cape	It teleports to the Farming Guild without a daily limit.	-	-	-	-
 CONSTRUCTION_CAPE	has CONSTRUCTION_CAPE	skill CONSTRUCTION 99	-	9789	SKILLCAPE_CONSTRUCTION	HERB	0	27	buy a Construction cape	A shorter walk to Hosidius on the herb run.	-	-	-	-
 HUNTER_CAPE	has HUNTER_CAPE	skill HUNTER 99	-	9948	SKILLCAPE_HUNTING	HERB	0	5	buy a Hunter cape	A shorter walk to Ortus Farm on the herb run.	-	Ortus Farm (North) ALLOTMENT; Ortus Farm (South) ALLOTMENT; Ortus Farm HERB	-	Opens the Ortus Farm patches on the herb run.

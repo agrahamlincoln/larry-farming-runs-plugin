@@ -51,10 +51,10 @@ final class FixedCrops {
         for (Crop crop : ticked) {
             CropData data = CropData.forCrop(crop);
             // An unread Farming level grows anything, so it never moves the choice.
-            if (data == null || belowLevel(state, data)) {
+            if (data == null || belowLevel(state, data, prefs)) {
                 continue;
             }
-            if (!SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch())) {
+            if (!SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch(), prefs)) {
                 return crop;
             }
             if (growable == null) {
@@ -82,10 +82,17 @@ final class FixedCrops {
     }
 
     /**
-     * Whether the player's Farming level is known and short of this crop's. An unread level
-     * is never short, so it never skips a stop.
+     * Whether the player's Farming level is known and short of this crop's, with the garden
+     * pie's boost while they plant on one. An unread level is never short, so it never skips
+     * a stop.
      */
-    static boolean belowLevel(PlayerState state, CropData data) {
-        return RunSettings.farmingLevel(state) < data.getFarmingLevel();
+    static boolean belowLevel(PlayerState state, CropData data, FarmingPreferences prefs) {
+        return RunSettings.farmingLevel(state) + prefs.plantingBoost() < data.getFarmingLevel();
+    }
+
+    /** Whether the player plants this crop only on a garden pie's boost, one bite a patch. */
+    static boolean needsPie(Crop crop, PlayerState state, FarmingPreferences prefs) {
+        CropData data = CropData.forCrop(crop);
+        return RunSettings.farmingLevel(state) < data.getFarmingLevel() && !belowLevel(state, data, prefs);
     }
 }

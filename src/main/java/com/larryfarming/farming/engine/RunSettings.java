@@ -9,6 +9,7 @@ import com.larryfarming.model.*;
 import com.larryfarming.snapshot.*;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -34,9 +35,12 @@ public final class RunSettings {
     /** A switched-off run's status in {@code FarmingAdvice.switchedOff}. */
     public static final String STATUS_OFF = "OFF";
 
+    /** The Farming levels a bite of garden pie adds. */
+    static final int GARDEN_PIE_BOOST = 3;
+
     private final RunId id;
     private final FarmingPreferences prefs;
-    /** {@link #farmingLevel}, the ceiling above which a crop is locked. */
+    /** {@link #farmingLevel}. A crop above it is locked, unless the garden pie the player plants on reaches it. */
     private final int level;
     /** A checkbox per site this run may drop. */
     private final List<FarmingSettingChoice> sites;
@@ -88,18 +92,33 @@ public final class RunSettings {
             }
             FarmingRunSettings settings = new RunSettings(id, prefs, level, sites,
                     FertileSoil.couldCast(state), quiet, compost).forRun(variants);
-            if (settings != null) {
-                all.add(settings);
+            if (settings == null) {
+                return;
             }
+            // Offered where a crop in the block is in a pie's reach, or to be switched off. A
+            // run drawn as one checkbox on its row stays one.
+            if (settings.getShape() == FarmingRunSettings.Shape.SEEDS && (prefs.boostsWithGardenPie()
+                    || Stream.concat(Stream.of(settings.getChoices(), settings.getExtras()),
+                            Stream.ofNullable(settings.getPatchPicks()).flatMap(List::stream).map(FarmingPatchPick::getOptions))
+                            .flatMap(List::stream).anyMatch(crop -> crop.getLevel() > level && crop.getLevel() <= level + GARDEN_PIE_BOOST))) {
+                List<FarmingSettingChoice> switches = new ArrayList<>(settings.getSwitches());
+                switches.add(checkbox(FarmingKeys.BOOST_WITH_GARDEN_PIE, "Plant on a garden pie boost", prefs.boostsWithGardenPie())
+                        .withTip("Plant crops up to 3 Farming levels above yours by eating a garden pie at the patch."
+                                + " Applies to every run."));
+                settings = settings.toBuilder().switches(switches).build();
+            }
+            all.add(settings);
         });
         return all;
     }
 
-    /** Null for a run the player has no say over, such as the contract. */
+    /** Null for a run the player has no say over. */
     private FarmingRunSettings forRun(List<FarmingRun> variants) {
-        // Jane decides what the contract grows.
+        // Jane decides what the contract grows, so its block holds no crop.
         if (id == RunId.CONTRACT) {
-            return null;
+            return seeds(List.of()).switches(List.of(checkbox(FarmingKeys.CLEAR_FOR_CONTRACTS, "Dig up crops for contracts",
+                    prefs.clearsForContracts()).withTip("Clear a crop still growing in the Farming Guild when a contract"
+                            + " needs its patch. Off, the contract waits for the crop to finish."))).build();
         }
         FarmingRun run = variants.get(0);
         if (run.getSeedPatchType() != null) {
@@ -161,6 +180,11 @@ public final class RunSettings {
         List<FarmingSettingChoice> switches = ownSwitches();
         switches.add(checkbox(FarmingKeys.PREPLANT_GUILD_HERB, "Pre-plant a herb for contracts", prefs.preplantsGuildHerb())
                 .withTip("Plant a herb in the Farming Guild and leave it ripe until a contract asks for one."));
+        switches.add(checkbox(FarmingKeys.REPLANT_BUSHES, "Replant grown bushes and cactus", prefs.replantsBushes())
+                .withTip("Dig up a grown bush or cactus and plant a fresh one, to earn its health check again."
+                        + " Off, it is picked and left standing, and needs no seed."));
+        switches.add(checkbox(FarmingKeys.PACK_PLAIN_HERB_SACK, "Pack a plain herb sack", prefs.packsPlainHerbSack())
+                .withTip("A plain herb sack holds 30 of each grimy herb. A silklined one is packed either way."));
         if (castsFertileSoil) {
             switches.add(checkbox(FarmingKeys.COMPOST_WITH_FERTILE_SOIL,
                     "Cast Fertile Soil with volcanic ash", prefs.compostsWithFertileSoil()));
@@ -188,11 +212,12 @@ public final class RunSettings {
             stocked = compost.stockedLine(prefs.makeCompostBelow());
             // Each offers only steps that keep "Stop at" above "Restock below", so the saved
             // pair is the pair in force.
-            picks.add(compostSteps("Restock below", FarmingKeys.MAKE_COMPOST_BELOW, FarmingPreferences.COMPOST_STEP,
-                    prefs.stopCompostAt() - FarmingPreferences.COMPOST_STEP, prefs.makeCompostBelow(),
+            picks.add(steps(FarmingSettingPick.Shape.DROPDOWN, FarmingKeys.MAKE_COMPOST_BELOW, "Restock below",
+                    FarmingPreferences.COMPOST_STEP, prefs.stopCompostAt() - FarmingPreferences.COMPOST_STEP, prefs.makeCompostBelow(),
                     "Make compost again when your stock drops below this many uses"));
-            picks.add(compostSteps("Stop at", FarmingKeys.STOP_COMPOST_AT, prefs.makeCompostBelow() + FarmingPreferences.COMPOST_STEP,
-                    FarmingPreferences.COMPOST_MOST, prefs.stopCompostAt(), "Stop making compost once you have this many uses"));
+            picks.add(steps(FarmingSettingPick.Shape.DROPDOWN, FarmingKeys.STOP_COMPOST_AT, "Stop at",
+                    prefs.makeCompostBelow() + FarmingPreferences.COMPOST_STEP, FarmingPreferences.COMPOST_MOST, prefs.stopCompostAt(),
+                    "Stop making compost once you have this many uses"));
         }
         return seeds(seeds).choicesCaption("Herbs to plant").extras(extras).patchPicks(patchPicks)
                 .switches(switches).picks(picks).paused(composting ? compost.pausedLine(prefs.makeCompostBelow()) : null)
@@ -215,14 +240,18 @@ public final class RunSettings {
                 named == null ? FarmingKeys.NO_FAVOURITE : named.name(), hint);
     }
 
-    /** A threshold dropdown offering each step from {@code least} to {@code most}. */
-    private static FarmingSettingPick compostSteps(String label, String key, int least, int most, int selected,
+    /**
+     * Each step from {@code least} to {@code most}: a slider of seconds, or a dropdown of
+     * compost uses.
+     */
+    private static FarmingSettingPick steps(FarmingSettingPick.Shape shape, String key, String label, int least, int most, int selected,
             String hint) {
+        boolean slider = shape == FarmingSettingPick.Shape.SLIDER;
         List<FarmingSettingPick.Option> steps = new ArrayList<>();
-        for (int step = least; step <= most; step += FarmingPreferences.COMPOST_STEP) {
-            steps.add(new FarmingSettingPick.Option(String.valueOf(step), String.format(Locale.ENGLISH, "%,d", step), null));
+        for (int step = least; step <= most; step += slider ? 1 : FarmingPreferences.COMPOST_STEP) {
+            steps.add(new FarmingSettingPick.Option(String.valueOf(step), String.format(Locale.ENGLISH, slider ? "%d s" : "%,d", step), null));
         }
-        return new FarmingSettingPick(key, label, FarmingSettingPick.Shape.DROPDOWN, steps, String.valueOf(selected), hint);
+        return new FarmingSettingPick(key, label, shape, steps, String.valueOf(selected), hint);
     }
 
     /**
@@ -245,7 +274,7 @@ public final class RunSettings {
             for (Crop crop : byLevel(CropData.plantableIn(patch.type()))) {
                 CropData data = CropData.forCrop(crop);
                 options.add(new FarmingSettingChoice(crop.name(), crop.getDisplayName(), crop.getItemId(), data.getStoredTag(),
-                        data.getFarmingLevel(), crop == picked, false, data.getFarmingLevel() > level));
+                        data.getFarmingLevel(), crop == picked, false, data.getFarmingLevel() > level + prefs.plantingBoost()));
             }
             picks.add(new FarmingPatchPick(pick.getFarm(), pick.getTitle(), pick.getKey(), pick.getCompostKey(),
                     prefs.plantsForCompost(pick.getSite()), CompostBins.composts(pick.getSite(), prefs, quiet), options));
@@ -295,21 +324,15 @@ public final class RunSettings {
      * teleport must save.
      */
     public static List<FarmingSettingPick> travelSliders(FarmingPreferences prefs) {
-        return List.of(slider(FarmingKeys.LONGEST_RUN_SECONDS, "Herb runs", FarmingPreferences.RUN_LEAST_SECONDS, FarmingPreferences.RUN_MOST_SECONDS,
-                        prefs.longestRunSeconds(),
+        FarmingSettingPick.Shape slider = FarmingSettingPick.Shape.SLIDER;
+        return List.of(steps(slider, FarmingKeys.LONGEST_RUN_SECONDS, "Herb runs", FarmingPreferences.RUN_LEAST_SECONDS,
+                        FarmingPreferences.RUN_MOST_SECONDS, prefs.longestRunSeconds(),
                         "Longest run from a teleport to a herb, allotment, flower, bush, cactus, mushroom, belladonna, seaweed, coral or contract patch"),
-                slider(FarmingKeys.LONGEST_TREE_RUN_SECONDS, "Tree runs", FarmingPreferences.RUN_LEAST_SECONDS, FarmingPreferences.RUN_MOST_SECONDS,
-                        prefs.longestTreeRunSeconds(), "Longest run from a teleport to a tree, fruit tree, calquat, hardwood, Hespori or anima patch"),
-                slider(FarmingKeys.TELEPORT_SAVES_SECONDS, "Spend to save", 0, FarmingPreferences.SAVES_MOST_SECONDS, prefs.teleportSavesSeconds(),
+                steps(slider, FarmingKeys.LONGEST_TREE_RUN_SECONDS, "Tree runs", FarmingPreferences.RUN_LEAST_SECONDS,
+                        FarmingPreferences.RUN_MOST_SECONDS, prefs.longestTreeRunSeconds(),
+                        "Longest run from a teleport to a tree, fruit tree, calquat, hardwood, Hespori or anima patch"),
+                steps(slider, FarmingKeys.TELEPORT_SAVES_SECONDS, "Spend to save", 0, FarmingPreferences.SAVES_MOST_SECONDS, prefs.teleportSavesSeconds(),
                         "Runes, tablets and scrolls must beat other routes by more than this"));
-    }
-
-    private static FarmingSettingPick slider(String key, String label, int least, int most, int selected, String hint) {
-        List<FarmingSettingPick.Option> steps = new ArrayList<>();
-        for (int seconds = least; seconds <= most; seconds++) {
-            steps.add(new FarmingSettingPick.Option(String.valueOf(seconds), seconds + " s", null));
-        }
-        return new FarmingSettingPick(key, label, FarmingSettingPick.Shape.SLIDER, steps, String.valueOf(selected), hint);
     }
 
     /** Which run leads when herbs and hardwood are due together: herbs or hardwood. */
@@ -367,7 +390,9 @@ public final class RunSettings {
         }
         Crop crop = crops.iterator().next();
         if (sites.isEmpty() && ownSwitches().isEmpty()) {
-            return settings(FarmingRunSettings.Shape.SWITCH, List.of(), null).runSwitch(toggle(crop, CropData.forCrop(crop).getSeedItemId(), null)).build();
+            // The block's builder, redrawn as the one checkbox on the run's row, which lists no site.
+            return seeds(List.of()).shape(FarmingRunSettings.Shape.SWITCH).sites(null)
+                    .runSwitch(toggle(crop, CropData.forCrop(crop).getSeedItemId(), null)).build();
         }
         return seeds(List.of(toggle(crop, crop.getItemId(), null))).build();
     }
@@ -378,14 +403,12 @@ public final class RunSettings {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * A run's settings drawn as a block of seeds over its sites, with no extras, and no switch
+     * but its own until the caller sets them.
+     */
     private FarmingRunSettings.FarmingRunSettingsBuilder seeds(List<FarmingSettingChoice> choices) {
-        return settings(FarmingRunSettings.Shape.SEEDS, choices, sites);
-    }
-
-    /** A run's settings with no extras, and no switch but its level wait until the caller sets them. */
-    private FarmingRunSettings.FarmingRunSettingsBuilder settings(
-            FarmingRunSettings.Shape shape, List<FarmingSettingChoice> choices, List<FarmingSettingChoice> sites) {
-        return FarmingRunSettings.builder().runId(id.name()).shape(shape).choices(choices)
+        return FarmingRunSettings.builder().runId(id.name()).shape(FarmingRunSettings.Shape.SEEDS).choices(choices)
                 .sites(sites).extras(List.of()).switches(ownSwitches());
     }
 
@@ -411,7 +434,7 @@ public final class RunSettings {
     private FarmingSettingChoice toggle(Crop crop, int itemId, String tag) {
         CropData data = CropData.forCrop(crop);
         return new FarmingSettingChoice(FarmingKeys.CROPS.get(crop), crop.getDisplayName(), itemId, tag != null ? tag : data.getTag(),
-                data.getFarmingLevel(), prefs.allows(crop), false, data.getFarmingLevel() > level);
+                data.getFarmingLevel(), prefs.allows(crop), false, data.getFarmingLevel() > level + prefs.plantingBoost());
     }
 
     private static FarmingSettingChoice checkbox(String key, String label, boolean on) {
@@ -425,7 +448,6 @@ public final class RunSettings {
      * keeps its reasons.
      */
     static Set<String> quietPicks(FarmingPreferences prefs, PlayerState state, PatchSight sight) {
-        int level = farmingLevel(state);
         Set<String> quiet = new HashSet<>();
         for (Map.Entry<PatchRef, PatchPick> picked : FarmingCatalogue.picksByPatch().entrySet()) {
             String site = picked.getValue().getSite();
@@ -436,7 +458,8 @@ public final class RunSettings {
             }
             PatchPrediction seen = sight.at(picked.getKey());
             boolean standing = seen != null && seen.getCrop() == crop;
-            if (data.getFarmingLevel() > level || !standing && SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch())) {
+            if (FixedCrops.belowLevel(state, data, prefs)
+                    || !standing && SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch(), prefs)) {
                 quiet.add(site);
             }
         }
@@ -444,12 +467,12 @@ public final class RunSettings {
     }
 
     /**
-     * The player's Farming level, or no ceiling at all when the game has not reported it,
-     * so an unread level locks nothing.
+     * The player's Farming level, or one far above every crop's when the game has not
+     * reported it, so an unread level locks nothing and a boost added to it cannot overflow.
      */
     static int farmingLevel(PlayerState state) {
         if (state == null || state.getSkills() == null || !state.getSkills().containsKey(Skill.FARMING)) {
-            return Integer.MAX_VALUE;
+            return Short.MAX_VALUE;
         }
         return state.getSkillLevel(Skill.FARMING);
     }

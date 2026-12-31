@@ -48,8 +48,10 @@ public class FarmingAdvice {
     List<FarmingCarryItem> carry;
 
     /**
-     * What the first stretch, up to the first later bank, needs in the bag: the "now" half
-     * of {@link #getCarry()}. The rest comes out of the later banks, whose rows list it.
+     * What to have in the bag on setting off: the "now" half of {@link #getCarry()}. It is
+     * what the first stretch needs, up to the first later bank, and the next leg's list too
+     * where the first bank hands that over. The rest comes out of the later banks, whose
+     * rows list it.
      * Empty when no later bank splits the trip, where the whole list is needed now, and once
      * underway, where the packing list is not drawn.
      */

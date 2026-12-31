@@ -10,25 +10,29 @@ import lombok.Getter;
  * How a click leads into a house: the player's own, someone else's, or a way in whose
  * house cannot be told.
  *
- * <p>No variable names a house's owner, so a house is known to be the player's own only from
- * how they got in. The game's own wording decides it, matched loosely: case is ignored, and
- * colour tags and spacing are stripped from the target.
+ * <p>No variable names a house's owner, so outside building mode, and for anyone but a solo
+ * ironman, a house is known to be the player's own from how they got in. The game's own wording
+ * decides it, matched loosely: case is ignored, and colour tags and spacing are stripped from
+ * the target.
  *
  * <ul>
  *   <li>A house portal ({@code Portal}, any object op): "Home" and "Build mode" enter the
  *       player's own house, "Friend's house" someone else's. Any other op, "Enter" among
  *       them, opens a dialog or leaves, so its house is unknown until the dialog answers.
  *   <li>The House Advertisement board, any op: someone else's house.
- *   <li>A dialog option, clicked or chosen with a key: "a friend's house" is someone else's,
- *       "your house" the player's.
+ *   <li>A dialog option, clicked or chosen with a key, or a travel menu's row chosen with a
+ *       key: "a friend's house" is someone else's, "your house" the player's.
  *   <li>Teleport to House, the spell or the tablet: "Cast", "Break" and "Inside" go to the
  *       player's own house, "Group" to a group member's, and any other op is unknown.
  *   <li>"Tele to POH", the Construction and Max capes' house teleport, and the Construction
  *       cape's "Home" teleport: the player's own house.
+ *   <li>A fairy ring's Confirm button with the dials at DIQ, the code of the ring in the
+ *       player's own house ({@link #dialled}), and a ring's "Last-destination (DIQ)".
  * </ul>
  *
- * <p>An op renamed in a game update falls to unknown, or to no match, and an unknown entry
- * learns nothing. So a rename can stop the scan but never credit a friend's house.
+ * <p>An op renamed in a game update falls to unknown, or to no match. Outside building mode,
+ * and for anyone but a solo ironman, an unknown entry learns nothing, so a rename stops the
+ * scan and credits no friend's house.
  */
 @Getter
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
@@ -45,7 +49,7 @@ public final class HouseEntry {
     public enum Click {
         /** An op on a game object in the scene. */
         OBJECT,
-        /** A dialog option, which carries its line as the chosen widget's text. */
+        /** A dialog option, or a travel menu's row chosen with a key, carrying the chosen widget's text. */
         DIALOG,
         /** Anything else: a spell, an item in the inventory or worn, a widget. */
         OTHER
@@ -68,7 +72,7 @@ public final class HouseEntry {
     /**
      * The house a click leads into, or null when it is no way into a house at all.
      *
-     * @param widgetText the clicked widget's text, read only for a dialog option; may be null
+     * @param widgetText the clicked widget's text, read only for a dialog option or a travel menu's row; may be null
      */
     public static HouseEntry of(Click click, String option, String target, String widgetText) {
         String op = plain(option);
@@ -87,7 +91,9 @@ public final class HouseEntry {
                 if (on.equals(ADVERTISEMENT)) {
                     return new HouseEntry(Owner.GUEST, "the House Advertisement board");
                 }
-                return null;
+                // A ring's shortcut to the last code travelled to, "Last-destination (DIQ)",
+                // or "Ring-last-destination (DIQ)" on a spiritual fairy tree.
+                return op.endsWith("last-destination (diq)") ? new HouseEntry(Owner.OWN, "fairy ring DIQ") : null;
             case DIALOG: {
                 String line = plain(widgetText);
                 if (line.contains("friend's house")) {
@@ -116,6 +122,17 @@ public final class HouseEntry {
                 }
                 return null;
         }
+    }
+
+    /**
+     * The house a fairy ring's Confirm button leads into, from the three dial varbits
+     * ({@code FAIRYRING_1} to {@code _3}): the player's own for DIQ, and null for any other
+     * code. The dials do not count their letters in alphabetical order: D is 1, I is 0 and Q
+     * is 3. The travel log's "Use code" only turns the dials, so Confirm covers both ways
+     * to a code.
+     */
+    public static HouseEntry dialled(int left, int middle, int right) {
+        return left == 1 && middle == 0 && right == 3 ? new HouseEntry(Owner.OWN, "fairy ring DIQ") : null;
     }
 
     /**

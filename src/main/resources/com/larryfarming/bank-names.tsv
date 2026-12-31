@@ -1,0 +1,31 @@
+# The banks Larry names, one per row, each with its name for a player: a place to follow
+# "Bank at" ("Falador east"), or a bank chest that names itself ("Museum Camp bank chest").
+# Qualified only where a town has more than one bank.
+#
+# bank	name
+#   bank is the Bank constant.
+
+FALADOR_EAST	Falador east
+VARROCK_EAST	Varrock east
+CANIFIS	Canifis
+AL_KHARID	Al Kharid
+ARDOUGNE_SOUTH	Ardougne south
+ARDOUGNE_NORTH	Ardougne north
+HOSIDIUS	Hosidius
+FARMING_GUILD	Farming Guild bank chest
+CATHERBY	Catherby
+LUMBRIDGE_CASTLE	Lumbridge Castle
+LLETYA	Lletya
+MUSEUM_CAMP	Museum Camp bank chest
+GNOME_STRONGHOLD_SOUTH	Gnome Stronghold south
+CIVITAS_ILLA_FORTIS_WEST	Civitas illa Fortis west
+HUNTER_GUILD	Hunter Guild bank chest
+AUBURNVALE	Auburnvale
+NEMUS_RETREAT	Nemus Retreat
+GRAND_EXCHANGE	the Grand Exchange
+VARROCK_WEST	Varrock west
+EDGEVILLE	Edgeville
+DRAYNOR_VILLAGE	Draynor Village
+SEERS_VILLAGE	Seers' Village
+CASTLE_WARS	Castle Wars bank chest
+FEROX_ENCLAVE	Ferox Enclave bank chest

@@ -17,7 +17,7 @@ public class FarmingRunSettings {
 
     /** How the run's settings are drawn. */
     public enum Shape {
-        /** A run that names its crops: one tick per crop, in a grid. */
+        /** A run whose settings open as a block: a tick per crop, where it names any, over its checkboxes. */
         SEEDS,
         /** A run that one setting switches on or off: a checkbox on the row itself. */
         SWITCH
@@ -28,7 +28,7 @@ public class FarmingRunSettings {
 
     Shape shape;
 
-    /** The crops to tick, in the order drawn. Empty for {@link Shape#SWITCH}. */
+    /** The crops to tick, in the order drawn. Empty for {@link Shape#SWITCH} and for the contract, which names no crop. */
     List<FarmingSettingChoice> choices;
 
     /** The caption over a grid of several crops, "Herbs to plant"; null over one crop. */

@@ -23,8 +23,8 @@ import lombok.Getter;
 public final class Preset {
 
     /**
-     * The Farming level each run's level wait holds it for. Base levels, since Larry reads no
-     * boosts.
+     * The Farming level each run's level wait holds it for. Base levels: a garden pie's boost
+     * does not end the wait.
      */
     public static final Map<RunId, Integer> WAIT_LEVELS = Map.of(RunId.HERB, 82, RunId.CORAL, 99);
 
@@ -87,7 +87,7 @@ public final class Preset {
         herbCutoff = row.of("herbCutoff").constant(Crop.class, 1);
         goodSeedsPerRun = row.of("goodSeedsPerRun").integer(1);
         preplantHerbs = row.of("preplantHerbs").constants(Crop.class, 1);
-        magicAtFaladorWithEliteDiary = row.of("magicAtFaladorWithEliteDiary").flag(1, YES);
+        magicAtFaladorWithEliteDiary = isOn(row, "magicAtFaladorWithEliteDiary");
         runPriority = row.of("runPriority").constants(RunId.class, 1);
         if (runPriority.size() != RunId.values().length || !EnumSet.copyOf(runPriority).equals(EnumSet.allOf(RunId.class))) {
             throw row.of("runPriority").error("run priority must name every run once");
@@ -95,27 +95,30 @@ public final class Preset {
         if (!herbRanking.contains(herbCutoff)) {
             throw row.of("herbCutoff").error("herb cutoff " + herbCutoff + " is unranked");
         }
-        EnumSet<Crop> on = EnumSet.copyOf(herbsOn());
+        // The herbs ticked: the cutoff and every herb ranked above it but those kept for contracts.
+        EnumSet<Crop> on = EnumSet.copyOf(herbRanking.subList(0, herbRanking.indexOf(herbCutoff) + 1));
+        on.removeAll(herbsKeptForContracts);
         // The tree-family crops ticked: regular, fruit and hardwood trees.
         on.addAll(row.of("treesOn").constants(Crop.class, 1));
         // The crops switched on outright: the extras a run plants in passing, and whole runs.
         on.addAll(row.of("switchedOn").constants(Crop.class, 1));
         String sites = row.of("sitesOff").text(1);
         settings = new FarmingPreferences.FarmingPreferencesBuilder().enabled(on)
-                .picksFruitInPassing(row.of("picksFruitInPassing").flag(1, YES))
+                .picksFruitInPassing(isOn(row, "picksFruitInPassing"))
                 .travelOff(setOf(row.of("travelOff"), TravelMethod.class))
                 .sitesOff(sites.isEmpty() ? Set.of() : Set.of(sites.split(" ")))
                 .houseDeclared(setOf(row.of("houseDeclared"), Capability.class))
                 .favouriteHerb(row.of("favouriteHerb").optionalConstant(Crop.class, 1))
-                .plantsBestSeedsEverywhere(row.of("goodSeedsInEveryPatch").flag(1, YES))
-                .herbRunFirst(row.of("herbRunFirst").flag(1, YES))
-                .waitsForEveryPatch(row.of("waitsForEveryPatch").flag(1, YES))
-                .fruitTreesWaitForSaplings(row.of("fruitTreesWaitForSaplings").flag(1, YES))
-                .replantsGrownTrees(row.of("replantsGrownTrees").flag(1, YES))
-                .preplantsGuildHerb(row.of("preplantsGuildHerb").flag(1, YES))
+                .plantsBestSeedsEverywhere(isOn(row, "goodSeedsInEveryPatch"))
+                .herbRunFirst(isOn(row, "herbRunFirst"))
+                .waitsForEveryPatch(isOn(row, "waitsForEveryPatch"))
+                .fruitTreesWaitForSaplings(isOn(row, "fruitTreesWaitForSaplings"))
+                .replantsGrownTrees(isOn(row, "replantsGrownTrees"))
+                .replantsBushes(isOn(row, "replantsBushes"))
+                .preplantsGuildHerb(isOn(row, "preplantsGuildHerb"))
                 .levelWaits(setOf(row.of("levelWaits"), RunId.class))
                 .paysFarmers(setOf(row.of("paysFarmers"), RunId.class))
-                .compostsWithFertileSoil(row.of("compostsWithFertileSoil").flag(1, YES))
+                .compostsWithFertileSoil(isOn(row, "compostsWithFertileSoil"))
                 .makeCompostBelow(row.of("makeCompostBelow").integer(1))
                 .stopCompostAt(row.of("stopCompostAt").integer(1))
                 .longestRunSeconds(row.of("longestRunSeconds").integer(1))
@@ -172,17 +175,15 @@ public final class Preset {
     /** A switch's value in the preset table; the other is {@link Tables#EMPTY}. */
     private static final String YES = "yes";
 
+    /** Whether the row of this name switches its setting on. */
+    private static boolean isOn(Tables.Named row, String name) {
+        return row.of(name).flag(1, YES);
+    }
+
     private static <E extends Enum<E>> Set<E> setOf(Tables.Row row, Class<E> type) {
         EnumSet<E> set = EnumSet.noneOf(type);
         set.addAll(row.constants(type, 1));
         return Collections.unmodifiableSet(set);
-    }
-
-    /** The herbs ticked: the cutoff and every herb ranked above it but those kept for contracts. */
-    public Set<Crop> herbsOn() {
-        EnumSet<Crop> on = EnumSet.copyOf(herbRanking.subList(0, herbRanking.indexOf(herbCutoff) + 1));
-        on.removeAll(herbsKeptForContracts);
-        return Collections.unmodifiableSet(on);
     }
 
     /** Where this run sorts among runs due together; lower goes first, starting at 1. */

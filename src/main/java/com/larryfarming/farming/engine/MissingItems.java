@@ -24,10 +24,11 @@ final class MissingItems {
 
     /**
      * What the stop cannot be done without: the spade, the dibber, an axe for a tree to
-     * fell, the gardener's coins, and the seeds. The bucket, the seed box
-     * and the like make the stop easier but never stop it, so they raise no warning.
+     * fell, the gardener's coins, the garden pie a crop is planted on, and the seeds. The
+     * bucket, the seed box and the like make the stop easier but never stop it, so they raise
+     * no warning.
      */
-    private static final Set<Integer> NEEDED = Stream.concat(Stream.of(ItemID.SPADE, ItemID.DIBBER, ItemID.COINS),
+    private static final Set<Integer> NEEDED = Stream.concat(Stream.of(ItemID.SPADE, ItemID.DIBBER, ItemID.COINS, ItemID.GARDEN_PIE),
             CarryPlanner.formsOf(ItemID.BRONZE_AXE).stream()).collect(Collectors.toSet());
 
     /**

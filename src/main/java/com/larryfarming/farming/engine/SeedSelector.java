@@ -56,7 +56,7 @@ public final class SeedSelector {
     static Stock rotationStock(FarmingPreferences prefs, PlayerState state) {
         Stock stock = new Stock();
         for (Crop crop : herbWindow(prefs)) {
-            int held = plantableCount(state, crop);
+            int held = plantableCount(state, crop, prefs);
             // Capped at what is owned: the two counts read different containers, and a
             // carried seed is never one the player does not own. A crop with no data, or
             // no state to read, holds none.
@@ -147,8 +147,9 @@ public final class SeedSelector {
                     || prefs.preplantsGuildHerb() && Preset.DEFAULT.getPreplantHerbs().contains(crop)) {
                 continue;
             }
-            // plantableCount reads zero for a crop above the player's level, and for one with no data.
-            if (plantableCount(state, crop) > 0 && formsHeld(state, CropData.forCrop(crop), true) > 0) {
+            // plantableCount reads zero for a crop above the player's level, counting a garden
+            // pie's boost where they plant on one, and for a crop with no data.
+            if (plantableCount(state, crop, prefs) > 0 && formsHeld(state, CropData.forCrop(crop), true) > 0) {
                 unticked.add(crop);
             }
         }
@@ -173,7 +174,7 @@ public final class SeedSelector {
      */
     static SeedPlan forPreference(FarmingPreferences prefs, PatchType seedPatchType, PlayerState state, int patches, Set<Crop> withheld) {
         List<Crop> chosen = plantingLadder(prefs, seedPatchType).stream().filter(crop -> !withheld.contains(crop))
-                .flatMap(crop -> Collections.nCopies(plantableCount(state, crop), crop).stream()).limit(patches).collect(Collectors.toList());
+                .flatMap(crop -> Collections.nCopies(plantableCount(state, crop, prefs), crop).stream()).limit(patches).collect(Collectors.toList());
         return new SeedPlan(new SeedAllocation(List.of(), 0), new SeedAllocation(chosen, patches));
     }
 
@@ -232,7 +233,7 @@ public final class SeedSelector {
      * @param needed how many one patch swallows, so an allotment's three is not read as
      *               three separate plantings' worth
      */
-    public static boolean definitelyOutOfAll(List<Crop> crops, PlayerState state, int needed) {
+    public static boolean definitelyOutOfAll(List<Crop> crops, PlayerState state, int needed, FarmingPreferences prefs) {
         // Whether we have been shown where seeds live. An account keeps its seeds in one of
         // these three, so having heard from none of them means every "you have none" would be
         // guesswork.
@@ -243,7 +244,7 @@ public final class SeedSelector {
         // a running tally rather than a snapshot. It still counts, so a player who keeps seeds
         // only in the box is not told to open a vault.
         return state != null && (state.getSeedVaultLastSeen() != null || state.getBankLastSeen() != null
-                        || state.getSeedBoxLastSeen() != null) && crops.stream().noneMatch(crop -> knownToHold(crop, state, needed));
+                        || state.getSeedBoxLastSeen() != null) && crops.stream().noneMatch(crop -> knownToHold(crop, state, needed, prefs));
     }
 
     /**
@@ -254,8 +255,8 @@ public final class SeedSelector {
      *
      * @param needed how many the patch swallows, since an allotment wants three
      */
-    public static boolean definitelyOutOf(Crop crop, PlayerState state, int needed) {
-        return definitelyOutOfAll(List.of(crop), state, needed);
+    public static boolean definitelyOutOf(Crop crop, PlayerState state, int needed, FarmingPreferences prefs) {
+        return definitelyOutOfAll(List.of(crop), state, needed, prefs);
     }
 
     /**
@@ -270,7 +271,7 @@ public final class SeedSelector {
                         && state.getSkillLevel(Skill.FARMING) >= FARMING_GUILD_LEVEL) {
             return -1;
         }
-        return plantingLadder(prefs, seedPatchType).stream().mapToInt(crop -> plantableCount(state, crop)).sum();
+        return plantingLadder(prefs, seedPatchType).stream().mapToInt(crop -> plantableCount(state, crop, prefs)).sum();
     }
 
     /**
@@ -280,14 +281,14 @@ public final class SeedSelector {
      *
      * @param needed the seeds one patch takes
      */
-    static boolean knownToHold(Crop crop, PlayerState state, int needed) {
-        return plantableCount(state, crop) >= needed;
+    static boolean knownToHold(Crop crop, PlayerState state, int needed, FarmingPreferences prefs) {
+        return plantableCount(state, crop, prefs) >= needed;
     }
 
-    /** How many of this crop the player could put in the ground right now. */
-    static int plantableCount(PlayerState state, Crop crop) {
+    /** How many of this crop the player could put in the ground right now, on a garden pie if they plant on one. */
+    static int plantableCount(PlayerState state, Crop crop, FarmingPreferences prefs) {
         CropData data = CropData.forCrop(crop);
-        if (data == null || state == null || state.getSkillLevel(Skill.FARMING) < data.getFarmingLevel()) {
+        if (data == null || state == null || state.getSkillLevel(Skill.FARMING) + prefs.plantingBoost() < data.getFarmingLevel()) {
             return 0;
         }
         return formsHeld(state, data, false);

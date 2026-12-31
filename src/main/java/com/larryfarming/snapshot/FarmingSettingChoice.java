@@ -38,8 +38,9 @@ public class FarmingSettingChoice {
     boolean missing;
 
     /**
-     * True when the setting cannot apply: the player's Farming level is below
-     * {@link #level}, or for a patch, the account cannot reach it yet. Not clickable.
+     * True when the setting cannot apply: {@link #level} is above the Farming level the
+     * player can plant at, a garden pie's boost included where they plant on one, or for a
+     * patch, the account cannot reach it yet. Not clickable.
      */
     boolean locked;
 

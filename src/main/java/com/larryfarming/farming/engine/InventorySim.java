@@ -103,7 +103,9 @@ public final class InventorySim {
          * Magic secateurs, which the packing list names whenever the player owns a pair.
          * Charged even when wielded: the same safe over-count as a worn travel item.
          */
-        MAGIC_SECATEURS
+        MAGIC_SECATEURS,
+        /** One garden pie, listed once for each packed. Pies don't stack, and an eaten one leaves its dish. */
+        GARDEN_PIE
     }
 
     /**
@@ -335,6 +337,7 @@ public final class InventorySim {
      * split, so the player can shed something or plan a second trip.
      */
     @Getter
+    @AllArgsConstructor(access = AccessLevel.PACKAGE)
     public static final class Plan {
 
         private final List<Leg> legs;
@@ -345,11 +348,6 @@ public final class InventorySim {
          * caller partway round may put in its place a bank the player already stands at.
          */
         private final Bank firstBank;
-
-        Plan(List<Leg> legs, Bank firstBank) {
-            this.legs = List.copyOf(legs);
-            this.firstBank = firstBank;
-        }
     }
 
     /**
@@ -368,7 +366,7 @@ public final class InventorySim {
      * @param fetchBy the latest arrival whose bank is in time for what the bag lacks, as an
      *     index into {@code stops}. Zero, or their number, ends no leg for it
      */
-    public static Plan plan(List<Demand> stops, Set<Fixture> along, int fetchBy) {
+    public static Plan plan(List<Demand> stops, Collection<Fixture> along, int fetchBy) {
         // The seed box is charged only on a trip that plants seeds, as opposed to saplings,
         // the same condition CarryPlanner uses to list it.
         boolean seedsBoxed = along.contains(Fixture.SEED_BOX) && stops.stream().anyMatch(stop -> !stop.getSeeds().isEmpty());

@@ -5,8 +5,8 @@
 # for supplies, 100 for tools. Each id has RuneLite's ItemID or VarbitID constant in the
 # column after.
 #
-# Secateurs have no rows here: plain and magic share one slot, which ItemCounts counts from
-# its own varbits. The watering can is not tracked.
+# Plain and magic secateurs share one slot, so both ids list the same slices; a varbit of its
+# own, which ItemCounts reads, says which pair is in it. The watering can is not tracked.
 #
 # item id	ItemID name	varbit id	VarbitID name	shift
 # Ultracompost and plant cure each have a single ten-bit varbit (0-1023).
@@ -30,3 +30,7 @@
 5341	RAKE	8357	FARMING_TOOLS_EXTRARAKES	1
 5325	GARDENING_TROWEL	1440	FARMING_TOOLS_TROWEL	0
 5325	GARDENING_TROWEL	8360	FARMING_TOOLS_EXTRATROWELS	1
+5329	SECATEURS	1438	FARMING_TOOLS_SECATEURS	0
+5329	SECATEURS	8359	FARMING_TOOLS_EXTRASECATEURS	1
+7409	FAIRY_ENCHANTED_SECATEURS	1438	FARMING_TOOLS_SECATEURS	0
+7409	FAIRY_ENCHANTED_SECATEURS	8359	FARMING_TOOLS_EXTRASECATEURS	1

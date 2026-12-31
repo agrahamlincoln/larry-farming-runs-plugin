@@ -168,8 +168,9 @@ public final class FarmingCatalogue {
      * (4 × 20 minutes). Growth times are the wiki's: whiteberries and poison ivy 8 × 20 (Bush
      * patch, Seeds); cactus 7 × 80 and potato cactus 7 × 10 (Special patches, Cactus
      * patches). A bush or cactus is replanted each visit, so its growth time, not its
-     * regrowth, sets the pacing. The picked allotments and flower patches need no figure:
-     * every crop of theirs grows within a herb run.
+     * regrowth, sets the pacing; a kept plant is visited when its produce has restocked. The
+     * picked allotments and flower patches need no figure: every crop of theirs grows within
+     * a herb run.
      *
      * <p>A bush or cactus crop missing here is offered nowhere. A figure is read only where the
      * crop stands in for the default crop: a stop's own default crop takes the stop's figure

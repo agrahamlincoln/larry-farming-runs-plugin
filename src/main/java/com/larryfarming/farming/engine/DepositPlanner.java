@@ -77,12 +77,12 @@ public final class DepositPlanner {
             lowest = counts;
         } else {
             lowest = new HashMap<>();
-            for (Map.Entry<Integer, Integer> low : before.lowest.entrySet()) {
-                int now = counts.getOrDefault(low.getKey(), 0);
+            before.lowest.forEach((itemId, low) -> {
+                int now = counts.getOrDefault(itemId, 0);
                 if (now > 0) {
-                    lowest.put(low.getKey(), Math.min(now, low.getValue()));
+                    lowest.put(itemId, Math.min(now, low));
                 }
-            }
+            });
             // Still packing: a thing fetched for a stop the list has since dropped stays the
             // trip's while the bag holds it, so the first bank underway takes it back.
             before.packed.stream().filter(counts::containsKey).forEach(packed::add);
@@ -91,12 +91,11 @@ public final class DepositPlanner {
         Set<Integer> asked = Stream.concat(Stream.ofNullable(built.getCarry()),
                         Stream.ofNullable(built.getStops()).flatMap(List::stream).map(FarmingStopAdvice::getWithdraw))
                 .flatMap(List::stream).flatMap(line -> CarryPlanner.formsOf(line.getItemId()).stream()).collect(Collectors.toSet());
-        for (Map.Entry<Integer, Integer> held : counts.entrySet()) {
-            int itemId = held.getKey();
-            if (itemId != ItemID.COINS && asked.contains(itemId) && held.getValue() > lowest.getOrDefault(itemId, 0)) {
+        counts.forEach((itemId, held) -> {
+            if (itemId != ItemID.COINS && asked.contains(itemId) && held > lowest.getOrDefault(itemId, 0)) {
                 packed.add(itemId);
             }
-        }
+        });
         return new TripRecord(Set.copyOf(packed), Map.copyOf(lowest), built.isUnderway());
     }
 
@@ -169,16 +168,17 @@ public final class DepositPlanner {
         return deposits;
     }
 
-    /** Items that take a slot each however many: compost buckets and plant cure. */
+    /** Items that take a slot each however many: compost buckets, plant cure and garden pies. */
     private static final Set<Integer> ONE_SLOT_EACH = Set.of(ItemID.BUCKET_COMPOST,
-            ItemID.BUCKET_SUPERCOMPOST, ItemID.BUCKET_ULTRACOMPOST, ItemID.PLANT_CURE);
+            ItemID.BUCKET_SUPERCOMPOST, ItemID.BUCKET_ULTRACOMPOST, ItemID.PLANT_CURE, ItemID.GARDEN_PIE);
 
     /**
      * The inventory slots a bank's withdrawals take. A seed going into a carried box takes
-     * none, nor do runes in an owned pouch or a seed-box check; a compost bucket, a sapling
-     * or a tree seed to be potted takes one each; anything else stacks into one.
+     * none, nor do runes in an owned pouch or a seed-box check; a compost bucket, a garden pie, a
+     * sapling or a tree seed to be potted takes one each; anything else stacks into one.
      */
-    static int slotsFor(List<FarmingCarryItem> withdrawals, PlayerState state, boolean ownsRunePouch) {
+    static int slotsFor(List<FarmingCarryItem> withdrawals, PlayerState state) {
+        boolean ownsRunePouch = ItemCounts.ownsAny(state, RunePouch.POUCH_ITEM_IDS);
         int slots = 0;
         for (FarmingCarryItem line : withdrawals) {
             boolean boxes = CropData.boxesAsAseed(line.getItemId());
@@ -200,8 +200,7 @@ public final class DepositPlanner {
      * player may skip.
      */
     static boolean bagWouldFill(PlayerState state, List<FarmingCarryItem> withdrawals) {
-        return InventorySim.SLOTS - held(state).size() < slotsFor(withdrawals, state, ItemCounts.ownsAny(state, RunePouch.POUCH_ITEM_IDS))
-                + InventorySim.HARVEST_HEADROOM;
+        return InventorySim.SLOTS - held(state).size() < slotsFor(withdrawals, state) + InventorySim.HARVEST_HEADROOM;
     }
 
     /** How many of each item these stacks hold, by item id, in their own order. */

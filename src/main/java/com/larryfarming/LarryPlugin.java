@@ -27,6 +27,7 @@ import java.util.function.IntConsumer;
 import java.util.function.IntUnaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
@@ -78,7 +79,9 @@ public class LarryPlugin extends Plugin
 	 * Varbits stored in the player state, because the planner reads them. Every other varbit
 	 * change only asks for a re-plan.
 	 */
-	private static final Set<Integer> WATCHED_VARBITS = watchedVarbits();
+	private static final Set<Integer> WATCHED_VARBITS = Stream.of(ItemCounts.LEPRECHAUN_STORAGE_VARBIT_IDS.stream(),
+		BottomlessBucket.STORED_VARBITS.stream(), Arrays.stream(CapabilitySources.LOGIN_SCAN_VARBIT_IDS).boxed())
+		.flatMap(ids -> ids).collect(Collectors.toUnmodifiableSet());
 
 	/** The varps holding a teleport cooldown's last use. */
 	private static final Set<Integer> COOLDOWN_VARPS = CapabilitySources.cooldownVarps();
@@ -181,7 +184,8 @@ public class LarryPlugin extends Plugin
 
 	/**
 	 * Reads what is built in the player's own house while it loads: whose house it is from
-	 * the click that led in, the furniture from the load's object spawns.
+	 * the click that led in, building mode or a solo ironman's account, the furniture from
+	 * the load's object spawns.
 	 */
 	private final HouseWatch houseWatch = new HouseWatch();
 
@@ -735,17 +739,6 @@ public class LarryPlugin extends Plugin
 		}
 	}
 
-	private static Set<Integer> watchedVarbits()
-	{
-		Set<Integer> ids = new HashSet<>(ItemCounts.LEPRECHAUN_STORAGE_VARBIT_IDS);
-		ids.addAll(BottomlessBucket.STORED_VARBITS);
-		for (int id : CapabilitySources.LOGIN_SCAN_VARBIT_IDS)
-		{
-			ids.add(id);
-		}
-		return Set.copyOf(ids);
-	}
-
 	// ---------------------------------------------------------------
 	// Skills
 	// ---------------------------------------------------------------
@@ -1225,7 +1218,6 @@ public class LarryPlugin extends Plugin
 		{
 			return;
 		}
-		// The building-mode varbit is logged only. Nothing here decides on it.
 		log.debug("House scan committed: own house by {}, building mode varbit {}, found {}",
 			scan.getSignal(), client.getVarbitValue(VarbitID.POH_BUILDING_MODE), scan.getFound());
 		farmingPlanner.houseScanned(scan.getFound(), Instant.now().getEpochSecond());
@@ -1553,7 +1545,7 @@ public class LarryPlugin extends Plugin
 		else if (group == InterfaceID.POH_LOADING && engine != null && loginReady)
 		{
 			String decided = houseWatch.houseLoading(HouseWatch.isSoloIronman(client.getVarbitValue(VarbitID.IRONMAN)),
-				client.getTickCount());
+				client.getVarbitValue(VarbitID.POH_BUILDING_MODE) == 1, client.getTickCount());
 			log.debug("Loading a house: {}", decided);
 		}
 		else if (group == InterfaceID.TELENEXUS_TELEPORT || group == InterfaceID.TELENEXUS)
@@ -1632,12 +1624,8 @@ public class LarryPlugin extends Plugin
 	/** Stacks of one item, notes and all, summed under its un-noted id, the one the bank holds. */
 	private static Map<Integer, ItemStack> byItem(List<ItemStack> stacks)
 	{
-		Map<Integer, ItemStack> byId = new HashMap<>();
-		for (ItemStack stack : stacks)
-		{
-			byId.merge(stack.getUnnotedId(), stack, (a, b) -> a.withQuantity(a.getQuantity() + b.getQuantity()));
-		}
-		return byId;
+		return stacks.stream().collect(Collectors.toMap(ItemStack::getUnnotedId, stack -> stack,
+			(a, b) -> a.withQuantity(a.getQuantity() + b.getQuantity())));
 	}
 
 	// ---------------------------------------------------------------
@@ -1655,8 +1643,11 @@ public class LarryPlugin extends Plugin
 		// Whose house a click leads into. The "Loading house" interface spends it. The clicked
 		// dialog option's line goes with it, or null when the click was no dialog option.
 		Widget dialog = event.getMenuAction() == MenuAction.WIDGET_CONTINUE ? event.getWidget() : null;
-		houseWatch.entryClicked(HouseEntry.of(clickKind(event.getMenuAction()),
-			event.getMenuOption(), event.getMenuTarget(), dialog != null ? dialog.getText() : null), client.getTickCount());
+		houseWatch.entryClicked(event.getParam1() == InterfaceID.Fairyrings.CONFIRM
+			? HouseEntry.dialled(client.getVarbitValue(VarbitID.FAIRYRING_1), client.getVarbitValue(VarbitID.FAIRYRING_2),
+				client.getVarbitValue(VarbitID.FAIRYRING_3))
+			: HouseEntry.of(clickKind(event.getMenuAction()),
+				event.getMenuOption(), event.getMenuTarget(), dialog != null ? dialog.getText() : null), client.getTickCount());
 
 		// Only armed here. The tick handler confirms whether the teleport happened.
 		if (ArdougneFarmTeleportWatch.isFarmTeleportOption(event.getMenuOption())
@@ -1671,9 +1662,10 @@ public class LarryPlugin extends Plugin
 	}
 
 	/**
-	 * A dialog option chosen with a key. The game runs this script for it and sends no menu
-	 * click, so the house portal's "Go to your house" is read here, before the script
-	 * overwrites the option's text.
+	 * A dialog option or a travel menu's row chosen with a key. The game runs this script for
+	 * it and sends no menu click, so the house portal's "Go to your house" and the spirit
+	 * tree's "Your house" are read here, before the script overwrites the line's text. Any
+	 * component's line is read, as any clicked line is.
 	 */
 	@Subscribe
 	public void onScriptPreFired(ScriptPreFired event)
@@ -1685,7 +1677,7 @@ public class LarryPlugin extends Plugin
 		// The script's six integer arguments top the stack: the component, then its child.
 		int[] stack = client.getIntStack();
 		int at = client.getIntStackSize() - 6;
-		if (at < 0 || stack[at] != InterfaceID.Chatmenu.OPTIONS || stack[at + 1] < 0)
+		if (at < 0 || stack[at + 1] < 0)
 		{
 			return;
 		}

@@ -68,6 +68,12 @@ public final class CarryPlanner {
 
     /** The log basket and the forestry basket, each in its closed and open form. */
     private static final int[] LOG_BASKETS = TOOLS.of("logBaskets").integers(1);
+    /** The silklined herb sack, then the herb sack, each closed and open; the line draws the first one owned. */
+    private static final int[] HERB_SACKS = TOOLS.of("herbSacks").integers(1);
+    /** The silklined herb sack alone, which holds 100 of each grimy herb to the plain sack's 30. */
+    private static final int[] SILKLINED_HERB_SACKS = TOOLS.of("silklinedHerbSacks").integers(1);
+    /** The garden pie, whole first, then half. */
+    static final List<Integer> GARDEN_PIES = Ints.asList(TOOLS.of("gardenPies").integers(1));
 
     /**
      * The bag for a trip, which may be one run or several walked as one circuit.
@@ -129,6 +135,15 @@ public final class CarryPlanner {
                 carry.add(basket);
             }
         }
+        // The herb sack is optional too, listed for an owner on a trip that picks a herb, or
+        // visits a herb patch not yet seen. The contract's errand names its herb patch only
+        // as a place to be. A plain sack is listed only for a player who asks for it.
+        int sack = bestOwned(state, inputs.getPreferences().packsPlainHerbSack() ? HERB_SACKS : SILKLINED_HERB_SACKS, 0);
+        if (sack != 0 && plans.stream().filter(StopPlan::isVisit).map(StopPlan::getStop)
+                .anyMatch(stop -> !stop.isErrand() && stop.patchType() == PatchType.HERB && stop.getPatches().stream().map(inputs::patchAt)
+                        .anyMatch(seen -> seen == null || PatchWork.at(seen, stop, inputs) == PatchWork.Act.HARVEST))) {
+            carry.add(tool(sack, "Herb sack", state, HERB_SACKS));
+        }
         addFairyRingGear(carry, plans, state, resolver);
         // Magic secateurs, when the player owns a pair. They raise yield from the inventory as
         // well as the hand, so they are something to pack like any tool, worn or not.
@@ -167,11 +182,9 @@ public final class CarryPlanner {
         Map<Crop, Integer> planting = SeedPlan.goingInTheGround(plans, cropFor);
         addSeedBox(carry, planting, state);
         // One line per crop, with how many patches take it, across every run on the trip. The
-        // tally is the same one the panel's seed line prints.
+        // tally is the same one the panel's seed line prints. The crops that wait on Jane's
+        // next contract are collected in the walk below: only a visited stop names one.
         Set<Crop> unlessJaneAsks = new HashSet<>();
-        for (int index = 0; index < plans.size(); index++) {
-            unlessJaneAsks.add(CropAssigner.unlessJaneAsks(plans.get(index), cropFor.get(index), state, inputs));
-        }
         // Seeds for the stops that plant one particular thing: snape grass, a white lily, a
         // potato cactus, or the crop the player ticked in its place. These stops bypass the
         // seed allocation, so their seeds are packed here.
@@ -181,9 +194,19 @@ public final class CarryPlanner {
         // dealt a seed, which the stock bounds across the trip, so one crop picked at many
         // patches packs what is owned and a later stretch asks for no more.
         Map<CropData, Integer> needed = new LinkedHashMap<>();
+        // The bites of garden pie the trip plants on. The boost fades by the minute, so each
+        // patch takes its own.
+        int bites = 0;
         for (int index = 0; index < plans.size(); index++) {
-            if (plans.get(index).isVisit() && plans.get(index).getStop().isFixedCrop()) {
-                for (Crop crop : cropFor.get(index)) {
+            if (!plans.get(index).isVisit()) {
+                continue;
+            }
+            unlessJaneAsks.add(CropAssigner.unlessJaneAsks(plans.get(index), cropFor.get(index), state, inputs));
+            for (Crop crop : cropFor.get(index)) {
+                if (FixedCrops.needsPie(crop, state, inputs.getPreferences())) {
+                    bites++;
+                }
+                if (plans.get(index).getStop().isFixedCrop()) {
                     CropData data = CropData.forCrop(crop);
                     needed.merge(data, data.getSeedsPerPatch(), Integer::sum);
                 }
@@ -196,6 +219,14 @@ public final class CarryPlanner {
         if (RunScheduler.plantsTheContract(inputs) && contracted.getPatchType() != PatchType.HERB
                 && plans.stream().anyMatch(plan -> plan.isVisit() && plan.getStop().isErrand())) {
             needed.merge(contracted, contracted.getSeedsPerPatch(), Integer::sum);
+            if (FixedCrops.needsPie(contracted.getCrop(), state, inputs.getPreferences())) {
+                bites++;
+            }
+        }
+        if (bites > 0) {
+            // A half pie fills a place on the line with one bite, so each one owned adds half a pie.
+            int halves = Math.min(bites, ItemCounts.countOwned(state, ItemID.HALF_GARDEN_PIE));
+            carry.add(usedUp(ItemID.GARDEN_PIE, "Garden pie", (bites + halves + 1) / 2, state, Ints.toArray(GARDEN_PIES)));
         }
         // One line per crop: a crop the rotation also plants takes these seeds onto its line.
         // The note explains the guild's one seed, so a line counting other patches' goes without.
@@ -285,15 +316,17 @@ public final class CarryPlanner {
 
     /**
      * Every item id that counts for the same packing-list line as this one: each axe, basket,
-     * staff and bucket form, each dose of compost potion, an empty bucket and its note, every
-     * charge tier of a travel item, a crop's seed, seedlings and sapling, and a farmer's fee and
-     * its note. A line names one id; the bag may hold any of these.
+     * herb sack, garden pie, staff and bucket form, each dose of compost potion, an empty
+     * bucket and its note, every charge tier of a travel item, a crop's seed, seedlings and
+     * sapling, and a farmer's fee and its note. A line names one id; the bag may hold any of
+     * these.
      */
     static Set<Integer> formsOf(int itemId) {
         if (BottomlessBucket.ITEM_IDS.contains(itemId)) {
             return BottomlessBucket.ITEM_IDS;
         }
-        for (int[] family : new int[][]{AXES, LOG_BASKETS, STAFF_IDS, CompostBins.POTIONS, CompostBins.EMPTY_BUCKETS}) {
+        for (int[] family : new int[][]{AXES, LOG_BASKETS, HERB_SACKS, Ints.toArray(GARDEN_PIES), STAFF_IDS, CompostBins.POTIONS,
+                CompostBins.EMPTY_BUCKETS}) {
             if (Ints.contains(family, itemId)) {
                 return new HashSet<>(Ints.asList(family));
             }
@@ -967,7 +1000,8 @@ public final class CarryPlanner {
     }
 
     /**
-     * A line of tablets, scrolls or basalts, one for each arrival that breaks one. A player who
+     * A line of things the trip uses up: tablets, scrolls or basalts, one for each arrival that
+     * breaks one, or garden pies. A player who
      * owns some but too few is asked for all they have, which the first stops need; asking for
      * more would read as missing and leave those in the bank. A note says how many the trip uses.
      */

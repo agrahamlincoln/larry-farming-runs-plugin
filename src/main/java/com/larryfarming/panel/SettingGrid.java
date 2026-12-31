@@ -5,6 +5,7 @@ import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import javax.swing.*;
 
@@ -56,7 +57,11 @@ final class SettingGrid
 		ImageIcon greySprite = grey ? icon(choice, icons, false) : null;
 		SettingSquare square = new SettingSquare(sprite, greySprite, choice.getTag(),
 			choice.getLevel(), choice.isLocked(), choice.isOn(), choice.isMissing());
-		square.setToolTipText(tooltip(choice));
+		// A locked square names the level it needs, and a missing one says why, or that none has been seen.
+		String label = choice.getLabel();
+		square.setToolTipText(choice.isLocked() ? label + " needs " + choice.getLevel() + " Farming"
+			: !choice.isMissing() ? label
+			: label + ". " + Objects.requireNonNullElse(choice.getMissingNote(), "None seen yet"));
 		return square;
 	}
 
@@ -72,20 +77,6 @@ final class SettingGrid
 			return icons.getSpriteIcon(choice.getSpriteId(), SPRITE_SIZE, held);
 		}
 		return choice.getItemId() > 0 ? icons.getInventoryIcon(choice.getItemId(), held) : null;
-	}
-
-	private static String tooltip(FarmingSettingChoice choice)
-	{
-		if (choice.isLocked())
-		{
-			return choice.getLabel() + " needs " + choice.getLevel() + " Farming";
-		}
-		if (!choice.isMissing())
-		{
-			return choice.getLabel();
-		}
-		String note = choice.getMissingNote();
-		return choice.getLabel() + ". " + (note != null ? note : "None seen yet");
 	}
 
 	/**

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import javax.swing.*;
+import lombok.RequiredArgsConstructor;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.util.ColorUtil;
@@ -18,6 +19,7 @@ import net.runelite.client.util.ColorUtil;
  * <p>Clicking a row opens or shuts its settings. A run one setting switches carries that
  * checkbox on its row instead, and a click anywhere on its row flips the box.
  */
+@RequiredArgsConstructor
 class RunsListView extends JPanel
 {
 	/** A run switched off: the light text faded, as an unticked square fades its sprite. */
@@ -28,7 +30,8 @@ class RunsListView extends JPanel
 	static final String STATUS_DUE = "DUE";
 	private static final String STATUS_LOCKED = "LOCKED";
 
-	private final JPanel container;
+	private final JPanel container = PanelColors.container(new JPanel());
+	/** Receives each setting changed here as its config key and new value. */
 	private final BiConsumer<String, String> send;
 
 	/**
@@ -57,19 +60,12 @@ class RunsListView extends JPanel
 	/** The compost stock beside the thresholds, by run id; updated in place as {@link #pausedLines} are. */
 	private final Map<String, JLabel> stockedCounts = new HashMap<>();
 
+	/** Runs when the player clicks "Stop now" beside the compost stock. */
 	private final Runnable stopCompost;
 
-	/**
-	 * @param send receives each setting changed here as its config key and new value
-	 * @param stopCompost runs when the player clicks "Stop now" beside the compost stock
-	 */
-	RunsListView(JLabel heading, JPanel container, BiConsumer<String, String> send, Runnable stopCompost)
 	{
-		this.container = container;
-		this.send = send;
-		this.stopCompost = stopCompost;
 		PanelText.stack(this);
-		add(heading);
+		add(FarmingPanel.sectionHeading("Runs"));
 		add(container);
 	}
 
@@ -397,7 +393,12 @@ class RunsListView extends JPanel
 		{
 			block.add(SiteList.caption(settings.getChoicesCaption(), 0));
 		}
-		block.add(SettingGrid.toggles(PanelText.listOf(settings.getChoices()), icons, send));
+		// The contract names no crop, and an empty grid still takes a row's height.
+		List<FarmingSettingChoice> choices = PanelText.listOf(settings.getChoices());
+		if (!choices.isEmpty())
+		{
+			block.add(SettingGrid.toggles(choices, icons, send));
+		}
 
 		List<FarmingSettingChoice> sites = PanelText.listOf(settings.getSites());
 		if (!sites.isEmpty())

@@ -102,7 +102,7 @@ final class StopSkipRules {
                 // follow, and the runs list counts it ready. A dead anima plant is not such
                 // work: it is cleared only to plant the next. A preset pick says nothing of its
                 // seed, so its growing crop keeps the growth skip.
-                StopPlan shortfall = skipIfNoSeed(stop, crop, state);
+                StopPlan shortfall = skipIfNoSeed(stop, crop, state, inputs.getPreferences());
                 PatchPick pick = FarmingCatalogue.pickOf(stop);
                 boolean quietOnSeed = skip != null && shortfall != null && shortfall.getSkipReason() == FarmingSkipReason.NO_SEED
                         && pick != null && !inputs.getPreferences().picksChosen().contains(pick.getSite());
@@ -316,18 +316,18 @@ final class StopSkipRules {
      * @param crop what {@link FixedCrops#cropFor} would plant here: the best growable
      *     ticked crop, or the lowest ticked one when none is growable
      */
-    static StopPlan skipIfNoSeed(RunStop stop, Crop crop, PlayerState state) {
+    static StopPlan skipIfNoSeed(RunStop stop, Crop crop, PlayerState state, FarmingPreferences prefs) {
         CropData data = crop == null ? null : CropData.forCrop(crop);
         if (data == null) {
             return null;
         }
         // Checked first: below the level, "no seed" is false and would send the player to
         // buy seeds they hold, and holding the seed would not make it plantable.
-        if (FixedCrops.belowLevel(state, data)) {
+        if (FixedCrops.belowLevel(state, data, prefs)) {
             return StopPlan.skip(stop, inSentence(crop) + " needs " + data.getFarmingLevel() + " Farming",
                     FarmingSkipReason.NEEDS_LEVEL, 0L);
         }
-        if (!SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch())) {
+        if (!SeedSelector.definitelyOutOf(crop, state, data.getSeedsPerPatch(), prefs)) {
             return null;
         }
         // A tree names both forms: potting a held seed is a bank trip, buying a sapling a

@@ -31,7 +31,7 @@ final class DiaryPlantings {
      */
     static Crop claimedBy(PatchRef patch, PlayerState state, FarmingPreferences prefs) {
         for (Claim claim : inForce(state, prefs)) {
-            if (claim.getPatch().equals(patch) && SeedSelector.knownToHold(claim.getCrop(), state, 1)) {
+            if (claim.getPatch().equals(patch) && SeedSelector.knownToHold(claim.getCrop(), state, 1, prefs)) {
                 return claim.getCrop();
             }
         }

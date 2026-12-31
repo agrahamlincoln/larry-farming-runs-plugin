@@ -227,14 +227,13 @@ public class FarmingPlanner implements EngineListener {
      * a re-plan. A new compost threshold keeps the thermostat's last decision while the
      * stock is inside the new pair, and decides at once, even mid-trip, outside it.
      */
-    public void setPreferences(FarmingPreferences preferences) {
-        FarmingPreferences wanted = preferences != null ? preferences : FarmingPreferences.defaults();
-        if (wanted.equals(this.preferences)) {
+    public void setPreferences(FarmingPreferences wanted) {
+        if (wanted.equals(preferences)) {
             return;
         }
-        thresholdMoved |= wanted.makeCompostBelow() != this.preferences.makeCompostBelow()
-                || wanted.stopCompostAt() != this.preferences.stopCompostAt();
-        this.preferences = wanted;
+        thresholdMoved |= wanted.makeCompostBelow() != preferences.makeCompostBelow()
+                || wanted.stopCompostAt() != preferences.stopCompostAt();
+        preferences = wanted;
         dirty = true;
     }
 

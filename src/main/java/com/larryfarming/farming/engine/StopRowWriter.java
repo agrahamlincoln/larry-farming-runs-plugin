@@ -111,7 +111,14 @@ final class StopRowWriter {
         Crop unlessJaneAsks = group.stream().map(index -> CropAssigner.unlessJaneAsks(plans.get(index), cropFor.get(index), state, inputs))
                 .filter(Objects::nonNull).findFirst().orElse(null);
         plants.removeIf(plant -> unlessJaneAsks != null && plant.getProduceItemId() == unlessJaneAsks.getItemId());
+        // A crop planted on a garden pie takes its bite straight before its planting line, as the
+        // boost fades by the minute, so no act line says its replanting.
+        Set<Integer> onAPie = patchesPerCrop.keySet().stream().filter(crop -> FixedCrops.needsPie(crop, state, inputs.getPreferences()))
+                .map(Crop::getItemId).collect(Collectors.toSet());
+        List<FarmingPlantAdvice> boosted = plants.stream().filter(plant -> onAPie.contains(plant.getProduceItemId())).collect(Collectors.toList());
+        plants.removeAll(boosted);
         List<String> actions = actionAt(waiting, plants, felling.values(), diggingUp.values());
+        plants.addAll(plants.size() - unsaid(plants).size(), boosted);
         // The bin first: emptying it stocks the bucket for the patches here, and a full bin
         // closed at once starts rotting sooner.
         actions.addAll(0, bin.getLines());
@@ -166,9 +173,16 @@ final class StopRowWriter {
         if (errand && RunScheduler.finishesTheContract(inputs)) {
             actions.add(borrows ? 1 : actions.size(), capitalise(RunScheduler.HAND_IN));
         }
+        if (borrows && RunScheduler.plantsTheContract(inputs) && FixedCrops.needsPie(contracted, state, inputs.getPreferences())) {
+            actions.add(0, EAT_A_PIE);
+        }
         if (unlessJaneAsks != null) {
             actions.add("Plant " + inSentence(unlessJaneAsks) + ", unless Jane asks for another herb");
             plants.add(plants.size() - unsaid(plants).size(), new FarmingPlantAdvice(displayNameOf(unlessJaneAsks), unlessJaneAsks.getItemId(), 1, true));
+        }
+        // After the guild herb's line, which plants at once, unless that herb is the one on the pie.
+        if (!onAPie.isEmpty()) {
+            actions.add(actions.size() - (unlessJaneAsks != null && onAPie.contains(unlessJaneAsks.getItemId()) ? 1 : 0), EAT_A_PIE);
         }
         // Where Shortest Path leads: the stand tiles of the patches worked here. The contract's
         // errand is told at the herb patch's stop, so that patch counts only with work of its
@@ -193,7 +207,7 @@ final class StopRowWriter {
             if (visiting && plan.isVisit() && pick != null && cropFor.get(index).isEmpty()
                     && inputs.getPreferences().picksChosen().contains(pick.getSite())) {
                 StopPlan unplanted = StopSkipRules.skipIfNoSeed(plan.getStop(),
-                        FixedCrops.cropFor(plan.getStop(), inputs.getPreferences(), state), state);
+                        FixedCrops.cropFor(plan.getStop(), inputs.getPreferences(), state), state, inputs.getPreferences());
                 plan = unplanted != null ? unplanted : StopPlan.skip(plan.getStop(), "", FarmingSkipReason.NO_SEED, 0L);
             } else if (plan.isVisit() || plan == lead || pick != null && plan.getSkipReason() == FarmingSkipReason.NO_SEED
                     && plan.getBecause().isEmpty() && !inputs.getPreferences().picksChosen().contains(pick.getSite())) {
@@ -424,6 +438,9 @@ final class StopRowWriter {
         }
         return out;
     }
+
+    /** Said before planting a crop above the player's Farming level. */
+    private static final String EAT_A_PIE = "Eat a garden pie";
 
     /** Said before a belladonna harvest: bare hands cannot pick nightshade. */
     static final String GLOVES_FOR_NIGHTSHADE = "Wear gloves to pick the nightshade";

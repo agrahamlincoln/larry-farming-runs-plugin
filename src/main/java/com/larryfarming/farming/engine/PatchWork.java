@@ -130,11 +130,12 @@ final class PatchWork {
      * Whether this patch holds a grown bush or cactus to dig up this visit, so a fresh one
      * goes in after the picking.
      *
-     * <p>Replanted every visit, its own crop included. A fresh plant pays its health check
-     * again, which is most of a bush's or cactus's experience; picking a kept one pays only
-     * the harvest. A whiteberry bush checks for 437.5 and picks for 29 a berry, and it grows
-     * in 160 minutes, as long as the two herb runs between visits. A potato cactus checks
-     * for 230 and grows in 70.
+     * <p>With replanting on, it is replanted every visit, its own crop included. With it off,
+     * any crop the patch offers is kept, and only one it does not offer comes out. A
+     * fresh plant pays its health check again, which is most of a bush's or cactus's
+     * experience; picking a kept one pays only the harvest. A whiteberry bush checks for
+     * 437.5 and picks for 29 a berry, and it grows in 160 minutes, as long as the two herb
+     * runs between visits. A potato cactus checks for 230 and grows in 70.
      *
      * <p>Grown means growing done, checked or not: a bush still filling out keeps its patch
      * until then, and a diseased one wants curing, not digging up.
@@ -144,7 +145,8 @@ final class PatchWork {
      */
     static boolean comesOut(PatchPrediction seen, RunStop stop, FarmingPreferences prefs, PlayerState player) {
         if (seen == null || seen.getCrop() == null || seen.isIdle() || !growsAbushOrCactus(stop)
-                || !stop.isFixedCrop() || !stop.isPlanting()) {
+                || !stop.isFixedCrop() || !stop.isPlanting()
+                || !prefs.replantsBushes() && FixedCrops.grows(stop, seen.getCrop())) {
             return false;
         }
         CropState state = seen.getState();
@@ -153,7 +155,8 @@ final class PatchWork {
         }
         Crop next = FixedCrops.cropFor(stop, prefs, player);
         CropData data = next == null ? null : CropData.forCrop(next);
-        return data != null && !FixedCrops.belowLevel(player, data) && !SeedSelector.definitelyOutOf(next, player, data.getSeedsPerPatch());
+        return data != null && !FixedCrops.belowLevel(player, data, prefs)
+                && !SeedSelector.definitelyOutOf(next, player, data.getSeedsPerPatch(), prefs);
     }
 
     /**

@@ -46,18 +46,10 @@ public final class FarmingPreferences {
     public static final List<Crop> HERB_CHOICES = Preset.DEFAULT.getHerbRanking();
 
     /**
-     * Every crop of each tree family, best first, which for trees is level order: each is
-     * every crop its patch takes, so no tree is missing a tick.
+     * The tree families ticked crop by crop. Each one's choices are every crop its patch takes,
+     * best first, which for trees is level order, so no tree is missing a tick.
      */
-    public static final Map<PatchType, List<Crop>> TREE_CHOICES = treeChoices();
-
-    private static Map<PatchType, List<Crop>> treeChoices() {
-        Map<PatchType, List<Crop>> families = new EnumMap<>(PatchType.class);
-        for (PatchType family : EnumSet.of(PatchType.TREE, PatchType.FRUIT_TREE, PatchType.HARDWOOD_TREE)) {
-            families.put(family, CropData.plantableIn(family));
-        }
-        return Collections.unmodifiableMap(families);
-    }
+    private static final Set<PatchType> TREE_FAMILIES = EnumSet.of(PatchType.TREE, PatchType.FRUIT_TREE, PatchType.HARDWOOD_TREE);
 
     private final Set<Crop> enabled;
 
@@ -118,6 +110,16 @@ public final class FarmingPreferences {
     /** Whether a grown fruit tree is felled for a sapling no worse than itself. */
     private final boolean replantsGrownTrees;
 
+    /** Whether a grown bush or cactus is dug up for a fresh one. Off, it is picked and kept. */
+    private final boolean replantsBushes;
+
+    /**
+     * Whether a herb sack that is not silklined is packed, and one is a goal for a player with
+     * no sack. It holds 30 of each grimy herb, fewer than a run can pick; a silklined sack
+     * holds 100 and is packed either way.
+     */
+    private final boolean packsPlainHerbSack;
+
     /** Whether a tree that would make way for its own kind makes way for a worse sapling too. */
     private final boolean plantsLowerTrees;
 
@@ -136,6 +138,23 @@ public final class FarmingPreferences {
      * {@link Preset#getPreplantHerbs} the player holds more seeds of. Always one of those.
      */
     private final Crop preplantHerb;
+
+    /**
+     * Whether a contract takes its Farming Guild patch from another crop still alive in it.
+     * Off, the contract waits for that crop to finish.
+     */
+    private final boolean clearsForContracts;
+
+    /** Whether crops up to a garden pie's boost above the player's Farming level are planted. */
+    private final boolean boostsWithGardenPie;
+
+    /**
+     * The levels a garden pie adds to what this account can plant: zero with
+     * {@link #boostsWithGardenPie} off, or with no pie owned or packed this trip. A fact
+     * about the account, not a setting, so it is never saved. Zero until the engine reads the account.
+     */
+    @With
+    private final int plantingBoost;
 
     /** The runs that wait for their {@link Preset#WAIT_LEVELS} Farming level. */
     private final Set<RunId> levelWaits;
@@ -384,7 +403,7 @@ public final class FarmingPreferences {
         if (type == PatchType.HERB) {
             return HERB_CHOICES;
         }
-        return TREE_CHOICES.getOrDefault(type, List.of());
+        return TREE_FAMILIES.contains(type) ? CropData.plantableIn(type) : List.of();
     }
 
     /**

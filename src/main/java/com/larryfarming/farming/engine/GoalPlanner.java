@@ -20,8 +20,8 @@ import net.runelite.client.util.QuantityFormatter;
 /**
  * What the player could work toward between runs: quests, diary tiers, skill levels, house
  * builds and gear, read from {@code goals.tsv}. Goals that open a patch come first, closest
- * first. After them, by the same order, come the goals that only shorten a walk and those
- * whose reward is off the runs, such as the Farmer's outfit.
+ * first. After them, by the same order, come the rest: a shorter walk, better gear, or a
+ * reward off the runs, such as the Farmer's outfit.
  *
  * <p>A goal counts only the steps the table names for it, a quest's direct prerequisites
  * rather than its whole tree, so a long chain undercounts. Each nearer step that unlocks
@@ -186,7 +186,7 @@ public final class GoalPlanner {
         /** The goal that follows this one in its chain, shown only once this one is reached, or null. */
         final String next;
         final int iconItemId;
-        /** The run the payoff helps, or null for a payoff on no run. */
+        /** The run the payoff helps, or null for a payoff on no one run. */
         final String run;
         final int patches;
         final int seconds;
@@ -256,9 +256,17 @@ public final class GoalPlanner {
             }
         }
         Set<String> waiting = open.stream().map(goal -> goal.next).collect(Collectors.toSet());
+        FarmingPreferences prefs = inputs.getPreferences();
         List<Standing> ranked = new ArrayList<>();
         for (Goal goal : open) {
-            if (waiting.contains(goal.key)) {
+            // Three goals are held back by what no step reads. A plain herb sack is no goal
+            // unless the player packs one, yet stays open above, so the silklined sack still
+            // waits for a player with no sack to line. A log basket is none while the gardener
+            // is paid to clear the trees. A bottomless bucket stored at the tool leprechaun is
+            // no item, so its owns step reads LACK, and only the varbit says it is owned.
+            if (waiting.contains(goal.key) || goal.key.equals("HERB_SACK") && !prefs.packsPlainHerbSack()
+                    || goal.key.equals("LOG_BASKET") && prefs.paysToClearTrees()
+                    || goal.key.equals("BOTTOMLESS_COMPOST_BUCKET") && BottomlessBucket.isStored(state)) {
                 continue;
             }
             Standing standing = new Standing(goal);

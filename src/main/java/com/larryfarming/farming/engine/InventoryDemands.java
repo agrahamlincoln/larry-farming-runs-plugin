@@ -173,7 +173,8 @@ final class InventoryDemands {
      *
      * <p>The bucket and rune pouch cost a slot <em>because</em> the player owns them: each
      * replaces several slots (compost, loose runes) on a run that uses it. The log basket
-     * costs one only on a trip that cuts logs, and not when worn in the cape slot.
+     * costs one only on a trip that cuts logs, and not when worn in the cape slot. The herb
+     * sack costs none: the herbs picked into it would each take a slot of their own.
      *
      * <p>The axe and the travel items are not fixtures. {@link #forTrip} puts them on the
      * arrivals that use them, so each is charged only from the leg that first needs it.

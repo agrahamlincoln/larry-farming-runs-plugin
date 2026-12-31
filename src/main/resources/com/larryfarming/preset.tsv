@@ -56,6 +56,8 @@ fruitTreesWaitForSaplings	yes
 # On: a grown tree is chopped down and replanted when a sapling at least as good is in hand,
 # so the new tree's health check pays again.
 replantsGrownTrees	yes
+# On: a grown bush or cactus is dug up and replanted on every visit, for its health check.
+replantsBushes	yes
 # On: the guild herb patch is pre-planted for contracts. No herb is named, so the patch
 # takes whichever of the pre-plant herbs the player holds more seeds of.
 preplantsGuildHerb	yes
